@@ -5,7 +5,7 @@
 3. Solve one department/week (`/export/` CSV download runs the live solver); review conflicts before publish.
 4. Collect official lab timings; replace MOCK windows via rule editor (labels must read OFFICIAL:).
 5. Train Admin/HR on draft->published->archived; teachers use the request flow (proposed time/room + auto clash note).
-6. Verify: `pytest solver ai tests_e2e -q` green; go/no-go boxes in `docs/go_nogo_checklist.md` ticked.
+6. Verify: `pytest tests_e2e/ solver/ ai/ scheduler/ -q` green; go/no-go boxes in `docs/go_nogo_checklist.md` ticked.
 7. Escalation: stuck twice -> stub + S11 backlog; poisoned context -> fresh session with contracts only.
 8. Disruption repair: open `/reschedule/` (needs a published version) -> pick kind/room/day -> Preview shows "N of M blocks changed" with from->to reasons -> Apply stores a NEW draft (published rows never change) -> review and publish it; publishing archives the previous version and keeps the repaired rows byte-identical.
 9. Verify repair: `pytest tests_e2e/test_reschedule_flow.py -q` green (covered by `pytest tests_e2e/ -q`).

@@ -36,5 +36,5 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Contract, solver, AI and UI suites
-        run: python -m pytest tests_e2e/ solver/ ai/ -q
+      - name: Contract, solver, AI, UI and backend suites
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q
