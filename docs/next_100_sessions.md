@@ -75,7 +75,7 @@
 | P25 | A2 | Cross-dept room sharing: home-preference strength knob — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P26 | A1+A2 | Runtime soft weights, versioned per `TimetableVersion`, pinned default profile — ✅ DONE 2026-10-01 (migration 0008; dept-flow carried as backlog) | tests + goldens green |
 | P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) — ✅ DONE 2026-10-01 as GATE-CHECK NO-OP: no pilot, no complaints, no code; trigger restated below | `pytest solver/ -q` |
-| P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) | `pytest solver/ -q` |
+| P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P29 | A2 | Split-policy templates per department (Admin/HOD decide; solver only places) | `pytest solver/ -q` |
 | P30 | A1 | Incremental draft refresh: re-solve one department without touching others | `pytest tests_e2e/ -q` |
 | P31 | A5 | Solver bench harness: time/size/load table artifact per CI run | bench artifact in CI |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P26 ✅ — 2026-10-01; scheduler **73 passed**. **Next: P27 (compactness — gated, A2).**
+**Progress:** P01–P28 ✅ — 2026-10-01; solver **125 passed**. **Next: P29 (split-policy templates, A2).**
 
 

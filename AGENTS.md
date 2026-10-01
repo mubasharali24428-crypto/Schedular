@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P28 done, A2 + A0 audit) — room-util reporting lands.
+  - `solver/util.py` (52 lines, pure): `utilization(placements, rooms, days=None)` → per-room used/avail/pct (fail-loud ContractError on overlap/unknown room/end≤start; avail = 600 grid-min × windowed days, empty windows = open all week) + `summary()` (rooms_used/empty/mean/min). Reporting-only — NOT a ranking term (P28 measure-first).
+  - Named verify (A0 re-ran): util+scoring → 11 passed; full `solver/` → **125 passed**; check clean. Commit above.
+  - Next: **P29** (A2 split-policy templates).
 - 2026-10-01 (P27 gate-check, A0, no code) — compactness terms NOT built: trigger 3 (real complaints) unfired, no pilot running. Restated: build only after 2 consecutive pilot weeks of soft-cost complaints. No verify needed (nothing changed).
   - Next: **P28** (room-util reporting, measure-first).
 - 2026-10-01 (P26 done, A1+A2 grant + A0 audit) — versioned weights land.
