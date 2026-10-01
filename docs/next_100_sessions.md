@@ -42,7 +42,7 @@
 | P02 | A2 | G2 — `disruption()` kinds + medium solve smoke (spec §1) — ✅ DONE 2026-09-30 (`f2e5b60`) | `pytest solver/ -q` |
 | P03 | A5 | G3 — generated matrix in `tests_e2e/` (spec §1) — ✅ DONE 2026-09-30 (`9415032`) | `pytest tests_e2e/ -q` |
 | P04 | A2 | R1 — `plan_reschedule` skeleton + validation gate + room-move repair (spec §2.3) — ✅ DONE 2026-09-30 (`19a34e9`) | `pytest solver/test_s11_reschedule.py -q` |
-| P05 | A2 | R2 — instructor_absent / extra_class / codes / stats (spec §2.3) | same as P04 |
+| P05 | A2 | R2 — instructor_absent / extra_class / codes / stats (spec §2.3) — ✅ DONE 2026-09-30 (`11d3af9`) | same as P04 |
 | P06 | A1 | R3 — `scheduler/reschedule_api.py` (`preview`/`apply` → new draft) | `pytest tests_e2e/ -q` + `makemigrations --check` |
 | P07 | A3 | R4 — `/reschedule/` page + preview partial + change-rate KPI | `pytest tests_e2e/ -q` |
 | P08 | A5 | R5 — repair e2e + security + docs (spec §2.3) | `pytest tests_e2e/ -q` |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P04 ✅ (workstream A complete; R1 done) — 2026-09-30, commits `20f4976`, `f2e5b60`, `9415032`, `19a34e9`; verifies: gen 24, reschedule 8, e2e lane 50 + 1 env-gated skip (gate-on large 300/300, 22.4s); full suite **222 passed, 1 skipped**. **Next: P05 (R2 — `instructor_absent` + `extra_class`).**
+**Progress:** P01–P05 ✅ (workstream A complete; R1+R2 done) — 2026-09-30, commits `20f4976`, `f2e5b60`, `9415032`, `19a34e9`, `11d3af9`; verifies: gen 24, reschedule 13, e2e lane 50 + 1 env-gated skip (gate-on large 300/300, 22.4s); full suite **227 passed, 1 skipped**. **Next: P06 (R3 — `scheduler/reschedule_api.py`, A1).**
 
 
