@@ -62,14 +62,14 @@ def test_dry_run_reports_and_writes_nothing(migrated, tmp_path):
 def test_confirm_writes_and_rerun_idempotent(migrated, tmp_path):
     path = _csv(tmp_path, [_row(), _row(session_id="IMS-S2", teacher="t-iyer",
                                         section_ids="IMS-B1", is_merged="true",
-                                        required_room_type="lab", windows_group="seniors")])
+                                        required_room_type="lab", windows_group="MOCK:seniors")])
     text = _run(path, "--confirm", "--allow-published")
     assert "wrote 2 sessions, skipped 0 rejected" in text
     assert "2 distinct teachers: t-iyer, t-rao" in text
     row = Session.objects.get(code="IMS-S2")
     assert (row.course, row.duration_min, row.teacher, row.section_ids,
             row.combined_strength, row.is_merged) == ("CS101", 90, "t-iyer", ["IMS-B1"], 60, True)
-    assert (row.required_room_type, row.windows_group) == ("lab", "seniors")
+    assert (row.required_room_type, row.windows_group) == ("lab", "MOCK:seniors")
     assert Section.objects.filter(code__in=["IMS-A1", "IMS-A2", "IMS-B1"]).count() == 3
     counts = (Session.objects.filter(code__startswith="IMS-").count(),
               Section.objects.filter(code__startswith="IMS-").count())
@@ -88,10 +88,19 @@ def test_confirm_writes_and_rerun_idempotent(migrated, tmp_path):
     ({"required_room_type": "Theory"}, "required_room_type"),
     ({"required_room_type": "studio"}, "required_room_type"),
     ({"windows_group": "evening"}, "windows_group"),
+    ({"windows_group": "mock:seniors"}, "windows_group"),  # verbatim prefix, like import_rooms
 ])
 def test_reject_matrix(migrated, field, reason):
     parsed, why = validate_row({**BASE, **field}, 7)
     assert parsed is None and reason in why  # every reject carries a non-empty reason
+
+
+def test_official_newgroup_accepted(migrated, tmp_path):
+    parsed, why = validate_row({**BASE, "windows_group": "OFFICIAL:newgroup"}, 7)
+    assert parsed and not why and parsed["windows_group"] == "OFFICIAL:newgroup"
+    text = _run(_csv(tmp_path, [_row(session_id="IMS-O1", section_ids="IMS-O1",
+                                     windows_group="OFFICIAL:newgroup")]))
+    assert "OK row 2 (IMS-O1)" in text  # dry-run: accepted, zero writes
 
 
 def test_sections_created_only_on_confirm(migrated, tmp_path):

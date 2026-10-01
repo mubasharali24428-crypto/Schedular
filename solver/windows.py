@@ -5,6 +5,7 @@ window list is open all week; a room with windows is only usable inside one of
 them. Windows prefilled from mock data carry `applies_to` prefixed `MOCK:`
 (freshers 11:00-14:00, seniors 14:30-17:30 are MOCK ONLY per AGENTS.md) — the
 solver consumes them as data and labels every conflict it derives from them.
+Group identity ignores `MOCK:`/`OFFICIAL:` provenance prefixes; `is_mock` stays MOCK-only.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from solver.grid import SCHEDULABLE_DAYS, start_times, to_minutes
 
 MOCK_PREFIX = "mock:"
+OFFICIAL_PREFIX = "official:"
 
 
 def is_mock(window: dict) -> bool:
@@ -20,10 +22,12 @@ def is_mock(window: dict) -> bool:
 
 
 def group_of(window: dict) -> str:
-    """Window group with any `MOCK:` marker stripped, for matching."""
+    """Window group with provenance prefixes stripped, for matching."""
     label = window["applies_to"].strip()
     if label.lower().startswith(MOCK_PREFIX):
         label = label[len(MOCK_PREFIX):]
+    if label.lower().startswith(OFFICIAL_PREFIX):
+        label = label[len(OFFICIAL_PREFIX):]
     return label.strip().lower()
 
 

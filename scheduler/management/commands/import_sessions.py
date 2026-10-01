@@ -9,9 +9,9 @@ from scheduler.models_version import TimetableVersion
 
 HEADER = ["session_id", "course", "duration_min", "teacher", "section_ids",
           "combined_strength", "is_merged", "required_room_type", "windows_group"]
-# Groups the solver can match: RoomWindow.applies_to suffixes seen in seeds and
-# fixtures (solver/windows.py group_of strips MOCK:/OFFICIAL: and lowercases).
-KNOWN_GROUPS = ("freshers", "seniors", "gen-lab", "all")
+# Groups are runtime labels, never a closed list: like import_rooms, any verbatim
+# MOCK:/OFFICIAL: label is accepted so P16 OFFICIAL groups stay importable.
+GROUP_PREFIXES = ("MOCK:", "OFFICIAL:")
 
 
 def validate_row(row, n):
@@ -41,8 +41,8 @@ def validate_row(row, n):
     if room_type not in ("", "theory", "lab"):
         return None, f"row {n} ({code}): bad required_room_type {room_type!r} (empty/theory/lab only)"
     group = (row.get("windows_group") or "").strip()
-    if group and group.lower() not in KNOWN_GROUPS:
-        return None, f"row {n} ({code}): unknown windows_group {group!r} (empty or one of {list(KNOWN_GROUPS)})"
+    if group and not group.startswith(GROUP_PREFIXES):
+        return None, f"row {n} ({code}): unknown windows_group {group!r} (empty or a MOCK:/OFFICIAL: label)"
     return {"session_id": code, "course": course, "duration_min": int(dur_raw), "teacher": teacher,
             "section_ids": sections, "combined_strength": int(strength_raw),
             "is_merged": merged_raw == "true", "required_room_type": room_type or None,
