@@ -294,6 +294,8 @@ def plan_reschedule(request: dict, placements: list, events: list) -> dict:
         else:  # extra_class — the validation gate has proven the kind
             _apply_extra_class(event, state, sessions, rows, changes, conflicts, blocked)
     ordered = [changes[key] for key in sorted(changes, key=lambda key: (key[0], key[1] if key[1] is not None else -1))]
+    for row in rows:
+        row.setdefault("substitute_teacher", None)
     return {
         "assignments": rows,
         "changes": ordered,
