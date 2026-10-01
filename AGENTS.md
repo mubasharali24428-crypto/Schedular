@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P23 done, A1 + A0 audit+unblock) — multi-dept grids land; one A0 ruling inside.
+  - `scheduler/models_dept.py` (new): `sessions_for` via section_ids→Section.department (no new columns), `rooms_for` via home_dept; `solver_request_from_db(department=None)` scopes sessions only, rooms shared; seed MECH room/session rows; 5 tests.
+  - A0 RULING (1 line): agent seeded MECH *published*, which broke 2 e2e single-published assumptions AND left global-latest pickers silently serving the wrong dept — MECH seeds **draft-only** until P30 scopes `published_version()`/`_saved_assignments`; dual-published deferred to P30.
+  - A0 unblock edits (logged): seed_mock draft-only guard + coexistence test rewritten (single-published asserted); dev DB MECH-published row deleted, seed re-run, state verified (CSE draft+published, MECH draft).
+  - Named verify (A0 re-ran): `scheduler/` → **62 passed**; reschedule_api + s6_export + ui_routes → **28 passed** (both red tests green again); check + migrations clean. Commit `9df001d`.
+  - Next: **P24** (A2 dept-scoped solve builder on the seam) → P30 owns picker scoping + P23b UI filters (backlog).
 - 2026-10-01 (P22 done, A5 + A0 audit) — **Phase 1 exits.**
   - `docs/data_dictionary.md` (65 lines) + `docs/data_quality_checklist.md` (25 lines): entities, frozen shapes, 3 CSV formats, label semantics, flag convention, guards, reject glossary; 11 pre + 5 post checks. Rule text stays in code (pointers, not copies).
   - A0 review caught 1 inaccuracy pre-commit: allow_day_move lives on solver-side payloads (repair.py), not the DB row — fixed.
