@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from solver.gen import instance
+from solver.gen import disruption, instance
 from solver.grid import to_minutes
 from solver.reschedule import plan_reschedule
 from solver.solver import solve
@@ -174,17 +174,113 @@ def test_reschedule_is_deterministic():
     assert plan_reschedule(payload, placements, [event]) == plan_reschedule(payload, placements, [event])
 
 
-def test_r2_kinds_are_not_silently_ignored():
+def _teacher_with_blocks(payload, placements):
+    """Deterministically pick a (teacher, day, sorted blocks) trio with >=1 block."""
+    index = _sessions(payload)
+    by_teacher_day = {}
+    for row in placements:
+        teacher = index[row["session_id"]].get("teacher_id")
+        if teacher:
+            by_teacher_day.setdefault((teacher, row["day"]), []).append(row)
+    (teacher, day), blocks = sorted(by_teacher_day.items())[0]
+    return teacher, day, sorted(blocks, key=lambda r: (r["session_id"], r["start"]))
+
+
+def test_instructor_absent_without_day_move_reports_unrepairable():
     payload, placements = _solved()
-    with pytest.raises(ValueError):
-        plan_reschedule(
-            payload, placements,
-            [{"kind": "instructor_absent", "teacher": "gen-t-1", "day": 0, "allow_day_move": False}],
-        )
-    with pytest.raises(ValueError):
-        plan_reschedule(
-            payload, placements,
-            [{"kind": "extra_class", "session": {"id": "x", "course": "c", "duration_min": 60,
-                                                 "is_merged": False, "section_ids": ["gen-cse-1"],
-                                                 "combined_strength": 30}}],
-        )
+    teacher, day, blocks = _teacher_with_blocks(payload, placements)
+    event = {"kind": "instructor_absent", "teacher": teacher, "day": day, "allow_day_move": False}
+    result = plan_reschedule(payload, placements, [event])
+
+    assert len(result["changes"]) == len(blocks)
+    for change in result["changes"]:
+        assert change["action"] == "unplaced" and change["to"] is None
+    assert {c["code"] for c in result["conflicts"]} == {"disruption_unrepairable"}
+    assert all("allow_day_move" in c["detail"] for c in result["conflicts"])
+    dropped = {block["session_id"] for block in blocks}
+    assert len(result["assignments"]) == len(placements) - len(dropped)
+    for row in placements:
+        if row["session_id"] not in dropped:
+            assert row in result["assignments"]
+
+
+def test_instructor_absent_with_day_move_moves_off_the_absent_day():
+    payload, placements = _solved()
+    teacher, day, blocks = _teacher_with_blocks(payload, placements)
+    event = {"kind": "instructor_absent", "teacher": teacher, "day": day, "allow_day_move": True}
+    result = plan_reschedule(payload, placements, [event])
+
+    assert [c["action"] for c in result["changes"]] == ["moved"] * len(blocks)
+    for change in result["changes"]:
+        assert change["from"]["day"] == day
+        assert change["to"]["day"] != day
+    assert result["conflicts"] == []
+    assert len(result["assignments"]) == len(placements)
+    moved = {c["session_id"] for c in result["changes"]}
+    for row in placements:
+        if row["session_id"] not in moved:
+            assert row in result["assignments"]
+    assert _overlap_hits(result["assignments"], payload) == []
+
+
+def test_instructor_absent_on_an_empty_day_is_a_noop():
+    payload, placements = _solved()
+    index = _sessions(payload)
+    teacher = index[placements[0]["session_id"]]["teacher_id"]
+    used_days = {row["day"] for row in placements if index[row["session_id"]].get("teacher_id") == teacher}
+    free_day = next(d for d in range(5) if d not in used_days)
+    event = {"kind": "instructor_absent", "teacher": teacher, "day": free_day, "allow_day_move": False}
+    result = plan_reschedule(payload, placements, [event])
+    assert result["changes"] == [] and result["conflicts"] == []
+    assert result["assignments"] == placements
+
+
+def test_extra_class_places_only_the_new_session():
+    payload, placements = _solved()
+    event = disruption(23, payload, "extra_class")
+    result = plan_reschedule(payload, placements, [event])
+    extra_id = event["session"]["id"]
+
+    assert result["conflicts"] == []
+    assert len(result["assignments"]) == len(placements) + 1
+    for row in placements:
+        assert row in result["assignments"], "existing blocks must not move for an extra class"
+    change = next(c for c in result["changes"] if c["session_id"] == extra_id)
+    assert change["action"] == "moved" and change["from"] is None and change["to"] is not None
+    scanned = dict(payload, sessions=payload["sessions"] + [event["session"]])  # extras join the index
+    assert _overlap_hits(result["assignments"], scanned) == []
+    assert plan_reschedule(payload, placements, [event]) == result
+
+
+def test_extra_class_without_a_legal_room_is_unplaced_session():
+    payload = {
+        "sessions": [{"id": "s1", "course": "c1", "duration_min": 60, "is_merged": False,
+                      "section_ids": ["A"], "combined_strength": 30}],
+        "rooms": [{"id": "r1", "erp_id": None, "capacity": 50, "type": "theory",
+                   "home_dept": "CSE", "windows": []}],
+    }
+    placements = solve(payload)["assignments"]
+    event = {"kind": "extra_class", "session": {"id": "x1", "course": "x", "duration_min": 60,
+             "is_merged": False, "section_ids": ["B"], "combined_strength": 30, "required_room_type": "lab"}}
+    result = plan_reschedule(payload, placements, [event])
+    assert [c["code"] for c in result["conflicts"]] == ["unplaced_session"]
+    assert len(result["assignments"]) == len(placements)
+    change = next(c for c in result["changes"] if c["session_id"] == "x1")
+    assert change["action"] == "unplaced" and change["from"] is None and change["to"] is None
+
+
+def test_disruption_event_validation():
+    payload, placements = _solved()
+    for event in (
+        {"kind": "instructor_absent", "teacher": "gen-t-1", "day": 0},  # missing allow_day_move
+        {"kind": "instructor_absent", "teacher": "", "day": 0, "allow_day_move": False},
+        {"kind": "instructor_absent", "teacher": "gen-t-1", "day": 9, "allow_day_move": False},
+        {"kind": "extra_class", "session": "not-a-dict"},
+        {"kind": "extra_class", "session": {"id": "gen-s-1", "course": "c", "duration_min": 60,
+                                            "is_merged": False, "section_ids": ["A"], "combined_strength": 30}},
+        {"kind": "extra_class", "session": {"id": "x9", "course": "c", "duration_min": 120,
+                                            "is_merged": False, "section_ids": ["A"], "combined_strength": 30,
+                                            "parts": [{"duration_min": 60}, {"duration_min": 60}]}},
+    ):
+        with pytest.raises(ContractError):
+            plan_reschedule(payload, placements, [event])

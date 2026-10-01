@@ -1,29 +1,43 @@
-"""A2 S11-R1 — minimal-change disruption repair (pure dicts, no Django).
+"""A2 S11-R2 — minimal-change disruption repair (pure dicts, no Django).
 
 `plan_reschedule(request, placements, events)` repairs an existing placement list under
-disruption events, changing only what the event forces. R1 scope (spec §2.3): the
-validation gate + the same-day room-move repair for `room_unavailable` /
-`equipment_failure`. `instructor_absent` and `extra_class` land in R2, and the frozen
-`solve()` is untouched — this is the additive solver surface A0-stamped in spec §2.1.
+disruption events, changing only what the event forces (spec §2.2 coverage):
+`room_unavailable` / `equipment_failure` move blocks same-day; `instructor_absent`
+day-moves them when `allow_day_move` is set, otherwise reports `disruption_unrepairable`
+with admin guidance (no substitutes in the MVP — decision D1); `extra_class` places only
+the new session and never moves existing blocks for it.
 
-Deterministic by construction: no randomness, stable sorts only, events processed in
-the order received. Reuses `solver.solver._State` (same lane) so placement legality can
-never drift from the engine that produced the placements.
+The frozen `solve()` is untouched — this is the additive solver surface A0-stamped in
+spec §2.1. Deterministic by construction: no randomness, stable sorts only, events
+processed in the order received. Reuses `solver.solver._State` (same lane) so placement
+legality can never drift from the engine that produced the placements.
+
+`changes[]` has one entry per touched block: `"moved"` (now somewhere new — a placed
+extra class reports `from: null`) or `"unplaced"` (dropped, `to: null`).
 """
 
 from __future__ import annotations
 
 from solver import soft
-from solver.grid import DAY_END_MIN, DAY_NAMES, DAY_START_MIN, SLOT_MIN, start_times, to_hhmm, to_minutes
+from solver.grid import (
+    DAY_END_MIN,
+    DAY_NAMES,
+    DAY_START_MIN,
+    SLOT_MIN,
+    _schedulable_days,
+    start_times,
+    to_hhmm,
+    to_minutes,
+)
 from solver.solver import _State
-from solver.types import ContractError, normalize_request
+from solver.types import ContractError, normalize_request, normalize_session
 
 EVENT_KINDS = ("instructor_absent", "room_unavailable", "equipment_failure", "extra_class")
-R1_IMPLEMENTED = ("room_unavailable", "equipment_failure")
+ROOM_EVENT_KINDS = ("room_unavailable", "equipment_failure")
 RESCHEDULE_CODES = (
-    "disruption_unrepairable",  # no feasible minimal fix under the event's policy (R2: instructor_absent)
+    "disruption_unrepairable",  # no feasible minimal fix under the event's policy
     "no_alternative_room",      # room-based event: no alternative slot/room same-day
-    "unplaced_session",         # reused verbatim: a block could not be placed (R2: extra_class)
+    "unplaced_session",         # a block (or a requested extra class) could not be placed
 )
 
 
@@ -75,13 +89,38 @@ def _validate(request: dict, placements, events) -> dict:
         if not isinstance(event, dict) or event.get("kind") not in EVENT_KINDS:
             problems.append(f"event {event!r} must be a dict with kind in {EVENT_KINDS}")
             continue
-        if event["kind"] in R1_IMPLEMENTED and not (
-            isinstance(event.get("room"), str)
-            and isinstance(event.get("day"), int)
-            and not isinstance(event.get("day"), bool)
-            and 0 <= event["day"] <= 6
-        ):
-            problems.append(f"room event needs room:str and day:0-6, got {event!r}")
+        kind = event["kind"]
+        if kind in ROOM_EVENT_KINDS:
+            if not (
+                isinstance(event.get("room"), str)
+                and isinstance(event.get("day"), int)
+                and not isinstance(event.get("day"), bool)
+                and 0 <= event["day"] <= 6
+            ):
+                problems.append(f"room event needs room:str and day:0-6, got {event!r}")
+        elif kind == "instructor_absent":
+            if not (
+                isinstance(event.get("teacher"), str)
+                and event["teacher"]
+                and isinstance(event.get("day"), int)
+                and not isinstance(event.get("day"), bool)
+                and 0 <= event["day"] <= 6
+                and isinstance(event.get("allow_day_move"), bool)
+            ):
+                problems.append(f"instructor_absent needs teacher:str, day:0-6, allow_day_move:bool, got {event!r}")
+        else:  # extra_class
+            session = event.get("session")
+            if not isinstance(session, dict):
+                problems.append(f"extra_class needs a session dict, got {event!r}")
+            elif session.get("id") in index:
+                problems.append(f"extra_class id {session.get('id')!r} already exists in the request")
+            else:
+                try:
+                    normalize_session(session)
+                except ContractError as exc:
+                    problems.append(f"extra_class session invalid: {exc}")
+                if session.get("parts"):
+                    problems.append("extra_class with `parts` (split) is out of scope in v1")
     if problems:
         raise ContractError("RescheduleInput", problems)
     return payload
@@ -96,22 +135,23 @@ def _part(row: dict):
     return -1 if value is None else value
 
 
-def _best_same_day(state: _State, session: dict, day: int, duration: int, blocked: set):
-    """Cheapest legal same-day slot outside every `(room, day)` closed by the events."""
+def _best(state: _State, session: dict, days, duration: int, blocked: set):
+    """Cheapest legal slot over `days`, outside every `(room, day)` closed by the events."""
     best = None
-    for start in start_times(duration):
-        end = start + duration
-        for room_index, room_id in enumerate(state.room_order):
-            if (room_id, day) in blocked:
-                continue
-            if state.can_place(session, day, start, end, room_id) is not None:
-                continue
-            rank = (soft.placement_cost(state, session, day, start, end, room_id), start, room_index)
-            if best is None or rank < best[0]:
-                best = (rank, start, end, room_id)
+    for day in days:
+        for start in start_times(duration):
+            end = start + duration
+            for room_index, room_id in enumerate(state.room_order):
+                if (room_id, day) in blocked:
+                    continue
+                if state.can_place(session, day, start, end, room_id) is not None:
+                    continue
+                rank = (soft.placement_cost(state, session, day, start, end, room_id), day, start, room_index)
+                if best is None or rank < best[0]:
+                    best = (rank, day, start, end, room_id)
     if best is None:
         return None
-    return {"day": day, "start": to_hhmm(best[1]), "end": to_hhmm(best[2]), "room_id": best[3]}
+    return {"day": best[1], "start": to_hhmm(best[2]), "end": to_hhmm(best[3]), "room_id": best[4]}
 
 
 def _record(changes: dict, row: dict, action: str, origin: dict, target, reason: str) -> None:
@@ -129,6 +169,100 @@ def _record(changes: dict, row: dict, action: str, origin: dict, target, reason:
     entry["reason"] = reason
 
 
+def _apply_room_event(event, state, sessions, rows, changes, conflicts, blocked) -> None:
+    kind = event["kind"]
+    label = (
+        f"room {event['room']} unavailable on {DAY_NAMES[event['day']]}"
+        if kind == "room_unavailable"
+        else f"equipment failure in {event['room']} on {DAY_NAMES[event['day']]}"
+    )
+    affected = sorted(
+        (row for row in rows if (row["room_id"], row["day"]) == (event["room"], event["day"])),
+        key=lambda row: (row["session_id"], _part(row), row["start"]),
+    )
+    for row in affected:
+        session = sessions[row["session_id"]]
+        origin = _slot(row)
+        duration = to_minutes(row["end"]) - to_minutes(row["start"])
+        state.remove(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
+        target = _best(state, session, [row["day"]], duration, blocked)
+        if target is None:
+            rows.remove(row)
+            conflicts.append({
+                "code": "no_alternative_room",
+                "session_id": row["session_id"],
+                "detail": f"{label}; no same-day alternative",
+            })
+            _record(changes, row, "unplaced", origin, None, f"{label}; no same-day alternative")
+            continue
+        row.update({"start": target["start"], "end": target["end"], "room_id": target["room_id"]})
+        state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
+        _record(
+            changes, row, "moved", origin, target,
+            f"{label}; moved to {target['room_id']} {target['start']}-{target['end']}",
+        )
+
+
+def _apply_instructor_absent(event, state, sessions, rows, changes, conflicts, blocked) -> None:
+    teacher, day = event["teacher"], event["day"]
+    label = f"teacher {teacher} absent on {DAY_NAMES[day]}"
+    other_days = [d for d in _schedulable_days(state.rooms) if d != day] if event["allow_day_move"] else []
+    affected = sorted(
+        (row for row in rows if sessions[row["session_id"]].get("teacher_id") == teacher and row["day"] == day),
+        key=lambda row: (row["session_id"], _part(row), row["start"]),
+    )
+    for row in affected:
+        session = sessions[row["session_id"]]
+        origin = _slot(row)
+        duration = to_minutes(row["end"]) - to_minutes(row["start"])
+        state.remove(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
+        target = _best(state, session, other_days, duration, blocked)
+        if target is None:
+            rows.remove(row)
+            guidance = (
+                "no other day fits - cancel with note"
+                if event["allow_day_move"]
+                else "no substitutes in MVP (D1); escalate with allow_day_move or cancel with note"
+            )
+            conflicts.append({
+                "code": "disruption_unrepairable",
+                "session_id": row["session_id"],
+                "detail": f"{label}; {guidance}",
+            })
+            _record(changes, row, "unplaced", origin, None, f"{label}; {guidance}")
+            continue
+        row.update({"day": target["day"], "start": target["start"], "end": target["end"], "room_id": target["room_id"]})
+        state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
+        _record(
+            changes, row, "moved", origin, target,
+            f"{label}; moved to {DAY_NAMES[target['day']]} {target['start']}-{target['end']} in {target['room_id']}",
+        )
+
+
+def _apply_extra_class(event, state, sessions, rows, changes, conflicts, blocked) -> None:
+    """Place only the new session; existing blocks never move for an extra class (v1)."""
+    session = normalize_session(event["session"])
+    sessions[session["id"]] = session  # later events must be able to find the new block
+    days = list(_schedulable_days(state.rooms))
+    target = _best(state, session, days, session["duration_min"], blocked)
+    if target is None:
+        conflicts.append({
+            "code": "unplaced_session",
+            "session_id": session["id"],
+            "detail": "extra class could not be placed anywhere this week",
+        })
+        _record(changes, {"session_id": session["id"]}, "unplaced", None, None, "extra class could not be placed")
+        return
+    row = {"session_id": session["id"], "day": target["day"], "start": target["start"],
+           "end": target["end"], "room_id": target["room_id"]}
+    rows.append(row)
+    state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
+    _record(
+        changes, row, "moved", None, target,
+        f"extra class placed on {DAY_NAMES[target['day']]} {target['start']}-{target['end']} in {target['room_id']}",
+    )
+
+
 def plan_reschedule(request: dict, placements: list, events: list) -> dict:
     """Minimal-change repair of `placements` under `events` (spec §2.1).
 
@@ -144,43 +278,16 @@ def plan_reschedule(request: dict, placements: list, events: list) -> dict:
         session = sessions[row["session_id"]]
         state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
 
-    blocked = {(event["room"], event["day"]) for event in events if event["kind"] in R1_IMPLEMENTED}
+    blocked = {(event["room"], event["day"]) for event in events if event["kind"] in ROOM_EVENT_KINDS}
     changes: dict = {}
     conflicts: list = []
     for event in events:
-        kind = event["kind"]
-        if kind not in R1_IMPLEMENTED:
-            raise ValueError(f"{kind!r} is not implemented in R1 (spec §2.3 R2 owns it)")
-        label = (
-            f"room {event['room']} unavailable on {DAY_NAMES[event['day']]}"
-            if kind == "room_unavailable"
-            else f"equipment failure in {event['room']} on {DAY_NAMES[event['day']]}"
-        )
-        affected = sorted(
-            (row for row in rows if (row["room_id"], row["day"]) == (event["room"], event["day"])),
-            key=lambda row: (row["session_id"], _part(row), row["start"]),
-        )
-        for row in affected:
-            session = sessions[row["session_id"]]
-            origin = _slot(row)
-            duration = to_minutes(row["end"]) - to_minutes(row["start"])
-            state.remove(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
-            target = _best_same_day(state, session, row["day"], duration, blocked)
-            if target is None:
-                rows.remove(row)
-                conflicts.append({
-                    "code": "no_alternative_room",
-                    "session_id": row["session_id"],
-                    "detail": f"{label}; no same-day alternative",
-                })
-                _record(changes, row, "unplaced", origin, None, f"{label}; no same-day alternative")
-                continue
-            row.update({"start": target["start"], "end": target["end"], "room_id": target["room_id"]})
-            state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
-            _record(
-                changes, row, "moved", origin, target,
-                f"{label}; moved to {target['room_id']} {target['start']}-{target['end']}",
-            )
+        if event["kind"] in ROOM_EVENT_KINDS:
+            _apply_room_event(event, state, sessions, rows, changes, conflicts, blocked)
+        elif event["kind"] == "instructor_absent":
+            _apply_instructor_absent(event, state, sessions, rows, changes, conflicts, blocked)
+        else:  # extra_class — the validation gate has proven the kind
+            _apply_extra_class(event, state, sessions, rows, changes, conflicts, blocked)
     ordered = [changes[key] for key in sorted(changes, key=lambda key: (key[0], key[1] if key[1] is not None else -1))]
     return {
         "assignments": rows,
