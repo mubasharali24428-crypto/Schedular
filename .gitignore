@@ -13,5 +13,5 @@ db.sqlite3
 # Env / secrets
 .env
 
-# macOS
-.DS_Store
+# Bench artifacts (generated per CI run)
+bench/

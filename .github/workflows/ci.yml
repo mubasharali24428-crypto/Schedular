@@ -38,3 +38,13 @@ jobs:
 
       - name: Contract, solver, AI, UI and backend suites
         run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q
+
+      - name: Solver bench harness
+        run: python -m pytest tests_e2e/test_bench_harness.py -q
+
+      - name: Upload bench artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-latest
+          path: bench/bench-latest.json
+          if-no-files-found: error
