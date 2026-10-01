@@ -90,6 +90,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P12 — E3 done, A5 + A0 audit) — dual-run matrix, report-only.
+  - `tests_e2e/test_dualrun_matrix.py` (new, 85 lines): heuristic vs explicit-cpsat over 4 samples + small/medium × 3 golden seeds; independent hard scan clean on BOTH engines in all 10 cases; counts/scores recorded never asserted; large env-gated.
+  - `docs/dualrun_e3_report.md` (new): samples H==C placed (7/5/2/35), small 20v20, medium 100v0 (10s cap); cpsat soft ≥ heuristic everywhere (gap term); verdict Zero-hard PASS + **NO-FLIP recommendation** (trigger unfired).
+  - Named verify (A0 re-ran): new file → **10 passed, 1 skipped** (~85s). Commit `14a3475`.
+  - Next: **P13** (A0, E4 — flip decision: NO-FLIP, no golden regen).
 - 2026-10-01 (P11 — E2 done, A2 + A0 audit) — full CP-SAT model, still flag-gated.
   - `solver/cpsat_engine.py`: hard filters (capacity incl merged +10% via heuristic-verbatim `_need`, room type, windows/group, grid) + atomic splits distinct-days + atomic merges + soft objective (home-dept mirrored, gap term omitted + documented) + `repair.apply_requests` in heuristic order. workers=1 + seed (D3).
   - Tests +4 with independent `_assert_hard_clean` scan (overlap/capacity/type/windows/grid/splits/codes); medium smoke not gated (seed-7 → 0/100 at 10s cap, pre-existing E1 behavior, recorded).
