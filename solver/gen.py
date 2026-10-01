@@ -1,8 +1,9 @@
-"""A2 S11-G1 — seeded synthetic instance generator (pure dicts; stdlib `random` only).
+"""A2 S11-G1/G2 — seeded synthetic instance generator + disruption mints (pure dicts; stdlib `random` only).
 
 Test utility only — never imported by the production solve path. Builds frozen solver
 payloads at the roadmap's three sizes so test matrices, load checks and the future
-CP-SAT dual-run have reproducible workloads. Same seed -> identical dict; no module-level
+CP-SAT dual-run have reproducible workloads, and mints the deterministic disruption
+events of spec §2.2 for `plan_reschedule`. Same seed -> identical dict; no module-level
 randomness, no clock, no Django import.
 
 Load is deliberately light (the fixed session/room counts leave headroom on purpose):
@@ -15,7 +16,8 @@ from __future__ import annotations
 
 import random
 
-from solver.types import normalize_request
+from solver.grid import _schedulable_days
+from solver.types import normalize_request, normalize_session
 
 SIZES = {  # size -> (departments, sessions, teachers, rooms)
     "small": (1, 20, 10, 5),
@@ -105,3 +107,47 @@ def instance(seed: int, size: str = "small") -> dict:
     }
     normalize_request(payload)  # self-gate: generated payloads must match the frozen shapes
     return payload
+
+
+DISRUPTION_KINDS = ("instructor_absent", "room_unavailable", "equipment_failure", "extra_class")
+
+
+def disruption(seed: int, request: dict, kind: str) -> dict:
+    """One deterministic disruption event payload for `plan_reschedule` (spec §2.2).
+
+    Targets are drawn from the request itself, so the event always references existing
+    teachers/rooms/sections. Raises `ValueError` for an unknown kind or when the kind's
+    target class does not exist (e.g. `equipment_failure` without a lab room).
+    """
+    if kind not in DISRUPTION_KINDS:
+        raise ValueError(f"unknown disruption kind {kind!r}; expected one of {DISRUPTION_KINDS}")
+    rng = random.Random(seed)
+    sessions = request["sessions"]
+    teacher_ids = sorted({s["teacher_id"] for s in sessions if s.get("teacher_id")})
+    section_ids = sorted({section for s in sessions for section in s["section_ids"]})
+    day = rng.choice(_schedulable_days({room["id"]: room for room in request["rooms"]}))
+
+    if kind == "instructor_absent":
+        if not teacher_ids:
+            raise ValueError("instructor_absent needs at least one teacher in the request")
+        return {"kind": kind, "teacher": rng.choice(teacher_ids), "day": day, "allow_day_move": rng.random() < 0.5}
+
+    if kind in ("room_unavailable", "equipment_failure"):
+        pool = [room["id"] for room in request["rooms"] if kind == "room_unavailable" or room["type"] == "lab"]
+        if not pool:
+            raise ValueError(f"{kind} needs at least one lab room in the request")
+        return {"kind": kind, "room": rng.choice(pool), "day": day}
+
+    # extra_class: a fresh Session-shaped payload, gated against the frozen shape below.
+    session = {
+        "id": f"gen-s-extra-{seed}",
+        "course": f"GENX{seed}",
+        "duration_min": rng.choice(_DURATIONS),
+        "is_merged": False,
+        "section_ids": [rng.choice(section_ids)] if section_ids else [],
+        "combined_strength": rng.choice(_STRENGTHS),
+    }
+    if teacher_ids:
+        session["teacher_id"] = rng.choice(teacher_ids)
+    normalize_session(session)  # self-gate: the event must carry a frozen-shape session
+    return {"kind": kind, "session": session}

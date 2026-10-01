@@ -6,8 +6,11 @@ import json
 
 import pytest
 
-from solver.gen import SIZES, instance
-from solver.types import normalize_request
+from solver.gen import DISRUPTION_KINDS, SIZES, disruption, instance
+from solver.grid import overlaps, to_minutes
+from solver.solver import capacity_needed, solve
+from solver.types import normalize_request, normalize_session
+from solver.windows import allows
 
 
 def test_same_seed_is_identical():
@@ -70,3 +73,94 @@ def test_merged_sessions_are_opt_in_and_atomic():
 def test_unknown_size_raises():
     with pytest.raises(ValueError):
         instance(1, "epic")
+
+
+# --- G2: disruption mints ---------------------------------------------------
+
+
+def _hard_scan(payload, result):
+    """Independent scan of solve() output; a non-empty list means a hard violation."""
+    sessions = {s["id"]: s for s in payload["sessions"]}
+    rooms = {r["id"]: r for r in payload["rooms"]}
+    busy = {}
+    problems = []
+    for assignment in result["assignments"]:
+        session, room = sessions[assignment["session_id"]], rooms[assignment["room_id"]]
+        start, end = to_minutes(assignment["start"]), to_minutes(assignment["end"])
+        if start >= end or not 0 <= assignment["day"] <= 6:
+            problems.append(("grid", assignment["session_id"]))
+        required = session.get("required_room_type")
+        if required and room["type"] != required:
+            problems.append(("room_type", assignment["session_id"]))
+        if room["capacity"] < capacity_needed(session):
+            problems.append(("capacity", assignment["session_id"]))
+        if not allows(room["windows"], assignment["day"], start, end, session.get("windows_group")):
+            problems.append(("window", assignment["session_id"]))
+        resources = [("room", assignment["room_id"])]
+        if session.get("teacher_id"):
+            resources.append(("teacher", session["teacher_id"]))
+        resources += [("section", section) for section in session["section_ids"]]
+        for kind, key in resources:
+            for other_start, other_end in busy.get((kind, key, assignment["day"]), ()):
+                if overlaps(start, end, other_start, other_end):
+                    problems.append((f"{kind}_clash", assignment["session_id"]))
+            busy.setdefault((kind, key, assignment["day"]), []).append((start, end))
+    return problems
+
+
+@pytest.mark.parametrize("kind", DISRUPTION_KINDS)
+def test_disruption_is_deterministic(kind):
+    payload = instance(41, "medium")
+    assert disruption(9, payload, kind) == disruption(9, payload, kind)
+
+
+def test_instructor_absent_references_a_teacher_in_the_request():
+    payload = instance(3, "small")
+    event = disruption(7, payload, "instructor_absent")
+    assert event["teacher"] in {s["teacher_id"] for s in payload["sessions"]}
+    assert event["day"] in (0, 1, 2, 3, 4)
+    assert isinstance(event["allow_day_move"], bool)
+
+
+def test_room_events_reference_rooms_in_the_request():
+    payload = instance(5, "medium")
+    rooms = {r["id"]: r for r in payload["rooms"]}
+    down = disruption(11, payload, "room_unavailable")
+    assert down["room"] in rooms and down["day"] in (0, 1, 2, 3, 4)
+    broken = disruption(13, payload, "equipment_failure")
+    assert rooms[broken["room"]]["type"] == "lab"
+
+
+def test_extra_class_is_a_valid_session_shape():
+    payload = instance(17, "small")
+    event = disruption(19, payload, "extra_class")
+    session = event["session"]
+    assert session["id"].startswith("gen-s-extra-")
+    assert session["duration_min"] % 30 == 0
+    assert session["section_ids"]
+    normalize_session(session)  # raises ContractError on any drift
+
+
+def test_equipment_failure_requires_a_lab_room():
+    bare = {
+        "sessions": [{"id": "s1", "course": "c", "duration_min": 60, "is_merged": False,
+                      "section_ids": ["A"], "combined_strength": 30}],
+        "rooms": [{"id": "r1", "erp_id": None, "capacity": 50, "type": "theory",
+                   "home_dept": "CSE", "windows": []}],
+    }
+    with pytest.raises(ValueError):
+        disruption(1, bare, "equipment_failure")
+
+
+def test_unknown_disruption_kind_raises():
+    with pytest.raises(ValueError):
+        disruption(1, instance(1, "small"), "earthquake")
+
+
+def test_medium_instance_solve_smoke():
+    """Zero hard violations among placed blocks, verified by an independent scan."""
+    payload = instance(41, "medium")
+    result = solve(payload)
+    assert result["conflicts"] == []
+    assert len(result["assignments"]) == 100
+    assert _hard_scan(payload, result) == []
