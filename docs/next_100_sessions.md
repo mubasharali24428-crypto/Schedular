@@ -77,7 +77,7 @@
 | P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) — ✅ DONE 2026-10-01 as GATE-CHECK NO-OP: no pilot, no complaints, no code; trigger restated below | `pytest solver/ -q` |
 | P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P29 | A2 | Split-policy templates per department (Admin/HOD decide; solver only places) — ✅ DONE 2026-10-01 (solver-side vocabulary; admin UI backlog) | `pytest solver/ -q` |
-| P30 | A1 | Incremental draft refresh: re-solve one department without touching others | `pytest tests_e2e/ -q` |
+| P30 | A1 | Incremental draft refresh: re-solve one department without touching others — ✅ DONE 2026-10-01 (dept-scoped solve_and_store + picker scoping) | `pytest tests_e2e/ -q` |
 | P31 | A5 | Solver bench harness: time/size/load table artifact per CI run | bench artifact in CI |
 | P32 | A0 | Seed + determinism governance doc (extends D3 to every future engine) | doc stamped |
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P29 ✅ — 2026-10-01; solver **131 passed**. **Next: P30 (incremental draft refresh + picker scoping, A1).**
+**Progress:** P01–P30 ✅ (Phase 2 nearly done) — 2026-10-01; e2e **81 passed, 2 skipped**. **Next: P31 (bench harness, A5).**
 
 

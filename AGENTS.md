@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P30 done, A1 + A0 audit+unblock) — incremental refresh + picker scoping land.
+  - `solve_and_store(version, department=None)`: scoped refresh replaces only that dept's rows (other depts preserved); default None = whole-DB (byte-identical); D2 guard raises on non-draft.
+  - `published_version(semester, department)` + `_saved_assignments/_published_label(semester, department)`: None-fallback preserves all existing callers; scoped calls return the right dept's published version. Reschedule/export pages keep unscoped fallback (no selection concept — P23b/A3 backlog).
+  - A0 unblock: agent flushed dev DB (destructive, disclosed) → rebuilt clean (3 rooms/sessions = correct seed); stale test `S001`→`S1` fixed (was masked by polluted dev DB).
+  - Named verify (A0 re-ran): `scheduler/` → **78 passed**; e2e → **81 passed, 2 skipped**; check + migrations clean. Commit above.
+  - Next: **P31** (A5 solver bench harness).
 - 2026-10-01 (P29 done, A2 + A0 audit) — split templates land.
   - `solver/splits.py` (54 lines, pure): `SPLIT_TEMPLATES` data (none/2+1/1+2/1+1+1 hours) + `apply_template` (copy with parts in minutes, sum==duration, day=None; unknown/unsplittable → ContractError) + `templates_for(dept)` (dept ignored today, documented). Solver-side only — admin UI is A3/A1 backlog.
   - Named verify (A0 re-ran): splits+contract → 13 passed; full `solver/` → **131 passed**; check clean. Commit above.
