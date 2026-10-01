@@ -248,8 +248,10 @@ def normalize_request(raw: dict) -> dict:
     if not isinstance(raw, dict):
         raise ContractError("SolverRequest", ["payload must be a dict"])
     sessions = raw.get("sessions")
-    if not isinstance(sessions, (list, tuple)) or not sessions:
-        raise ContractError("SolverRequest", ["sessions must be a non-empty list"])
+    # P24: empty sessions allowed (a department scope may own zero sessions);
+    # non-empty behavior is unchanged.
+    if not isinstance(sessions, (list, tuple)):
+        raise ContractError("SolverRequest", ["sessions must be a list"])
     rooms = raw.get("rooms", [])
     changes = raw.get("change_requests", [])
     problems: list[str] = []
