@@ -352,7 +352,9 @@ def request_decide(request, pk: int, status: str):
 
 
 def publish_page(request):
-    return render(request, "publish.html", {"drafts": _versions("draft"), "published": _versions("published")})
+    label, placements = _flag_placements()
+    return render(request, "publish.html", {"drafts": _versions("draft"), "published": _versions("published"),
+                                            "flag_label": label, "placements": placements})
 
 
 def _versions(state: str) -> list:
@@ -714,3 +716,93 @@ def import_apply(request, kind):
     audit("import_apply", kind, f"{len(ok)} rows", f"wrote {len(ok)} {kind}, skipped {len(bad)} rejected")
     messages.success(request, f"Imported {len(ok)} {kind} ({len(bad)} rows rejected).")
     return redirect("ui:rooms" if kind == "rooms" else "ui:sessions")
+
+
+# --- P21: flag-from-placement → ChangeRequest queue --------------------------
+
+FLAG_REASONS = (
+    ("wrong_room", "Wrong room"),
+    ("too_early", "Too early"),
+    ("clash_suspect", "Suspected clash"),
+    ("other", "Other"),
+)
+
+
+def _flag_placements() -> tuple:
+    """Latest published snapshot as flaggable rows (read-only; never edited here)."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return None, []
+    teachers = {s.code: (s.teacher or "") for s in Session.objects.all()}
+    rows = []
+    for a in saved:
+        start, end = _minutes(a["start"]), _minutes(a["end"])
+        rows.append({**a, "session": a["session_id"], "teacher": teachers.get(a["session_id"], ""),
+                     "day_name": DAY_NAMES[a["day"]] if 0 <= a["day"] <= 6 else a["day"],
+                     "duration": end - start if start is not None and end is not None else ""})
+    return label, rows
+
+
+def _day_name(value) -> str:
+    text = str(value or "").strip()
+    return DAY_NAMES[int(text)] if text.isdigit() and 0 <= int(text) <= 6 else ""
+
+
+def _flag_context(form) -> dict:
+    data = {key: form.get(key, "") for key in
+            ("session", "day", "start", "room", "teacher", "duration", "reason", "comment")}
+    return {"form": data, "day_name": _day_name(data["day"]), "reasons": FLAG_REASONS}
+
+
+def request_new(request):
+    """GET-only flag form, prefilled from ?session=&day=&start=&room=&teacher=&duration=. Read-only."""
+    return render(request, "request_form.html", _flag_context(request.GET))
+
+
+def _request_errors(form) -> list:
+    """Single validation path for flag submits (prefill never validates — it only echoes)."""
+    errors = []
+    if not (form.get("teacher") or "").strip():
+        errors.append("teacher is required")
+    if _day_name(form.get("day")) == "":
+        errors.append("day must be 0-6")
+    if _minutes(form.get("start", "")) is None:
+        errors.append("start must be HH:MM")
+    duration = (form.get("duration") or "").strip()
+    try:
+        if duration and int(duration) <= 0:
+            errors.append("duration must be a positive number")
+    except (TypeError, ValueError):
+        errors.append("duration must be a number")
+    if form.get("reason") not in dict(FLAG_REASONS):
+        errors.append("reason must be wrong_room, too_early, clash_suspect or other")
+    return errors
+
+
+def request_create(request):
+    """POST-only: a flag becomes a ChangeRequest row (status pending = queued). Placements untouched."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    form = request.POST
+    errors = _request_errors(form)
+    if errors:
+        for error in errors:
+            messages.error(request, f"Request not queued — {error}")
+        return render(request, "request_form.html", _flag_context(form))
+    kind, comment = form.get("reason"), (form.get("comment") or "").strip()
+    session = (form.get("session") or "").strip()
+    reason = f"{session} [{kind}]" if session else kind
+    if comment:
+        reason = f"{reason}: {comment}"
+    duration = (form.get("duration") or "").strip()
+    change = ChangeRequest.objects.create(
+        teacher=form.get("teacher").strip(),
+        proposed_day=int(form.get("day")),
+        proposed_start=form.get("start").strip(),
+        proposed_duration=int(duration) if duration else None,
+        proposed_room=(form.get("room") or "").strip() or None,
+        reason=reason,
+    )
+    audit("create", "ChangeRequest", change.pk, f"flag {session or change.pk} by {change.teacher}")
+    messages.success(request, f"Flag recorded — request {change.pk} is in the queue.")
+    return redirect("ui:requests")

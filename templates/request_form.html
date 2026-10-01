@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Flag placement — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Flag a placement</h2>
+  <span class="badge badge-mock">REQUEST ONLY — NEVER EDITS THE TIMETABLE</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm mb-4" style="color: var(--text-muted)">
+    Flagging <strong>{{ form.session|default:"—" }}</strong> · <strong>{{ day_name|default:form.day }}</strong>
+    {{ form.start|default:"—" }} @ {{ form.room|default:"—" }}. This files a request —
+    the placement stays untouched until an admin decides.
+  </p>
+
+  <form method="post" action="{% url 'ui:request_create' %}">
+    {% csrf_token %}
+    <input type="hidden" name="session" value="{{ form.session }}">
+    <input type="hidden" name="day" value="{{ form.day }}">
+    <input type="hidden" name="start" value="{{ form.start }}">
+    <input type="hidden" name="room" value="{{ form.room }}">
+    <input type="hidden" name="duration" value="{{ form.duration }}">
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <label class="text-sm">Teacher
+        <input name="teacher" class="form-input" value="{{ form.teacher }}">
+      </label>
+      <label class="text-sm">Reason
+        <select name="reason" class="form-input">
+          {% for value, label in reasons %}<option value="{{ value }}"{% if form.reason == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="text-sm mb-4" style="display: block">Comment
+      <textarea name="comment" class="form-input" rows="3">{{ form.comment|default:"" }}</textarea>
+    </label>
+    <button class="btn btn-primary" type="submit">Send to queue</button>
+    <a class="btn btn-outline" href="{% url 'ui:requests' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

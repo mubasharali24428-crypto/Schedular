@@ -6,7 +6,10 @@
 {% block content %}
 <div class="flex items-center justify-between mb-6">
   <h2 class="text-2xl font-bold text-gray-900">Request Queue</h2>
-  <span class="badge badge-mock">ADMIN/HR ONLY</span>
+  <div class="flex gap-2">
+    <a class="btn btn-outline" href="{% url 'ui:request_new' %}">New request</a>
+    <span class="badge badge-mock">ADMIN/HR ONLY</span>
+  </div>
 </div>
 
 <div class="flex gap-2 mb-4">

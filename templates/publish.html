@@ -24,7 +24,27 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card mt-4">
+  <h3 class="font-medium mb-4">Published placements{% if flag_label %} ({{ flag_label }}){% endif %}</h3>
+  {% if placements %}
+  <table class="table">
+    <thead><tr><th>Session</th><th>Day</th><th>Time</th><th>Room</th><th>Teacher</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for p in placements %}
+      <tr>
+        <td>{{ p.session }}</td><td>{{ p.day_name }}</td><td>{{ p.start }}-{{ p.end }}</td>
+        <td>{{ p.room_id }}</td><td>{{ p.teacher|default:"—" }}</td>
+        <td><a class="text-blue-700 text-sm hover:underline" href="{% url 'ui:request_new' %}?session={{ p.session|urlencode }}&day={{ p.day }}&start={{ p.start|urlencode }}&room={{ p.room_id|urlencode }}&teacher={{ p.teacher|urlencode }}&duration={{ p.duration }}">Flag</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-gray-500 text-sm">Nothing published yet — publish a draft first, then flag placements here.</p>
+  {% endif %}
+</div>
+
+<div class="card mt-4">
   <h3 class="font-medium mb-2">Workflow Rules</h3>
   <ul class="text-sm text-gray-600 space-y-1">
     <li>• Draft → Published = Admin action</li>
