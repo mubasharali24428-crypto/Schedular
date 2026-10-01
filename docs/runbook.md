@@ -9,3 +9,8 @@
 7. Escalation: stuck twice -> stub + S11 backlog; poisoned context -> fresh session with contracts only.
 8. Disruption repair: open `/reschedule/` (needs a published version) -> pick kind/room/day -> Preview shows "N of M blocks changed" with from->to reasons -> Apply stores a NEW draft (published rows never change) -> review and publish it; publishing archives the previous version and keeps the repaired rows byte-identical.
 9. Verify repair: `pytest tests_e2e/test_reschedule_flow.py -q` green (covered by `pytest tests_e2e/ -q`).
+10. Dept-week rehearsal (pilot-shaped): put real room rows in rooms.csv (`room_id,erp_id,capacity,type,home_dept,windows` with OFFICIAL: labels) and session rows in sessions.csv (header per `import_sessions --help`); dry-run both commands first.
+11. Confirm: `import_rooms rooms.csv --confirm --allow-published`, then `import_sessions sessions.csv --confirm --allow-published --semester <TERM> --department <DEPT>`; create the TERM/DEPT draft and publish it from `/publish/`.
+12. Export from the published snapshot via `/export/` (CSV + ICS): every CSV row must match a stored assignment, ICS must carry one weekly-recurring VEVENT per row, counts == placed.
+13. Hermeticity: rehearse under a throwaway TERM + prefixed codes — publish supersedes per-term only (unique_published_per_term), so the live published version is never archived.
+14. Automated proof: `pytest tests_e2e/test_rehearsal_week.py -q` (run twice for re-runnability); cleanup deletes only rehearsal rows and re-asserts the seed published version still published.
