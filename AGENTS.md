@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P26 done, A1+A2 grant + A0 audit) — versioned weights land.
+  - `TimetableVersion.weights` nullable JSON (None = pinned `{"home_strength": 1.0}`); `solve_and_store` resolves fail-safe (invalid → default, never raises) + set/restore around the single solve; `solve()` signature untouched; migration 0008 applied.
+  - Known limit (carried, not hidden): DB sessions carry no `dept`, so `home_cost` returns 0 on DB solves with ANY strength — mechanism proven on fixtures, effect on real solves waits for dept-flow through the seam (S11 backlog: label session projection via models_dept in assignments_api).
+  - Thread note: set/restore is process-global, safe on today's sync publish path; must become a parameter before async/parallel solves.
+  - Named verify (A0 re-ran): `scheduler/` → **73 passed**; publish/reschedule e2e → **33 passed**; check + migrations clean. Commit above.
+  - Next: **P27–P30** (compactness gated on complaints → room-util → split templates → incremental refresh).
 - 2026-10-01 (P25 done, A2 + A0 audit+touchup) — sharing knob lands.
   - `solver/soft.py`: `set_home_strength(0.0–4.0)` scales only the mismatch term (0.0 pooled … 1.0 today … 4.0 strong bias, never a block); cpsat inherits via shared `home_cost`; score weights untouched; 5 tests with autouse restore.
   - A0 touchup (logged): cpsat penalty wraps the scaled term in `int()` — CP-SAT takes integer coefficients and `home_cost` now returns float; verified 1.0 byte-identical, fractional deterministic.
