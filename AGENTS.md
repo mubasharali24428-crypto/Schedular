@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P19 done, A1 + A0 audit) — erp backfill lands.
+  - `erp_backfill` command (75 lines): `report` default (missing erp_id per room/session, zero writes) + `backfill CSV --confirm` (`entity,code,erp_id`; dup/unknown/blank/bad-entity rejects; AuditLog). No published-guard by design (erp_id is identity-only, never a solve input — stated in help).
+  - Sessions carried no erp_id → additive nullable `Session.erp_id` + migration 0007 (applied); solver shapes untouched (session payload carries no erp_id — verified by grep); frozen contracts unchanged.
+  - Named verify (A0 re-ran): `pytest scheduler/ -q` → **52 passed**; migrations/check clean; 0007 applied. Commit above.
+  - Next: **P20** (A5 shadow-mode report).
 - 2026-10-01 (P18 done, A5 + A0 audit) — rehearsal proves the Phase-1 chain on pilot-shaped data.
   - `tests_e2e/test_rehearsal_week.py` (85 lines, 1 test run twice green): 8 rooms (2 OFFICIAL: labs) + 15 sessions (merged + lab) → imports → POST publish → CSV/ICS from stored snapshot (row↔Assignment, VEVENT+RRULE, counts==placed). Hermetic: `rehearsal-p18` term + REH- codes; seed published asserted byte-identical after.
   - Runbook +5 lines: human replay steps with real sheets.
