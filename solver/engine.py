@@ -18,7 +18,9 @@ def _resolve(engine: str | None) -> str:
 
 
 def solve_current(request: dict, engine: str | None = None) -> dict:
-    """Solve via the selected engine; cpsat raises until E1 builds it."""
+    """Solve via the selected engine; cpsat is feasibility-only (E1, explicit opt-in)."""
     if _resolve(engine) == "heuristic":
         return solve(request)
-    raise NotImplementedError("cpsat engine not ready (E1 builds it); refusing heuristic fallback")
+    from solver.cpsat_engine import solve_feasibility
+
+    return solve_feasibility(request)

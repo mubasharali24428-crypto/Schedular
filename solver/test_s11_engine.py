@@ -5,6 +5,7 @@ import pytest
 
 from solver import gen
 from solver.engine import solve_current
+from solver.grid import overlaps, to_minutes
 from solver.samples import SAMPLES, dump, load_request
 from solver.solver import solve
 from solver.types import ContractError
@@ -39,9 +40,40 @@ def test_heuristic_byte_identical_gen_and_samples():
         assert dump(solve_current(req, engine="heuristic")) == dump(solve(req)), name
 
 
-def test_cpsat_raises_not_ready(monkeypatch):
-    with pytest.raises(NotImplementedError):
-        solve_current(_req(), engine="cpsat")
+def _small() -> dict:
+    req = gen.instance(seed=41, size="small")
+    assert len(req["sessions"]) == 20
+    return req
+
+
+def test_cpsat_feasible_shape_and_clean():
+    from solver.cpsat_engine import solve_feasibility
+
+    req = _small()
+    result = solve_feasibility(req)
+    assert set(result) == {"assignments", "conflicts", "score"}
+    sessions = {s["id"]: s for s in req["sessions"]}
+    rooms = {r["id"] for r in req["rooms"]}
+    placed, busy = set(), {}
+    for a in result["assignments"]:
+        s = sessions[a["session_id"]]
+        assert a["room_id"] in rooms
+        start, end = to_minutes(a["start"]), to_minutes(a["end"])
+        assert start % 30 == 0 and end - start == s["duration_min"]
+        keys = [("room", a["room_id"])] + ([("teacher", s["teacher_id"])] if s["teacher_id"] else [])
+        for key in keys + [("section", x) for x in s["section_ids"]]:
+            for o_s, o_e in busy.setdefault((key, a["day"]), []):
+                assert not overlaps(start, end, o_s, o_e), (key, a)
+            busy[(key, a["day"])].append((start, end))
+        placed.add(a["session_id"])
+    codes = {c["session_id"]: c["code"] for c in result["conflicts"]}
+    assert set(codes) == set(sessions) - placed and all(v == "unplaced_session" for v in codes.values())
+
+
+def test_cpsat_deterministic_flag_only(monkeypatch):
+    from solver.cpsat_engine import solve_feasibility
+
+    req = _small()
+    assert dump(solve_feasibility(req)) == dump(solve_feasibility(req))
     monkeypatch.setenv("SCHED_SOLVER_ENGINE", "cpsat")
-    with pytest.raises(NotImplementedError):
-        solve_current(_req())
+    assert dump(solve_current(req)) == dump(solve_feasibility(req))
