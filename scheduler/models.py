@@ -19,6 +19,7 @@ class Room(models.Model):
 
 class Session(models.Model):
     code = models.CharField(max_length=32, unique=True)
+    erp_id = models.CharField(max_length=64, null=True, blank=True)
     course = models.CharField(max_length=128)
     duration_min = models.PositiveIntegerField(validators=[MinValueValidator(60), MaxValueValidator(180)])
     is_merged = models.BooleanField(default=False)
