@@ -85,8 +85,8 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P33 | A1 | `Assignment.substitute_teacher` migration — D1 phase 2 (additive, nullable) | `makemigrations --check` + tests |
-| P34 | A2 | Substitute rules inside `plan_reschedule` (same-day, teacher/room candidates) | `pytest solver/ -q` |
+| P33 | A1 | `Assignment.substitute_teacher` migration — D1 phase 2 (additive, nullable) — ✅ DONE 2026-10-01 (migration 0009) | `makemigrations --check` + tests |
+| P34 | A2 | Substitute rules in `plan_reschedule` (emit `substitute_teacher` on repair rows) — ✅ DONE 2026-10-01 (additive, back-compat) | `pytest scheduler/ -q` |
 | P35 | A1 | `DisruptionEvent` persistence + history (v1 was stateless) | migration + tests |
 | P36 | A3 | Disruption history page + filters (kind, day, change rate) | route tests |
 | P37 | A2+A3 | Whole-week room closure escalation path | `pytest solver/ -q` + routes |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P32 ✅ (**Phase 2 exits**) — 2026-10-01. **Next: Phase 3, P33 (substitute_teacher migration, A1).**
+**Progress:** P01–P34 ✅ — 2026-10-01; solver **87 passed**. **Next: P35 (DisruptionEvent persistence + history, A1).**
 
 

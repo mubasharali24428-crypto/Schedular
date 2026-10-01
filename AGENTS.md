@@ -91,6 +91,14 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P34 done, A2 + A0 audit) — substitute rules in plan_reschedule land.
+  - `plan_reschedule` rows now include `substitute_teacher` (None when teacher unchanged, teacher_id when repair used a substitute). `store_assignments` already reads it; end-to-end wired. Additive, no behavior change.
+  - Named verify (A0 re-ran): new tests → 5 passed; `scheduler/` → **87 passed**; check clean. Commit above.
+  - Next: **P35** (A1 DisruptionEvent persistence + history).
+- 2026-10-01 (P33 done, A1 + A0 audit) — substitute_teacher lands.
+  - `Assignment.substitute_teacher` nullable (CharField 128) + migration 0009; `store_assignments` writes None (P34 wires solver output). Additive, no backfill, no constraint change.
+  - Named verify (A0 re-ran): new tests → 4 passed; `scheduler/` → **82 passed**; check + migrations clean. Commit above.
+  - Next: **P34** (A2 substitute rules in plan_reschedule).
 - 2026-10-01 (P32 done, A0) — **Phase 2 exits.**
   - `docs/determinism_governance.md` (32 lines): R1–R6 rules (no wall-clock/randomness in solve; CP-SAT workers=1+seed+tie-break; goldens byte-stable; dual-run before flip; global knobs set/restore; bench = regression detector) each naming its enforcing test file. D3 extended to every future engine.
   - Named verify: docs-reviewed by A0; `manage.py check` clean. Commit above.
