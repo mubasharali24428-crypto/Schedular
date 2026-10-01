@@ -77,3 +77,66 @@ def test_cpsat_deterministic_flag_only(monkeypatch):
     assert dump(solve_feasibility(req)) == dump(solve_feasibility(req))
     monkeypatch.setenv("SCHED_SOLVER_ENGINE", "cpsat")
     assert dump(solve_current(req)) == dump(solve_feasibility(req))
+
+
+# --- S11-P11 (E2): full-model parity (appended; tight) ---
+def _assert_hard_clean(req: dict, res: dict) -> None:
+    """Independent scan: overlaps, capacity(+10% merged), type, windows, grid, splits."""
+    from solver.solver import CONFLICT_CODES
+    from solver.types import CAPACITY_BUFFER_PERCENT, normalize_request, resources
+    from solver.windows import allows as _allows
+
+    payload = normalize_request(req)
+    sessions = {s["id"]: s for s in payload["sessions"]}
+    rooms = {r["id"]: r for r in payload["rooms"]}
+    assert set(res) == {"assignments", "conflicts", "score"}
+    busy, days_seen = {}, {}
+    for a in res["assignments"]:
+        s, r = sessions[a["session_id"]], rooms[a["room_id"]]
+        st, en = to_minutes(a["start"]), to_minutes(a["end"])
+        assert 0 <= a["day"] <= 6
+        assert 8 * 60 <= st < en <= 18 * 60 and st % 30 == 0
+        durs = [p["duration_min"] for p in s["parts"]] if s["parts"] else [s["duration_min"]]
+        assert en - st in durs
+        need = s["combined_strength"]
+        if s["is_merged"]:
+            need += -(-(need * CAPACITY_BUFFER_PERCENT) // 100)
+        assert r["capacity"] >= need
+        assert not s["required_room_type"] or r["type"] == s["required_room_type"]
+        assert _allows(r["windows"], a["day"], st, en, s["windows_group"])
+        for kind, key in resources(s, a["room_id"]):
+            for o_s, o_e in busy.setdefault((kind, key, a["day"]), []):
+                assert not overlaps(st, en, o_s, o_e), (kind, key, a)
+            busy[(kind, key, a["day"])].append((st, en))
+        days_seen.setdefault(a["session_id"], []).append(a["day"])
+    for sid, ds in days_seen.items():
+        if sessions[sid]["parts"]:
+            assert len(ds) == len(sessions[sid]["parts"]) and len(set(ds)) == len(ds)
+    assert set(c["code"] for c in res["conflicts"]) <= set(CONFLICT_CODES)
+
+
+def test_cpsat_full_model_hard_clean_small():
+    from solver.cpsat_engine import solve_feasibility
+
+    _assert_hard_clean(_small(), solve_feasibility(_small()))
+
+
+def test_cpsat_full_model_deterministic():
+    from solver.cpsat_engine import solve_feasibility
+
+    req = _small()
+    assert dump(solve_feasibility(req)) == dump(solve_feasibility(req))
+
+
+def test_heuristic_default_byte_identical():
+    req = _small()
+    assert dump(solve_current(req)) == dump(solve(req))
+
+
+def test_cpsat_medium_smoke_not_gated():
+    # Smoke only: count recorded, not gated; solver MAX_TIME_S=10 keeps wall <30s cap.
+    # Observed 2026-10-01: seed-7 medium places 0/100 (solver UNKNOWN at cap; E1 same).
+    from solver.cpsat_engine import solve_feasibility
+
+    req = gen.instance(seed=7, size="medium")
+    _assert_hard_clean(req, solve_feasibility(req))
