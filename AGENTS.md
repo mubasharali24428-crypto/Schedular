@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P15 done, A1 + A0 audit) — sessions/sections bulk import lands.
+  - `scheduler/management/commands/import_sessions.py` (100 lines): P14-mirror contract; sections auto-created by code on `--confirm` only (`--semester/--department`, default `import`); teachers stay Session strings (no Teacher model — P41 scope, not built); distinct-teacher count emitted.
+  - `scheduler/test_import_sessions.py` (20 tests): shape, confirm+idempotent, 16-case reject matrix, section-only-on-confirm, guard.
+  - Watch: `KNOWN_GROUPS` allow-list is seed-derived — P16 MUST grow it when OFFICIAL groups arrive (else imports reject new groups).
+  - Named verify (A0 re-ran): `pytest scheduler/ -q` → **37 passed**; check + migrations clean. Commit `9632006`.
+  - Next: **P16** (A1+A3 OFFICIAL timings drill + grow KNOWN_GROUPS).
 - 2026-10-01 (P14 done, A1 + A0 audit) — rooms+windows bulk import lands.
   - `scheduler/management/commands/import_rooms.py` (99 lines): dry-run default (OK/REJECT per row + reasons), `--confirm` update-or-create + atomic window replace + AuditLog, published-guard (refuses unless `--allow-published`), backup reminder always. Strict header, MOCK:/OFFICIAL: label mandatory (never assumed), grid 08:00–18:00 30-min mirrored from grid.py.
   - `scheduler/test_import_rooms.py` (17 tests): report shape, confirm+idempotent, reject matrix, guard refusal.
