@@ -64,7 +64,7 @@
 | P19 | A1 | `erp_id` backfill tool + missing-id report (rooms/sessions) — ✅ DONE 2026-10-01 (Session.erp_id added, migration 0007) | `pytest tests_e2e/ -q` |
 | P20 | A5 | Shadow-mode report: manual timetable vs solver output (gaps, conflicts, differences by session) — ✅ DONE 2026-10-01 (harness + seed demo; real manual sheet still human action) | report doc |
 | P21 | A3 | Admin placement feedback capture (flag + comment → queue) — ✅ DONE 2026-10-01 (incl first request-create UI) | route tests |
-| P22 | A5 | Data dictionary + pilot data-quality checklist (what "importable" means) | docs reviewed |
+| P22 | A5 | Data dictionary + pilot data-quality checklist (what "importable" means) — ✅ DONE 2026-10-01 (**Phase 1 exits**) | docs reviewed |
 
 ## Phase 2 — Solver quality & scale (P23–P32)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P21 ✅ — 2026-10-01. **Next: P22 (data dictionary + checklist closes Phase 1, A5).**
+**Progress:** P01–P22 ✅ (**Phase 1 exits**) — 2026-10-01. Human actions still open: real dept sheet + official timings + ERP ids. **Next: Phase 2, P23 (multi-department grids, A1).**
 
 

@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P22 done, A5 + A0 audit) — **Phase 1 exits.**
+  - `docs/data_dictionary.md` (65 lines) + `docs/data_quality_checklist.md` (25 lines): entities, frozen shapes, 3 CSV formats, label semantics, flag convention, guards, reject glossary; 11 pre + 5 post checks. Rule text stays in code (pointers, not copies).
+  - A0 review caught 1 inaccuracy pre-commit: allow_day_move lives on solver-side payloads (repair.py), not the DB row — fixed.
+  - Subagent flagged 3 honest layer-differences (documented, not drift): KNOWN_GROUPS→GROUP_PREFIXES naming history; editor-coerces vs import-rejects unlabeled; imports stricter than solver shape.
+  - Named verify: docs-reviewed by A0 against models_windows/models/solver-windows/views; `manage.py check` clean. Commit above.
+  - Next: **Phase 2** P23 (A1 multi-department grids).
 - 2026-10-01 (P21 done, A3 + A0 audit) — flag→queue ships (and with it the first request-create UI).
   - Discovery: no request form existed (ChangeRequests born via ORM/admin/seeds only) — P21 adds publish-table Flag links → GET prefill (query params, read-only) → POST-only create (single validation path) → pending queue row + audit → redirect. Reason stored as `session [kind]: comment` in the existing TextField (no model change; P22 documents the convention).
   - Teacher POST 403s under SCHED_REQUIRE_LOGIN (middleware, same as reschedule) — teacher self-service flagging needs the P42 authz decision, not an A3 hack; placements never edited by flags (zero-edit preserved).
