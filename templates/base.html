@@ -30,6 +30,7 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:teachers' %} active{% endif %}" href="{% url 'ui:teachers' %}"><span class="nav-ico">👥</span>Teachers</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">🕔</span>Windows</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">📬</span>Requests</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">🔁</span>Reschedule</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">🚀</span>Publish</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">⬇</span>Export</a>
       </nav>

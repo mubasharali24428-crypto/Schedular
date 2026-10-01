@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Reschedule — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Disruption Repair</h2>
+  <span class="badge badge-mock">MINIMAL CHANGES ONLY</span>
+</div>
+
+{% if not published %}
+<div class="card">
+  <p class="text-gray-600 mb-4">Nothing is published yet — repairs run against the published snapshot.</p>
+  <a class="btn btn-outline" href="{% url 'ui:publish_page' %}">Publish a draft first →</a>
+</div>
+{% else %}
+<div class="card mb-4">
+  <p class="text-sm mb-4" style="color: var(--text-muted)">
+    Repairs the <strong>{{ published.semester }}/{{ published.department }}</strong> published snapshot.
+    Preview first; applying creates a <strong>new draft</strong> — published rows are never touched
+    until you publish that draft.
+  </p>
+
+  <form hx-post="{% url 'ui:reschedule_preview' %}" hx-target="#reschedule-result" hx-swap="innerHTML">
+    {% csrf_token %}
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <label class="text-sm">What happened?
+        <select name="kind" class="form-input">
+          {% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-sm">Day
+        <select name="day" class="form-input">
+          {% for value, label in days %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-sm">Room
+        <select name="room" class="form-input">
+          {% for room in rooms %}<option value="{{ room.code }}">{{ room.code }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-sm">Instructor
+        <select name="teacher" class="form-input">
+          {% for teacher in teachers %}<option value="{{ teacher }}">{{ teacher }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="text-sm mb-4" style="display: block">
+      <input type="checkbox" name="allow_day_move">
+      Instructor absent → allow moving that class to another day (no substitutes in the MVP;
+      without this the class is reported unrepairable for the admin to cancel)
+    </label>
+    <button class="btn btn-primary" type="submit">Preview changes</button>
+  </form>
+</div>
+
+<div id="reschedule-result"></div>
+{% endif %}
+{% endblock %}

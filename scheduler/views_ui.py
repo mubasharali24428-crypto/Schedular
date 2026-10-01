@@ -16,7 +16,7 @@ from __future__ import annotations
 from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from export.build import to_csv as export_to_csv  # A5's; UI never implements export
@@ -28,8 +28,10 @@ from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
+from scheduler.reschedule_api import RescheduleError, apply, preview  # S11-R4 repair flow
 from scheduler.rules_api import validate_session, validate_window
 from scheduler.security import audit_context  # actor+IP for the request (FaceScope audit pattern)
+from solver.types import ContractError  # plan-gate errors surface as admin messages, not 500s
 
 DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -363,7 +365,13 @@ def publish_version(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     version = get_object_or_404(TimetableVersion, pk=pk)
-    placed, conflicts = solve_and_store(version)
+    if version.assignments.exists():
+        # S11-R4: a repaired draft already carries its validated snapshot (D2) —
+        # re-solving here would silently drop the repair the admin just applied.
+        placed, conflicts, how = version.assignments.count(), 0, "stored repaired snapshot kept"
+    else:
+        placed, conflicts = solve_and_store(version)
+        how = "solved from current data"
     with transaction.atomic():
         superseded = TimetableVersion.objects.filter(
             semester=version.semester, department=version.department, state="published"
@@ -374,7 +382,7 @@ def publish_version(request, pk: int):
             audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
         version.state = "published"
         version.save(update_fields=["state"])
-    audit("publish", "TimetableVersion", version.pk, f"{placed} assignments persisted, {conflicts} conflicts")
+    audit("publish", "TimetableVersion", version.pk, f"{placed} assignments persisted, {conflicts} conflicts ({how})")
     messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
@@ -478,3 +486,124 @@ def export_ics(request):
     response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
     return response
+
+
+# --- S11-R4: disruption repair (`/reschedule/`) ------------------------------
+
+
+RESCHEDULE_KINDS = (
+    ("room_unavailable", "Room unavailable"),
+    ("equipment_failure", "Equipment failure"),
+    ("instructor_absent", "Instructor absent"),
+)
+# extra_class is solver-supported (spec §2.2) but deliberately not in the form yet:
+# applying one stores rows for a session with no DB row behind it (phantom on export).
+# S11 backlog: create the Session row at apply time, then add the kind to the form.
+
+
+def _published_for_repair():
+    return TimetableVersion.objects.filter(state="published").order_by("-id").first()
+
+
+def _reschedule_context(form=None) -> dict:
+    teachers = sorted({s.teacher for s in Session.objects.exclude(teacher__isnull=True).exclude(teacher="")})
+    return {
+        "published": _published_for_repair(),
+        "rooms": Room.objects.order_by("code"),
+        "teachers": teachers,
+        "days": [(index, DAY_NAMES[index]) for index in range(5)],
+        "kinds": RESCHEDULE_KINDS,
+        "form": form or {},
+    }
+
+
+def _events_from_form(form) -> list:
+    """One event per submit (bulk events land in P38). Bad ints surface as ValueError."""
+    kind = form.get("kind", "")
+    try:
+        day = int(form.get("day", 0))
+    except (TypeError, ValueError):
+        day = -1  # the plan gate rejects it with a clean ContractError
+    if kind in ("room_unavailable", "equipment_failure"):
+        return [{"kind": kind, "room": form.get("room", ""), "day": day}]
+    if kind == "instructor_absent":
+        return [{
+            "kind": kind,
+            "teacher": form.get("teacher", ""),
+            "day": day,
+            "allow_day_move": form.get("allow_day_move") == "on",
+        }]
+    raise ValueError(f"unknown disruption kind {kind!r}")
+
+
+def _display_changes(plan: dict) -> list:
+    """Admin-facing rows: days as names, slot as one string (no bare ints in tables)."""
+
+    def slot(obj):
+        if not obj:
+            return "—"
+        return f"{DAY_NAMES[obj['day']]} {obj['start']}-{obj['end']} @ {obj['room_id']}"
+
+    return [
+        {
+            "session_id": change["session_id"],
+            "was": slot(change["from"]),
+            "now": slot(change["to"]),
+            "action": change["action"],
+            "reason": change["reason"],
+        }
+        for change in plan["changes"]
+    ]
+
+
+def reschedule_page(request):
+    """Repair form. Read-only: the page itself never mutates."""
+    return render(request, "reschedule.html", _reschedule_context())
+
+
+def reschedule_preview(request):
+    """POST-only plan against the published snapshot; renders the result partial."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    context = _reschedule_context(request.POST)
+    try:
+        plan = preview(_events_from_form(request.POST))
+    except (ContractError, RescheduleError, ValueError) as exc:
+        context["error"] = str(exc)
+        return render(request, "partials/reschedule_result.html", context)
+    context["plan"] = plan
+    context["display_changes"] = _display_changes(plan)
+    total = plan["stats"]["total"]
+    context["change_rate"] = round(100 * plan["stats"]["changed"] / total) if total else 0
+    audit(
+        "reschedule_preview",
+        "TimetableVersion",
+        context["published"].pk,
+        f"{plan['stats']['changed']} of {total} blocks would change",
+    )
+    return render(request, "partials/reschedule_result.html", context)
+
+
+def reschedule_apply(request):
+    """POST-only: apply the previewed events → NEW draft → redirect to publish."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        draft, stats = apply(_events_from_form(request.POST))
+    except (ContractError, RescheduleError, ValueError) as exc:
+        messages.error(request, f"Reschedule failed: {exc}")
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("ui:reschedule_page")
+            return response
+        return redirect("ui:reschedule_page")
+    audit("reschedule_apply", "TimetableVersion", draft.pk, f"{stats['changed']} of {stats['total']} blocks changed")
+    messages.success(
+        request,
+        f"Repair draft created ({stats['changed']} of {stats['total']} blocks changed) — review and publish it.",
+    )
+    if request.headers.get("HX-Request"):
+        response = HttpResponse(status=204)
+        response["HX-Redirect"] = reverse("ui:publish_page")
+        return response
+    return redirect("ui:publish_page")

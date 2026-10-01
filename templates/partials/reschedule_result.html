@@ -1,0 +1,59 @@
+{% if error %}
+<div class="card">
+  <p class="text-sm" style="color: #991b1b">⚠ {{ error }}</p>
+</div>
+{% elif plan %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">Repair preview</h3>
+    <span class="badge reschedule-kpi">{{ plan.stats.changed }} of {{ plan.stats.total }} blocks changed ({{ change_rate }}%)</span>
+  </div>
+
+  {% if display_changes %}
+  <table class="table text-sm mb-4">
+    <thead>
+      <tr><th>Session</th><th>Was</th><th>Now</th><th>Action</th><th>Why</th></tr>
+    </thead>
+    <tbody>
+      {% for change in display_changes %}
+      <tr>
+        <td>{{ change.session_id }}</td>
+        <td>{{ change.was }}</td>
+        <td>{{ change.now }}</td>
+        <td><span class="badge {% if change.action == 'moved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ change.action }}</span></td>
+        <td style="color: var(--text-muted)">{{ change.reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if plan.conflicts %}
+  <div class="mb-4">
+    <p class="text-sm font-medium mb-2" style="color: #991b1b">Unresolved ({{ plan.conflicts|length }})</p>
+    <ul class="text-sm space-y-1">
+      {% for conflict in plan.conflicts %}
+      <li>{{ conflict.code }} on {{ conflict.session_id|default:"?" }} — {{ conflict.detail }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if plan.stats.changed %}
+  <form method="post" action="{% url 'ui:reschedule_apply' %}">
+    {% csrf_token %}
+    <input type="hidden" name="kind" value="{{ form.kind }}">
+    <input type="hidden" name="day" value="{{ form.day }}">
+    <input type="hidden" name="room" value="{{ form.room }}">
+    <input type="hidden" name="teacher" value="{{ form.teacher }}">
+    {% if form.allow_day_move %}
+    <input type="hidden" name="allow_day_move" value="on">
+    {% endif %}
+    <button class="btn btn-primary" type="submit">Apply as new draft →</button>
+    <span class="text-sm" style="color: var(--text-muted)">creates a draft — publish it to make it live</span>
+  </form>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No changes needed — nothing to apply.</p>
+  {% endif %}
+</div>
+{% endif %}
