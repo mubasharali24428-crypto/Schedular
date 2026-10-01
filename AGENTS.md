@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P24 done, A2 + A0 audit) — scoped builder lands.
+  - `solver/scope.py::for_department` (30 lines, pure): sessions filtered by section_ids∩dept, rooms unfiltered (shared), CRs teacher-linked (frozen shape has no session id — same link repair._target uses); returns (scoped, dropped_count), no new keys.
+  - `solver/types.py`: normalize accepts empty sessions (scoped-to-zero must solve 0/0, not raise); non-empty path byte-identical; old gate test still raises via rooms-type case.
+  - Tests (4): CSE drops MECH-S1, empty scope solves 0/0, determinism, unscoped identical.
+  - Named verify (A0 re-ran): scope+contract → 11 passed; full `solver/` → **116 passed**; check clean. Commit above.
+  - Next: **P25** (A2 sharing knob on scoped solves).
 - 2026-10-01 (P23 done, A1 + A0 audit+unblock) — multi-dept grids land; one A0 ruling inside.
   - `scheduler/models_dept.py` (new): `sessions_for` via section_ids→Section.department (no new columns), `rooms_for` via home_dept; `solver_request_from_db(department=None)` scopes sessions only, rooms shared; seed MECH room/session rows; 5 tests.
   - A0 RULING (1 line): agent seeded MECH *published*, which broke 2 e2e single-published assumptions AND left global-latest pickers silently serving the wrong dept — MECH seeds **draft-only** until P30 scopes `published_version()`/`_saved_assignments`; dual-published deferred to P30.
