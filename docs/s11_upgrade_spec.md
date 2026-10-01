@@ -143,6 +143,16 @@ one department per grid **or** soft-cost complaints survive two consecutive pilo
 | E3 | A5 | dual-run matrix: both engines on all `solver/samples` + generated seeds; report zero-hard stability + soft-score delta (report only, no gate) | matrix report |
 | E4 | A0 | flip decision + golden regeneration via `solver/samples.py` in one stamped session; never a silent engine change | full suite + `drift()` |
 
+## 7. E4 verdict (P13, A0-stamped 2026-10-01) — NO-FLIP
+
+Trigger unfired (no infeasible real week, no multi-dept scope, no 2-week soft
+complaints) and E3 (`docs/dualrun_e3_report.md`) shows cpsat regressing soft
+quality (gap term omitted) and placing 0/100 on medium under the 10s cap.
+Decision: keep `heuristic` default; NO golden regeneration; `solve_current()`
+default unchanged (verified). Revisit only when the ISSUE-9 trigger fires —
+then re-run the E3 matrix first. Phase 0 (P01–P13) exits here; engine path
+E0–E2 stays as flag-gated scaffolding.
+
 ## 4. Order, budget, session checks
 
 - Order: **G1 → G2 → G3**; **R1 → R2 → R3 → R4 → R5** (R1 may start after G1 finishes; R5 last).

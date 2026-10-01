@@ -50,7 +50,7 @@
 | P10 | A2 | E1 — `cpsat_engine.py` feasibility subset behind the flag — ✅ DONE 2026-10-01 (`f58c4eb`) | `pytest solver/ -q` |
 | P11 | A2 | E2 — full CP-SAT model + `repair.apply_requests` parity — ✅ DONE 2026-10-01 (`c3e4f82`) | `pytest solver/ -q` |
 | P12 | A5 | E3 — dual-run matrix (both engines, report only) — ✅ DONE 2026-10-01 (`14a3475`) | matrix report |
-| P13 | A0 | E4 — flip decision + golden regeneration in one stamped session | full suite + `drift()` |
+| P13 | A0 | E4 — flip decision + golden regeneration in one stamped session — ✅ DONE 2026-10-01: **NO-FLIP** (spec §7) | full suite + `drift()` |
 
 ## Phase 1 — Pilot data & real-world onboarding (P14–P22)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P12 ✅ (R-chain + E0–E3, NO-FLIP signal) — 2026-10-01; e2e **76 passed, 2 skipped**. **Next: P13 (E4 — flip decision, A0).**
+**Progress:** P01–P13 ✅ (**Phase 0 exits — NO-FLIP**) — 2026-10-01; engine+dualrun **20 passed, 1 skipped**. **Next: Phase 1, P14 (bulk CSV rooms+windows import, A1).**
 
 

@@ -75,6 +75,7 @@
 - 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
 - 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
 - 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 RATIFIED by owner 2026-09-30 (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
+- 2026-10-01 (P13 E4, A0 stamp) — **NO-FLIP**: trigger unfired + E3 shows cpsat soft regression and medium 0/100 under cap; heuristic default kept, no golden regen; revisit only on ISSUE-9 trigger (re-run E3 matrix first). Phase 0 exits.
 
 ## TODO
 
@@ -90,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P13 — E4 NO-FLIP, A0 stamp, no code) — Phase 0 exits.
+  - Verdict stamped in `docs/s11_upgrade_spec.md` §7: trigger unfired, E3 regresses → heuristic default kept, no golden regen, engine path stays flag-gated scaffolding.
+  - Named verify (A0 ran): engine + dual-run suites → **20 passed, 1 skipped**; `manage.py check` clean; default engine confirmed `heuristic`.
+  - Next: **Phase 1** P14 (A1 bulk CSV rooms+windows import).
 - 2026-10-01 (P12 — E3 done, A5 + A0 audit) — dual-run matrix, report-only.
   - `tests_e2e/test_dualrun_matrix.py` (new, 85 lines): heuristic vs explicit-cpsat over 4 samples + small/medium × 3 golden seeds; independent hard scan clean on BOTH engines in all 10 cases; counts/scores recorded never asserted; large env-gated.
   - `docs/dualrun_e3_report.md` (new): samples H==C placed (7/5/2/35), small 20v20, medium 100v0 (10s cap); cpsat soft ≥ heuristic everywhere (gap term); verdict Zero-hard PASS + **NO-FLIP recommendation** (trigger unfired).
