@@ -22,11 +22,24 @@ class RescheduleError(Exception):
     """The repair flow cannot run (e.g. nothing is published yet)."""
 
 
-def published_version() -> TimetableVersion:
-    version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
-    if version is None:
-        raise RescheduleError("no published version to repair - publish a draft first")
-    return version
+def published_version(semester: str | None = None, department: str | None = None) -> TimetableVersion | None:
+    """The published version to repair.
+
+    No args = today's global-latest behavior (raises when nothing is published).
+    Scoped = that (semester, department)'s published version, or None when the
+    term has none yet — dual-published terms resolve per dept (P30).
+    """
+    if semester is None and department is None:
+        version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+        if version is None:
+            raise RescheduleError("no published version to repair - publish a draft first")
+        return version
+    query = TimetableVersion.objects.filter(state="published")
+    if semester is not None:
+        query = query.filter(semester=semester)
+    if department is not None:
+        query = query.filter(department=department)
+    return query.order_by("-id").first()
 
 
 def _event_sort_key(event):

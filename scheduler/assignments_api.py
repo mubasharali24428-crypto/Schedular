@@ -13,6 +13,7 @@ from django.db import transaction
 from scheduler.models import Room, Session
 from scheduler.models_assignments import Assignment
 from scheduler.models_dept import sessions_for
+from scheduler.models_section import Section
 from scheduler.models_version import DEFAULT_WEIGHTS, TimetableVersion
 from solver.soft import home_weight, set_home_strength
 
@@ -81,7 +82,7 @@ def resolve_home_strength(version: TimetableVersion) -> float:
     return float(value) if 0.0 <= value <= 4.0 else default
 
 
-def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
+def solve_and_store(version: TimetableVersion, department: str | None = None) -> tuple[int, int]:
     """Solve the current DB state and store the assignments under `version`.
 
     Replaces the version's rows atomically, so re-publishing never stacks
@@ -90,14 +91,44 @@ def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
     P26: the version's weights profile drives the single solve call (None =
     pinned default, byte-identical to before); the global is restored after,
     so no strength leaks into later solves. solve() signature untouched.
+
+    P30: `department` scopes the refresh to one dept — the solve sees only
+    that dept's sessions (P23 seam + P24 scope) and only that dept's stored
+    rows are replaced; other depts' rows under the same version are preserved.
+    None (default) = whole-DB re-solve, byte-identical to before. Published
+    versions are never mutated (D2): refresh raises unless state == draft.
     """
+    if version.state != "draft":
+        raise ValueError(f"version {version.pk} is {version.state}, not draft - published versions are never mutated (D2)")
     from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
+    from solver.scope import for_department
 
     previous = home_weight()
     set_home_strength(resolve_home_strength(version))
     try:
-        result = solve_current(solver_request_from_db())
+        if department is None:
+            result = solve_current(solver_request_from_db())
+            store_assignments(version, result["assignments"])
+        else:
+            request = solver_request_from_db(department)
+            section_depts = dict(Section.objects.values_list("code", "department"))
+            scoped, _ = for_department(request, department, section_depts)
+            result = solve_current(scoped)
+            dept_sessions = {s["id"] for s in scoped["sessions"]}
+            with transaction.atomic():
+                Assignment.objects.filter(version=version, session_id__in=dept_sessions).delete()
+                Assignment.objects.bulk_create(
+                    Assignment(
+                        version=version,
+                        session_id=row["session_id"],
+                        day=row["day"],
+                        start=row["start"],
+                        end=row["end"],
+                        room_id=row["room_id"],
+                        part_index=row.get("part_index"),
+                    )
+                    for row in result["assignments"]
+                )
     finally:
         set_home_strength(previous)
-    store_assignments(version, result["assignments"])
     return len(result["assignments"]), len(result["conflicts"])

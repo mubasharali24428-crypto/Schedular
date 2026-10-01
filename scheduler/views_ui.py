@@ -418,19 +418,34 @@ def export_page(request):
 _solver_request_from_db = solver_request_from_db  # A1's single implementation
 
 
-def _published_label() -> str:
-    latest = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+def _published_version(semester: str | None = None, department: str | None = None):
+    """Global-latest published, or the (semester, department) one when scoped (P30)."""
+    query = TimetableVersion.objects.filter(state="published")
+    if semester is not None:
+        query = query.filter(semester=semester)
+    if department is not None:
+        query = query.filter(department=department)
+    return query.order_by("-id").first()
+
+
+def _published_label(semester: str | None = None, department: str | None = None) -> str:
+    latest = _published_version(semester, department)
     return f"{latest.semester}/{latest.department}" if latest else "draft"
 
 
-def _saved_assignments() -> tuple[str, list] | tuple[None, None]:
+def _saved_assignments(semester: str | None = None, department: str | None = None) -> tuple[str, list] | tuple[None, None]:
     """The published version's persisted rows, or (None, None) when nothing is saved.
 
     Exports prefer the snapshot: publishing solved and stored the rows, so the
     export shows exactly what was published. The live-solve fallback exists only
     for the draft workflow (no published version yet) and is labelled as such.
+
+    P30: (semester, department) scopes to that term's published version so a
+    dual-published DB exports each dept's own snapshot; no args = global-latest
+    (today's behavior). The export page has no version-picker UI yet (P23b/A3
+    backlog), so it calls this unscoped — documented fallback, not a bug.
     """
-    published = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    published = _published_version(semester, department)
     if published is None:
         return None, None
     label = f"{published.semester}/{published.department}"

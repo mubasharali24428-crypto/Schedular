@@ -118,9 +118,14 @@ class Command(BaseCommand):
             if state == "published":
                 # The demo published version must carry a real snapshot, like any
                 # version published through the UI: solve once, store the rows.
+                # solve_and_store only writes drafts (D2) — flip, solve, flip back.
                 from scheduler.assignments_api import solve_and_store
 
+                version.state = "draft"
+                version.save(update_fields=["state"])
                 placed, conflicts = solve_and_store(version)
+                version.state = "published"
+                version.save(update_fields=["state"])
                 self._stored = (placed, conflicts)
 
         summary = ", ".join(f"{name}+{count}" for name, count in counts.items())

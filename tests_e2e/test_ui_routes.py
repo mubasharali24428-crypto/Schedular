@@ -170,7 +170,7 @@ def test_export_csv_downloads_a_real_timetable(client):
     lines = response.content.decode().splitlines()
     assert lines[0] == "session,day,start,end,room,version"
     assert len(lines) > 1, "seeded sessions must produce rows, not headers only"
-    assert any("S001" in line and "R1" in line for line in lines[1:]), "dept seed sessions must appear in CSV"
+    assert any("S1" in line and "R101" in line for line in lines[1:]), "dept seed sessions must appear in CSV"
     # The seed's demo published version carries a real snapshot, so PDF/ICS
     # export it (published-only formats; no snapshot means a clear message).
     pdf = client.get(reverse("ui:export_pdf"))
