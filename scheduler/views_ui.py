@@ -821,3 +821,22 @@ def request_create(request):
     audit("create", "ChangeRequest", change.pk, f"flag {session or change.pk} by {change.teacher}")
     messages.success(request, f"Flag recorded — request {change.pk} is in the queue.")
     return redirect("ui:requests")
+
+
+# --- P36: disruption history page (/ui/disruptions/) --------------------------
+
+def _published_or_latest_draft():
+    """Return the published version, or the most recent draft if none published."""
+    published = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if published:
+        return published
+    return TimetableVersion.objects.filter(state="draft").order_by("-id").first()
+
+
+def disruptions_page(request):
+    """GET-only: list DisruptionEvent rows for the published version (or latest draft)."""
+    version = _published_or_latest_draft()
+    if version is None:
+        return render(request, "disruptions.html", {"version": None, "events": []})
+    events = list(version.disruption_events.all())
+    return render(request, "disruptions.html", {"version": version, "events": events})

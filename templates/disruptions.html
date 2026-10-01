@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Disruption History — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Disruption History</h2>
+  {% if version %}
+  <span class="badge badge-mock">{{ version.semester }}/{{ version.department }} ({{ version.state }})</span>
+  {% else %}
+  <span class="badge badge-mock">No versions yet</span>
+  {% endif %}
+</div>
+
+{% if not version %}
+<div class="card">
+  <p class="text-gray-600">No timetable versions exist yet. Create a draft and publish it to see disruption history.</p>
+  <a class="btn btn-outline mt-4 inline-block" href="{% url 'ui:publish_page' %}">Go to Publish →</a>
+</div>
+{% else %}
+
+<div class="card mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">Published version details</h3>
+    <a class="text-blue-700 text-sm hover:underline" href="{% url 'ui:publish_page' %}">Manage versions →</a>
+  </div>
+  <dl class="grid grid-cols-2 gap-4 text-sm">
+    <dt class="text-gray-500">Semester</dt><dd>{{ version.semester }}</dd>
+    <dt class="text-gray-500">Department</dt><dd>{{ version.department }}</dd>
+    <dt class="text-gray-500">State</dt><dd><span class="badge {% if version.state == 'published' %}badge-ok{% else %}badge-mock{% endif %}">{{ version.state }}</span></dd>
+    <dt class="text-gray-500">Created</dt><dd>{{ version.created_at|date:"Y-m-d H:i" }}</dd>
+    <dt class="text-gray-500">Assignments</dt><dd>{{ version.assignments.count }}</dd>
+    <dt class="text-gray-500">Disruption events</dt><dd>{{ events|length }}</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Disruption Events (oldest first)</h3>
+  {% if events %}
+  <div id="disruptions-table">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Created</th>
+          <th>Type</th>
+          <th>Scope</th>
+          <th>Affected Sessions</th>
+          <th>Substitutes</th>
+          <th>Created By</th>
+          <th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in events %}
+        <tr class="disruption-row" data-event-index="{{ forloop.counter0 }}">
+          <td>{{ forloop.counter }}</td>
+          <td>{{ event.created_at|date:"Y-m-d H:i" }}</td>
+          <td><span class="badge badge-mock">{{ event.get_event_type_display }}</span></td>
+          <td><span class="scope-preview">{{ event.scope|truncatechars:40 }}</span></td>
+          <td>{{ event.affected_sessions|length }}</td>
+          <td>{{ event.substitute_map|length }}</td>
+          <td>{{ event.created_by }}</td>
+          <td>
+            <button type="button" class="btn btn-outline text-xs expand-btn" data-target="#detail-{{ forloop.counter0 }}">Expand</button>
+          </td>
+        </tr>
+        <tr class="detail-row" id="detail-{{ forloop.counter0 }}" hidden>
+          <td colspan="8">
+            <div class="p-4 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="font-medium">Event Detail — {{ event.get_event_type_display }} ({{ event.created_at|date:"Y-m-d H:i" }})</h4>
+                <button type="button" class="btn btn-outline text-xs collapse-btn" data-target="#detail-{{ forloop.counter0 }}">Collapse</button>
+              </div>
+              <div class="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p class="text-gray-500 mb-1">Scope (JSON)</p>
+                  <pre class="json-block text-xs overflow-auto max-h-64 p-2 bg-white dark:bg-gray-900 rounded border">{{ event.scope|pprint }}</pre>
+                </div>
+                <div>
+                  <p class="text-gray-500 mb-1">Affected Sessions (JSON)</p>
+                  <pre class="json-block text-xs overflow-auto max-h-64 p-2 bg-white dark:bg-gray-900 rounded border">{{ event.affected_sessions|pprint }}</pre>
+                </div>
+                <div>
+                  <p class="text-gray-500 mb-1">Substitute Map (JSON)</p>
+                  <pre class="json-block text-xs overflow-auto max-h-64 p-2 bg-white dark:bg-gray-900 rounded border">{{ event.substitute_map|pprint }}</pre>
+                </div>
+                <div>
+                  <p class="text-gray-500 mb-1">Created By</p>
+                  <p class="font-mono">{{ event.created_by }}</p>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-gray-500 text-sm">No disruption events recorded for this version.</p>
+  {% endif %}
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  // Expand/collapse detail rows
+  document.querySelectorAll('.expand-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var targetId = btn.getAttribute('data-target');
+      var detailRow = document.querySelector(targetId);
+      if (detailRow) {
+        detailRow.hidden = false;
+        btn.textContent = 'Collapse';
+        btn.classList.remove('expand-btn');
+        btn.classList.add('collapse-btn');
+      }
+    });
+  });
+
+  document.querySelectorAll('.collapse-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var targetId = btn.getAttribute('data-target');
+      var detailRow = document.querySelector(targetId);
+      if (detailRow) {
+        detailRow.hidden = true;
+        btn.textContent = 'Expand';
+        btn.classList.remove('collapse-btn');
+        btn.classList.add('expand-btn');
+      }
+    });
+  });
+
+  // Also handle delegation for dynamically added buttons
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.expand-btn, .collapse-btn');
+    if (!btn) return;
+    var targetId = btn.getAttribute('data-target');
+    var detailRow = document.querySelector(targetId);
+    if (!detailRow) return;
+    if (btn.classList.contains('expand-btn')) {
+      detailRow.hidden = false;
+      btn.textContent = 'Collapse';
+      btn.classList.remove('expand-btn');
+      btn.classList.add('collapse-btn');
+    } else {
+      detailRow.hidden = true;
+      btn.textContent = 'Expand';
+      btn.classList.remove('collapse-btn');
+      btn.classList.add('expand-btn');
+    }
+  });
+})();
+</script>
+{% endblock %}
