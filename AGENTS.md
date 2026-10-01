@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P21 done, A3 + A0 audit) — flag→queue ships (and with it the first request-create UI).
+  - Discovery: no request form existed (ChangeRequests born via ORM/admin/seeds only) — P21 adds publish-table Flag links → GET prefill (query params, read-only) → POST-only create (single validation path) → pending queue row + audit → redirect. Reason stored as `session [kind]: comment` in the existing TextField (no model change; P22 documents the convention).
+  - Teacher POST 403s under SCHED_REQUIRE_LOGIN (middleware, same as reschedule) — teacher self-service flagging needs the P42 authz decision, not an A3 hack; placements never edited by flags (zero-edit preserved).
+  - A0 override (1 line): P21 diff 120 lines over budget because the surface (placements card + form + prefill/create views + guards) is the specified floor and the missing create view had to exist before any flag could queue — exception granted, P21 only.
+  - Named verify: new file → 5 passed; A0 re-ran `scheduler/ + ui_routes` → **78 passed** (counts reconciled); check + migrations clean. Commit above.
+  - Next: **P22** (A5 data dictionary + checklist — closes Phase 1).
 - 2026-10-01 (P20 done, A5 + A0 audit) — shadow harness lands.
   - `export/shadow.py::compare` (53 lines, pure): manual vs solved block-set diff → matched/moved(room_swap/slot_shift/day_move from→to)/missing/extra/conflicts-verbatim/notes; accepts int/name days + both row spellings; split-safe (block lists, never collapsed).
   - Tests (4) + `docs/shadow_report.md` (run shape + seed-demo: pilot-week 6/6 matched; variant 4/1/1/0 + 1 conflict verbatim).

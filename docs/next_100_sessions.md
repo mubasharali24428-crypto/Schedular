@@ -63,7 +63,7 @@
 | P18 | A5 | Real dept-week rehearsal: import a sheet sourced from the pilot department; publish; export CSV/ICS — ✅ DONE 2026-10-01 (pilot-shaped fixture, hermetic; real sheet still human action) | `pytest tests_e2e/ -q` |
 | P19 | A1 | `erp_id` backfill tool + missing-id report (rooms/sessions) — ✅ DONE 2026-10-01 (Session.erp_id added, migration 0007) | `pytest tests_e2e/ -q` |
 | P20 | A5 | Shadow-mode report: manual timetable vs solver output (gaps, conflicts, differences by session) — ✅ DONE 2026-10-01 (harness + seed demo; real manual sheet still human action) | report doc |
-| P21 | A3 | Admin placement feedback capture (flag + comment → queue) | route tests |
+| P21 | A3 | Admin placement feedback capture (flag + comment → queue) — ✅ DONE 2026-10-01 (incl first request-create UI) | route tests |
 | P22 | A5 | Data dictionary + pilot data-quality checklist (what "importable" means) | docs reviewed |
 
 ## Phase 2 — Solver quality & scale (P23–P32)
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P20 ✅ — 2026-10-01; e2e **81 passed, 2 skipped**. **Next: P21 (feedback capture, A3) → P22 closes Phase 1.**
+**Progress:** P01–P21 ✅ — 2026-10-01. **Next: P22 (data dictionary + checklist closes Phase 1, A5).**
 
 
