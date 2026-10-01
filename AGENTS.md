@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P20 done, A5 + A0 audit) — shadow harness lands.
+  - `export/shadow.py::compare` (53 lines, pure): manual vs solved block-set diff → matched/moved(room_swap/slot_shift/day_move from→to)/missing/extra/conflicts-verbatim/notes; accepts int/name days + both row spellings; split-safe (block lists, never collapsed).
+  - Tests (4) + `docs/shadow_report.md` (run shape + seed-demo: pilot-week 6/6 matched; variant 4/1/1/0 + 1 conflict verbatim).
+  - Named verify: new file → 4 passed (A0 re-ran); agent e2e → **81 passed, 2 skipped**. Commit above.
+  - Next: **P21** (A3 placement feedback) then **P22** (data dictionary closes Phase 1).
 - 2026-10-01 (P19 done, A1 + A0 audit) — erp backfill lands.
   - `erp_backfill` command (75 lines): `report` default (missing erp_id per room/session, zero writes) + `backfill CSV --confirm` (`entity,code,erp_id`; dup/unknown/blank/bad-entity rejects; AuditLog). No published-guard by design (erp_id is identity-only, never a solve input — stated in help).
   - Sessions carried no erp_id → additive nullable `Session.erp_id` + migration 0007 (applied); solver shapes untouched (session payload carries no erp_id — verified by grep); frozen contracts unchanged.
