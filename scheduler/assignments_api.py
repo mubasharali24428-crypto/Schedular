@@ -61,8 +61,8 @@ def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
     Replaces the version's rows atomically, so re-publishing never stacks
     duplicates on the unique constraint. Returns (placed, conflicts).
     """
-    from solver.solver import solve  # local import: solver is heavy, UI must load without it
+    from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
 
-    result = solve(solver_request_from_db())
+    result = solve_current(solver_request_from_db())
     store_assignments(version, result["assignments"])
     return len(result["assignments"]), len(result["conflicts"])

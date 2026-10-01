@@ -444,7 +444,7 @@ def export_csv(request):
         response["Content-Disposition"] = f'attachment; filename="timetable-{label}.csv"'
         return response
 
-    from solver.solver import solve  # local import: solver is heavy, UI must load without it
+    from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
 
     payload = _solver_request_from_db()
     if not payload["sessions"]:
@@ -452,7 +452,7 @@ def export_csv(request):
             "format": "CSV", "rows": 0, "version": "draft",
             "note": "no sessions stored yet — add sessions first, then export",
         })
-    result = solve(payload)
+    result = solve_current(payload)
     audit("export", "Timetable", "draft-live-solve", f"{len(result['assignments'])} rows, {len(result['conflicts'])} conflicts")
     response = HttpResponse(export_to_csv(result["assignments"], version="draft"), content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="timetable-draft.csv"'
