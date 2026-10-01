@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P14 done, A1 + A0 audit) — rooms+windows bulk import lands.
+  - `scheduler/management/commands/import_rooms.py` (99 lines): dry-run default (OK/REJECT per row + reasons), `--confirm` update-or-create + atomic window replace + AuditLog, published-guard (refuses unless `--allow-published`), backup reminder always. Strict header, MOCK:/OFFICIAL: label mandatory (never assumed), grid 08:00–18:00 30-min mirrored from grid.py.
+  - `scheduler/test_import_rooms.py` (17 tests): report shape, confirm+idempotent, reject matrix, guard refusal.
+  - A0 unblock (logged): CI now collects `scheduler/` (`pytest tests_e2e/ solver/ ai/ scheduler/ -q`) — lane test paths must run in CI or they're dead; runbook verify line updated to match.
+  - Named verify (A0 re-ran): new file → 17 passed; full 4-path suite → **280 passed, 2 skipped**; check + migrations clean. Commit `bc5aae5`.
+  - Next: **P15** (A1 bulk CSV sessions/sections/teachers, same dry-run contract).
 - 2026-10-01 (P13 — E4 NO-FLIP, A0 stamp, no code) — Phase 0 exits.
   - Verdict stamped in `docs/s11_upgrade_spec.md` §7: trigger unfired, E3 regresses → heuristic default kept, no golden regen, engine path stays flag-gated scaffolding.
   - Named verify (A0 ran): engine + dual-run suites → **20 passed, 1 skipped**; `manage.py check` clean; default engine confirmed `heuristic`.

@@ -56,7 +56,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P14 | A1 | Bulk CSV import for rooms + windows (dry-run first, per-row reject reasons; backup reminder) | `pytest tests_e2e/ -q` |
+| P14 | A1 | Bulk CSV import for rooms + windows (dry-run first, per-row reject reasons; backup reminder) — ✅ DONE 2026-10-01 (`bc5aae5`) | `pytest tests_e2e/ -q` |
 | P15 | A1 | Bulk CSV import for sessions / sections / teachers (same dry-run contract) | `pytest tests_e2e/ -q` |
 | P16 | A1+A3 | OFFICIAL timings drill: replace every MOCK window through the editor; audit shows before → after per window | e2e + audit evidence |
 | P17 | A3 | Import page: upload → dry-run report → confirm (HTMX partials, POST-only mutations) | route tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P13 ✅ (**Phase 0 exits — NO-FLIP**) — 2026-10-01; engine+dualrun **20 passed, 1 skipped**. **Next: Phase 1, P14 (bulk CSV rooms+windows import, A1).**
+**Progress:** P01–P14 ✅ (Phase 0 + P14) — 2026-10-01; 4-path suite **280 passed, 2 skipped**. **Next: P15 (bulk CSV sessions/sections/teachers, A1).**
 
 
