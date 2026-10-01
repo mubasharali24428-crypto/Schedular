@@ -58,7 +58,7 @@
 |----|------|---------|--------------|
 | P14 | A1 | Bulk CSV import for rooms + windows (dry-run first, per-row reject reasons; backup reminder) — ✅ DONE 2026-10-01 (`bc5aae5`) | `pytest tests_e2e/ -q` |
 | P15 | A1 | Bulk CSV import for sessions / sections / teachers (same dry-run contract) — ✅ DONE 2026-10-01 (`9632006`) | `pytest tests_e2e/ -q` |
-| P16 | A1+A3 | OFFICIAL timings drill: replace every MOCK window through the editor; audit shows before → after per window | e2e + audit evidence |
+| P16 | A1+A3 | OFFICIAL timings drill: replace every MOCK window through the editor; audit shows before → after per window — ✅ DONE 2026-10-01 (mechanism proof on scratch data + group_of fix; real timings still human action) | e2e + audit evidence |
 | P17 | A3 | Import page: upload → dry-run report → confirm (HTMX partials, POST-only mutations) | route tests |
 | P18 | A5 | Real dept-week rehearsal: import a sheet sourced from the pilot department; publish; export CSV/ICS | `pytest tests_e2e/ -q` |
 | P19 | A1 | `erp_id` backfill tool + missing-id report (rooms/sessions) | `pytest tests_e2e/ -q` |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P15 ✅ (Phase 0 + P14–P15) — 2026-10-01; scheduler lane **37 passed**. **Next: P16 (OFFICIAL timings drill + KNOWN_GROUPS growth, A1+A3).**
+**Progress:** P01–P16 ✅ (Phase 0 + P14–P16) — 2026-10-01; scheduler lane **40 passed**. **Next: P17 (import page, A3).**
 
 

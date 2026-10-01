@@ -91,6 +91,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P16 done, A1+A2 + A0 audit) — OFFICIAL drill proves the mechanism; real timings still a human action.
+  - `scheduler/test_official_drill.py` (new): scratch room through the editor's own `windows`/`window_delete` views (RequestFactory) → all OFFICIAL: + per-window audit before→after → full revert. No template/view edits, seed untouched.
+  - `import_sessions.py`: KNOWN_GROUPS tuple → verbatim MOCK:/OFFICIAL: prefix check (import_rooms mirror).
+  - P16b (A2, A0-directed): `solver/windows.py::group_of` strips OFFICIAL: like MOCK: — drill caught that promoting labels would silently unplace bare-group sessions; `is_mock` stays MOCK-only; goldens green (no OFFICIAL: in fixtures).
+  - Named verify (A0 re-ran): `pytest scheduler/ -q` → 40 passed; windows+engine → 17 passed; check + migrations clean. Commit above.
+  - Next: **P17** (A3 import page over P14/P15 contracts).
 - 2026-10-01 (P15 done, A1 + A0 audit) — sessions/sections bulk import lands.
   - `scheduler/management/commands/import_sessions.py` (100 lines): P14-mirror contract; sections auto-created by code on `--confirm` only (`--semester/--department`, default `import`); teachers stay Session strings (no Teacher model — P41 scope, not built); distinct-teacher count emitted.
   - `scheduler/test_import_sessions.py` (20 tests): shape, confirm+idempotent, 16-case reject matrix, section-only-on-confirm, guard.
