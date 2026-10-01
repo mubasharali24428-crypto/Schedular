@@ -74,7 +74,7 @@
 - 2026-09-29 (A0 unblock) — `Section` model added (code, semester, department). The frozen contracts describe sections only as `Session.section_ids` strings, but A3's sections page ships a form that had nowhere to write. `Session.section_ids` stays strings; nothing reads `Section` yet except the sections page and its seed rows. Revert = drop the model + the page's Add form.
 - 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
 - 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
-- 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 provisional (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
+- 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 RATIFIED by owner 2026-09-30 (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
 
 ## TODO
 
@@ -84,12 +84,18 @@
 - [x] `TODO:` export solves live from DB state (2026-09-29 fix session) — CSV downloads real rows; persisting assignments stays S11 (needed for PDF/student views, not for CSV)
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
-- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — `solver/gen.py` (A2, pure), starts with G1 on owner go
+- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **G1 done 2026-09-30 (`20f4976`)**; G2 (`disruption()`) + G3 (matrix) next
 - [ ] `TODO:` S11-B disruption repair flow (spec §2) — `solver/reschedule.py` (A2) → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (S11 kickoff, session 2 — owner ratified D1–D5 + greenlit G1) — **G1 done; 100-session roadmap written.**
+  - `solver/gen.py` + `solver/test_s11_gen.py` (new, A2-owned, pure): seeded deterministic generator (small/medium/large, MOCK-labelled lab windows, opt-in merged subset, contract-gated via `normalize_request`); commit `20f4976`. Named verify: `pytest solver/test_s11_gen.py solver/ -q` → 78 passed; full suite → **198 passed**.
+  - Placement probe (golden seeds): small 20/20, medium 100/100, large 300/300 — **0 conflicts** everywhere; large ≈ 23–30 s per solve (stays behind an env flag in G3). Notable find: the soft home-dept cost parked theory blocks in the only lab room, starving the lab session of its window — fixed **in the generator** (labs now owned by `LABOPS` so no session prefers them); **no solver change**.
+  - `docs/next_100_sessions.md` (new): the owner-requested P01–P100 production program — P01–P13 = the ratified S11 sessions (P01 done now), P14–P100 = 87 sessions across 11 workstreams (pilot onboarding → solver scale → disruption v2 → roles/notifications → ERP/integrations → AI v2 → ops → performance → QA → docs → launch), with exit gates, standing triggers, and the production-grade definition.
+  - Decisions D1–D5 marked **RATIFIED** in `docs/s11_upgrade_spec.md` §0 and the AGENTS.md decision log.
+  - Next: **G2** (`solver/gen.py::disruption()` kinds + medium-instance solve smoke), then G3; R-chain after.
 - 2026-09-30 (A0 unblock, owner-approved S11 kickoff) — **pre-flight blockers resolved + upgrade work order written.** Every touch outside A0's files is logged here per CTO_RULES:
   - `git init -b main` + `.gitignore` (new) + baseline commit `a33a841` of the green state — the repo had no VCS despite `.github/workflows/ci.yml`; 138 files tracked, `.git` = 796K. This is the rollback point for every coming session.
   - `python -m pip install "ortools>=9.12,<10"` → **9.15.6755** installed (cp313 arm64 wheel; `from ortools.sat.python import cp_model` verified). Side effect noted: pip moved `protobuf` to 6.33.6 and the unrelated user-level package `fb-idb` now prints a dependency warning — nothing in this project imports protobuf directly.

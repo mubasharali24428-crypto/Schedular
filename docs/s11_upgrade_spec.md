@@ -1,15 +1,15 @@
 # S11 Upgrade Spec — seeded generator, disruption repair, engine path
 
 > **A0 unblock, 2026-09-30 — owner-approved S11 kickoff.** Work order for the upgrades in the
-> keep/upgrade/merge plan. Decisions D1–D5 are provisional (A0 recommendation, effective
-> unless the owner objects; log any change here). Read with `docs/issue9_cp_sat_recommendation.md`
+> keep/upgrade/merge plan. Decisions D1–D5 were **RATIFIED by the owner on 2026-09-30**; log any
+> change here. Read with `docs/issue9_cp_sat_recommendation.md`
 > (engine trigger), `docs/facescope_alignment.md` §5 (backlog), and AGENTS.md (ownership + rules).
 
 Context: the pre-flight register (AGENTS.md handoff 2026-09-30, `docs/risk_log.md` item 7)
 closed two blockers (ortools installed, git baseline) and left three design issues open.
 This spec converts those into sessions with owners, files, and named verifies.
 
-## 0. Decisions (provisional, effective unless the owner objects)
+## 0. Decisions (RATIFIED by owner 2026-09-30)
 
 | id | decision | why |
 |----|----------|-----|

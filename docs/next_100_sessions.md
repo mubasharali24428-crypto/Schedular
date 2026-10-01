@@ -1,0 +1,224 @@
+# Next 100 Sessions — production-readiness program (P01–P100)
+
+> **A0, 2026-09-30 — owner-requested companion to `docs/s11_upgrade_spec.md`.** This is the
+> long-form work queue that takes the pilot to a production-grade system. Same rules as the 50:
+> per-session diffs <100 lines, ONE named verify, 5-line report, lane ownership, no cross-lane
+> dependency inside a session, new libs/stack changes only behind a written trigger.
+> Nothing in this file imports RL/GA/ACO machinery into this repo — the research track lives in
+> a separate repository (see `s11_upgrade_spec.md` §0 non-goals).
+
+**Accounting:** P01–P13 are the already-ratified S11 upgrade sessions (`docs/s11_upgrade_spec.md`
+§1–§3). P14–P100 are 87 new sessions across 11 workstreams. Total = 100.
+
+**Gates (never start a phase before its gate is green):**
+- **ISSUE-9 trigger** gates the engine path (P09–P13) — quoted in the spec; A0 may pull P09 (the
+  `solve_current()` choke point) forward early because it de-risks future work.
+- **Scale triggers** gate Postgres (P65) and caching (P76) — a written trigger doc first, the
+  ISSUE-9 pattern.
+- **Human actions** gate Phase 1's exit: official lab timings + the first real department-week.
+- **Re-plan checkpoints:** A0 re-plans after P03, P08, P13, P22, P32, P39, P48, P55, P62, P72,
+  P78, P88, P94. New ideas go to the S11 backlog, never in-line.
+
+| phase | sessions | workstream | exit gate |
+|-------|----------|------------|-----------|
+| 0 | P01–P13 | S11 upgrades (ratified) | spec §5 verifies green |
+| 1 | P14–P22 | Pilot data & real-world onboarding | one real dept-week imported + shadow-compared |
+| 2 | P23–P32 | Solver quality & scale | multi-dept solve + bench artifact |
+| 3 | P33–P39 | Disruption suite v2 | substitute + persisted events green |
+| 4 | P40–P48 | Users, roles, notifications | teacher zero-edit enforced end-to-end |
+| 5 | P49–P55 | ERP & integrations | published-read API frozen |
+| 6 | P56–P62 | AI lane v2 | assistant eval set green |
+| 7 | P63–P72 | Deployment & ops | staging deploy + restore drill |
+| 8 | P73–P78 | Performance & capacity | load test at pilot scale |
+| 9 | P79–P88 | QA & release discipline | release checklist v2 executed |
+| 10 | P89–P94 | Docs & enablement | admin + teacher guides shipped |
+| 11 | P95–P100 | Production gate & launch | GA decision logged |
+
+## Phase 0 — S11 upgrades (ratified work order; execute per spec)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P01 | A2 | G1 — generator core (`solver/gen.py` + `solver/test_s11_gen.py`) — ✅ DONE 2026-09-30 (`20f4976`) | `pytest solver/test_s11_gen.py solver/ -q` |
+| P02 | A2 | G2 — `disruption()` kinds + medium solve smoke (spec §1) | `pytest solver/ -q` |
+| P03 | A5 | G3 — generated matrix in `tests_e2e/` (spec §1) | `pytest tests_e2e/ -q` |
+| P04 | A2 | R1 — `plan_reschedule` skeleton + validation gate + room-move repair (spec §2.3) | `pytest solver/test_s11_reschedule.py -q` |
+| P05 | A2 | R2 — instructor_absent / extra_class / codes / stats (spec §2.3) | same as P04 |
+| P06 | A1 | R3 — `scheduler/reschedule_api.py` (`preview`/`apply` → new draft) | `pytest tests_e2e/ -q` + `makemigrations --check` |
+| P07 | A3 | R4 — `/reschedule/` page + preview partial + change-rate KPI | `pytest tests_e2e/ -q` |
+| P08 | A5 | R5 — repair e2e + security + docs (spec §2.3) | `pytest tests_e2e/ -q` |
+| P09 | A2 | E0 — `solver/engine.py::solve_current()` choke point (spec §3) | full suite |
+| P10 | A2 | E1 — `cpsat_engine.py` feasibility subset behind the flag | `pytest solver/ -q` |
+| P11 | A2 | E2 — full CP-SAT model + `repair.apply_requests` parity | `pytest solver/ -q` |
+| P12 | A5 | E3 — dual-run matrix (both engines, report only) | matrix report |
+| P13 | A0 | E4 — flip decision + golden regeneration in one stamped session | full suite + `drift()` |
+
+## Phase 1 — Pilot data & real-world onboarding (P14–P22)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P14 | A1 | Bulk CSV import for rooms + windows (dry-run first, per-row reject reasons; backup reminder) | `pytest tests_e2e/ -q` |
+| P15 | A1 | Bulk CSV import for sessions / sections / teachers (same dry-run contract) | `pytest tests_e2e/ -q` |
+| P16 | A1+A3 | OFFICIAL timings drill: replace every MOCK window through the editor; audit shows before → after per window | e2e + audit evidence |
+| P17 | A3 | Import page: upload → dry-run report → confirm (HTMX partials, POST-only mutations) | route tests |
+| P18 | A5 | Real dept-week rehearsal: import a sheet sourced from the pilot department; publish; export CSV/ICS | `pytest tests_e2e/ -q` |
+| P19 | A1 | `erp_id` backfill tool + missing-id report (rooms/sessions) | `pytest tests_e2e/ -q` |
+| P20 | A5 | Shadow-mode report: manual timetable vs solver output (gaps, conflicts, differences by session) | report doc |
+| P21 | A3 | Admin placement feedback capture (flag + comment → queue) | route tests |
+| P22 | A5 | Data dictionary + pilot data-quality checklist (what "importable" means) | docs reviewed |
+
+## Phase 2 — Solver quality & scale (P23–P32)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P23 | A1 | Multi-department grids: one version per department; dept filters on session/room queries | `pytest tests_e2e/ -q` |
+| P24 | A2 | Department-scoped solve builder (session scope + cross-faculty rooms stay shared) | `pytest solver/ -q` |
+| P25 | A2 | Cross-dept room sharing: home-preference strength knob | `pytest solver/ -q` |
+| P26 | A1+A2 | Runtime soft weights, versioned per `TimetableVersion`, pinned default profile | tests + goldens green |
+| P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) | `pytest solver/ -q` |
+| P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) | `pytest solver/ -q` |
+| P29 | A2 | Split-policy templates per department (Admin/HOD decide; solver only places) | `pytest solver/ -q` |
+| P30 | A1 | Incremental draft refresh: re-solve one department without touching others | `pytest tests_e2e/ -q` |
+| P31 | A5 | Solver bench harness: time/size/load table artifact per CI run | bench artifact in CI |
+| P32 | A0 | Seed + determinism governance doc (extends D3 to every future engine) | doc stamped |
+
+## Phase 3 — Disruption suite v2 (P33–P39)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P33 | A1 | `Assignment.substitute_teacher` migration — D1 phase 2 (additive, nullable) | `makemigrations --check` + tests |
+| P34 | A2 | Substitute rules inside `plan_reschedule` (same-day, teacher/room candidates) | `pytest solver/ -q` |
+| P35 | A1 | `DisruptionEvent` persistence + history (v1 was stateless) | migration + tests |
+| P36 | A3 | Disruption history page + filters (kind, day, change rate) | route tests |
+| P37 | A2+A3 | Whole-week room closure escalation path | `pytest solver/ -q` + routes |
+| P38 | A1 | Bulk events: N teachers absent → one preview / one apply | e2e |
+| P39 | A5 | Repair analytics: change-rate trend report across repairs | report doc |
+
+## Phase 4 — Users, roles, notifications (P40–P48)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P40 | A3 | First-run setup wizard (create admin, verify secret posture) | route tests |
+| P41 | A1 | `AppUser` ↔ auth-user link + department field (completes the reserved-fields promise) | migration + tests |
+| P42 | A1 | Department-scoped authorization (teacher: own dept; HOD: dept queue) | security tests |
+| P43 | A3 | Template-level hiding of write controls for the teacher role | route tests |
+| P44 | A3 | Teacher "my timetable" view (published only, ICS link) | route tests |
+| P45 | A1 | Email notifications v1 (publish done / request waiting / repair applied), SMTP-configurable | tests (locmem backend) |
+| P46 | A3 | Notification preferences page | route tests |
+| P47 | A5 | Audit retention job + audit viewer (filter by actor/entity/date) | e2e |
+| P48 | A5 | Lockout-after-N failed logins (closes the FaceScope backlog item) | security tests |
+
+## Phase 5 — ERP & integrations (P49–P55)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P49 | A1 | Published-read API v1 (django-ninja): versions + assignments, token auth, published-only | contract tests |
+| P50 | A3 | Section / student timeline views (published data only) | route tests |
+| P51 | A1 | Per-teacher ICS subscription URL (signed token, weekly recurring) | e2e |
+| P52 | A1 | ERP id sync checker (missing / mismatched `erp_id` report) | `pytest tests_e2e/ -q` |
+| P53 | A1 | Publish webhook (configurable URL, HMAC-signed payload) | tests |
+| P54 | A5 | Weekly export email (CSV + ICS to configured recipients) | e2e |
+| P55 | A0 | Integration contract freeze doc (shapes + versioning + deprecation policy) | doc stamped |
+
+## Phase 6 — AI lane v2 (P56–P62)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P56 | A4 | Excel (.xlsx) ingest — new lib (openpyxl) needs A0 sign; fallback: guided CSV-export path | `pytest ai/ -q` |
+| P57 | A4 | ERP dump ingest profiles (column mappings saved per source) | `pytest ai/ -q` |
+| P58 | A4 | Confidence calibration against pilot corrections | `pytest ai/ -q` |
+| P59 | A4 | Assistant tools: `query_timetable`, `explain_placement`, `find_free_slot` (tools-only invariant kept) | tool tests |
+| P60 | A4 | Assistant limits hardening + 50-prompt eval set | eval report |
+| P61 | A4 | Prompt versioning + golden demo refresh | demo green |
+| P62 | A5 | MOCK-label disclaimer audit across every surface (UI, exports, assistant) | checklist |
+
+## Phase 7 — Deployment & ops (P63–P72)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P63 | A1 | Production settings hardening pass 2 (driven by pilot findings) | `manage.py check` + tests |
+| P64 | A5 | Staging environment (single box) + deploy doc | staging smoke green |
+| P65 | A1+A5 | Postgres migration (trigger-gated): trigger doc first, then rehearsal on a copy | rehearsal log |
+| P66 | A5 | Backups + restore drill (hot-copy / pg_dump path) | restore verified |
+| P67 | A1 | Structured logging (request id, actor, entity) | log sample |
+| P68 | A5 | Error-reporting pipeline decision + wiring (log-based or service) | doc + test |
+| P69 | A1 | Health/readiness probes wired to the orchestrator + degraded-mode behavior | tests |
+| P70 | A5 | Secrets management guide (.env → secret store) | doc reviewed |
+| P71 | A5 | One-command deploy + one-command rollback scripts | staging drill |
+| P72 | A5 | DR runbook with RPO/RTO targets | stamped |
+
+## Phase 8 — Performance & capacity (P73–P78)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P73 | A5 | Load test at pilot scale (3 depts, hundreds of requests) | report |
+| P74 | A1 | DB index review + query-plan pass | explain output |
+| P75 | A3 | N+1 audit via query-count tests | query-count tests |
+| P76 | A1 | Caching layer (trigger-gated: written latency threshold first) | flag-gated tests |
+| P77 | A5 | Solver bench CI job (artifact per push) | CI artifact |
+| P78 | A0 | Capacity sizing doc (dept×N, rooms×M) | stamped |
+
+## Phase 9 — QA & release discipline (P79–P88)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P79 | A5 | Property-based solver invariants (hypothesis — A0 sign; fallback: seeded fuzz loop) | `pytest solver/ -q` |
+| P80 | A5 | Generated-matrix expansion (incl. dual-engine when active) | `pytest tests_e2e/ -q` |
+| P81 | A5 | Browser-level e2e (Playwright — A0 sign; fallback: DOM smoke) | e2e green |
+| P82 | A3+A5 | Accessibility pass (labels, contrast, keyboard) | checklist |
+| P83 | A3 | 360px + tablet pass round 2 | checklist |
+| P84 | A5 | Contract harness v2 (reschedule + substitute shapes) | contract tests |
+| P85 | A5 | Security checklist v2 + dependency audit | report |
+| P86 | A5 | Migration rehearsal on a prod-like DB copy | rehearsal log |
+| P87 | A5 | Rollback drill (publish rollback + code rollback) | drill log |
+| P88 | A0 | Release checklist v2 + versioning/tag process | stamped |
+
+## Phase 10 — Docs & enablement (P89–P94)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P89 | A5 | Admin training guide (real screenshots) | doc reviewed |
+| P90 | A5 | Teacher quickstart (request flow, ICS subscription) | doc reviewed |
+| P91 | A5 | Ops runbook refresh (install → upgrade → rollback) | doc reviewed |
+| P92 | A5 | Architecture overview refresh | doc reviewed |
+| P93 | A1 | API docs (Ninja schema + usage guide) | schema served |
+| P94 | A5 | Quickstart scripts / short GIFs | assets |
+
+## Phase 11 — Production gate & launch (P95–P100)
+
+| id | lane | session | named verify |
+|----|------|---------|--------------|
+| P95 | A0 | Go/no-go v2 checklist (extends the pilot one) | signed |
+| P96 | A0 | Pilot launch on the real department (live publish, ERP notified) | live evidence |
+| P97 | A5 | Week-1 monitoring + daily triage loop | daily log |
+| P98 | A5 | Feedback triage → small fix sessions | fixes deployed |
+| P99 | A0 | Week-2 review vs targets (change-rate, conflicts, adoption) | review doc |
+| P100 | A0 | GA decision + next-quarter plan (research-track handoff) | decision logged |
+
+## Definition of production-grade (exit checklist)
+
+- [ ] Zero-hard-violation publishes for 4 consecutive weeks on real data
+- [ ] Disruption repair live with change-rate KPI (<10% target on room events)
+- [ ] Teacher zero-edit enforced end-to-end (server + templates) + department scoping
+- [ ] ERP reads the published API; CSV/ICS/PDF exports come from snapshots
+- [ ] Restore drill + rollback drill executed; DR runbook stamped
+- [ ] Audit complete (actor+IP on every mutation); retention job running
+- [ ] Load-tested at pilot scale; capacity doc stamped
+- [ ] Security checklist v2 signed; dependencies audited
+- [ ] Admin + teacher docs shipped; training delivered
+- [ ] Go/no-go v2 signed; monitoring + triage loop live
+
+## Standing gates & triggers (write the trigger BEFORE the work)
+
+| gate | fires when | unlocks |
+|------|-----------|---------|
+| ISSUE-9 trigger | infeasible real week / >1 dept per grid / soft complaints ×2 weeks | P09–P13 engine path |
+| Scale trigger #1 (Postgres) | >10 concurrent writers, DB >500MB, or ERP write integration | P65 |
+| Scale trigger #2 (cache) | measured p95 page latency above target | P76 |
+| New-lib signs | P56 `openpyxl`, P79 `hypothesis`, P81 Playwright | each needs an A0 sign; fallbacks listed inline |
+| Human actions | official lab timings; real department data; pilot comms | Phase 1 exit; P96 |
+
+**Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
+
+**Progress:** P01 (G1) — ✅ DONE 2026-09-30, commit `20f4976`; named verify `pytest solver/test_s11_gen.py solver/ -q` → 78 passed; placement probe: small 20/20, medium 100/100, large 300/300, zero conflicts.
+
+
