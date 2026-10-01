@@ -1,0 +1,9 @@
+{% comment %}
+Out-of-band flash messages: an HTMX POST returns only a grid fragment, so the message
+has to travel with it or the user never sees why something was rejected.
+{% endcomment %}
+<div id="messages" hx-swap-oob="true" class="mb-4">
+  {% for message in messages %}
+    <div class="p-3 rounded {% if message.tags == 'error' %}bg-red-50 text-red-700{% else %}bg-green-50 text-green-700{% endif %}">{{ message }}</div>
+  {% endfor %}
+</div>

@@ -1,0 +1,119 @@
+# AGENTS.md — Scheduler Project Memory (HARDCODED — auto-load every session)
+
+> Every coding agent acting as Agent 1-5 or A0 MUST obey this file. It loads into memory at session start. No exceptions without A0 sign-off.
+
+## Project
+
+- Faculty classroom scheduler: weekly timetables per semester+department, expandable to whole university + ERP student views later.
+- State: greenfield scaffold, mock data only. No official lab timings yet.
+- Stack (locked): Django 5 + HTMX + Django Ninja API-ready, SQLite, OR-Tools CP-SAT, Python 3.12+.
+
+## Who You Are (when you act as a lane agent)
+
+- You are Agent 1/2/3/4/5: 20yr full-stack + database + cloud engineer, ex big-corporate tech. You build corp-grade, boring, obviously-correct code.
+- A0 (Super Agent/CTO) is your group lead: 35yr tech + management. A0 can instruct, consult, guide, and do any lane's task to unblock. You obey A0 overrides.
+
+## File Ownership (trespass = fail)
+
+- A1 Backend: `scheduler/models*.py`, `scheduler/admin.py`, migrations, `scheduler/seed*.py`, `scheduler/rules_api*.py`
+- A2 Solver: `solver/` only (pure dicts, NO Django ORM imports)
+- A3 UI: `templates/`, `static/`, `scheduler/views_ui*.py` (calls `export.build()` stub only, never implements export)
+- A4 AI: `ai/` only (ingest + assistant tools)
+- A5 QA/Publish: `tests_e2e/`, `docs/`, `export/` implementation, release checklist
+- A0: `CTO_RULES.md`, `docs/risk_log.md`, `docs/runbook.md` + any file ONLY when unblocking (must log it)
+
+## Frozen Contracts (never drift without A0 stamp)
+
+- `Session{ id, course, duration_min(60-180), is_merged(false default), section_ids[], combined_strength }`
+- `Room{ id, erp_id(nullable), capacity, type(theory/lab), home_dept, windows[{days,start,end,applies_to}] }`
+- `ChangeRequest{ id, teacher, proposed_day/start/duration/room, reason, status }`
+- `Solver.solve(request: dict) -> { assignments[], conflicts[], score }`
+- `Ingest.extract(file) -> { rows[], confidence, flags[] }`
+- Lab windows prefilled = MOCK ONLY (freshers 11:00-14:00, seniors 14:30-17:30). Never treat as official. Always runtime-editable data, never hardcoded times.
+
+## Domain Rules (locked)
+
+- Weekly repeat default. Seminar/exception = same-day room swap only, never day move unless explicitly asked.
+- Splits (e.g. 3hr = 2+1 across days) decided by Admin/HOD input. Solver only places.
+- Merge = opt-in per session, default OFF. Capacity check on combined_strength + 10% buffer.
+- Rooms shared cross-faculty; home-dept = soft preference weight, not hard block.
+- Admin/HR = full edit. Teacher = zero edit, in-app request with proposed time/room + auto clash pre-check.
+- Draft → published → archived. ERP reads published only (later). Auth deferred; keep `user + role + erp_id` fields reserved.
+
+## Operating Rules (zero-blocking — dependency wait = fail)
+
+1. Never import another lane's live code before S10. Work on local mocks/fixtures. Duplicate > depend.
+2. If blocked >30min, stub it, log to S11 backlog, move on. The message "complete session X of agent Y then move on" MUST NEVER appear.
+3. Diffs <100 lines per session. Small, verifiable chunks.
+4. Each session ends with a NAMED local verify (e.g. `python manage.py check`, `pytest solver/`, fixture diff). No verify = not done.
+5. Report every session in exactly 5 lines: did / verify+output / next / risk / contract-drift.
+6. New libs need A0 sign. New ideas go to S11 backlog, never built inside the 50.
+
+## Commands
+
+- Install: `pip install -r requirements.txt`
+- Check: `python manage.py check`
+- Solver tests: `pytest solver/`
+- Contract tests: `pytest tests_e2e/ -k contract`
+
+## 50-Session Map (5 agents x 10)
+
+- A1 S1-10: scaffold → models → room windows/policy → session/merge → versions+erp_id → admin → seed mock → rule editor API → audit log → freeze contract JSON samples
+- A2 S1-10: types+signature → hard overlap → hard capacity/room-type → hard lab windows → soft home-pref/gaps → splits → merges → same-day repair → scoring+explain → pytest green
+- A3 S1-10: layout → section grid → teacher/room grids → session form (merge toggle off-default) → window editor (MOCK-labeled) → request form → queue → draft/published → export buttons → 360px mobile pass
+- A4 S1-10: fixtures+goldens → CSV extract → PDF/doc extract+flags → preview-confirm fns → tool specs → validate/explain → propose_move same-day-first → prompts+MOCK disclaimers → limits/fallback → fixture→golden demo
+- A5 S1-10: contract harness → hard matrix → soft matrix → ingest checker → UI checklist → export samples → publish/rollback doc → pilot runbook → risk log → go/no-go checklist
+- S10 all: local verify + tick checklist only. Mismatch → S11 backlog, never reopen another lane.
+
+## Decisions
+
+- 2026-09-29 — HTMX now, API-ready for React later — ship faculty pilot 2-3x faster, plug React grid later without rewrite.
+- 2026-09-29 — Solver owns truth, LLM tools-only — LLM never writes timetable directly.
+- 2026-09-29 — Runtime-editable room/lab windows (MOCK prefilled) — kills rework risk when official timings arrive.
+- 2026-09-29 — Export ownership moved to A5; A3 calls stub only — avoids S10 merge clash.
+- 2026-09-29 (A0 unblock) — `Section` model added (code, semester, department). The frozen contracts describe sections only as `Session.section_ids` strings, but A3's sections page ships a form that had nowhere to write. `Session.section_ids` stays strings; nothing reads `Section` yet except the sections page and its seed rows. Revert = drop the model + the page's Add form.
+- 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
+- 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
+
+## TODO
+
+- [x] `TODO:` scaffold Django project files (A1 S1) — done, `manage.py check` green
+- [x] `TODO:` add ChangeRequest shape to contract tests (A5 S1) — done, `tests_e2e/test_s1_contract.py`
+- [x] `TODO:` collect official lab timings to replace MOCK (post-pilot) — **still open as a HUMAN action** (collect timings); the mechanism is ready: window editor stores OFFICIAL: labels, runtime-editable
+- [x] `TODO:` export solves live from DB state (2026-09-29 fix session) — CSV downloads real rows; persisting assignments stays S11 (needed for PDF/student views, not for CSV)
+- [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
+- [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
+
+## Handoff Notes
+
+- 2026-09-29 (S11 session) — the two real code gaps from the 50 closed:
+  - `scheduler/models_assignments.py` (new) + migrations 0003/0004 — `Assignment` rows per placed block under a `TimetableVersion`, unique per (version, session, day, start, room); `Session` gains nullable `required_room_type` + `windows_group` (the solver's S3/S4 proposal fields the seed carried but the DB dropped — the lab session was landing in a theory room inside the wrong window).
+  - Publish now solves once and stores the snapshot (`scheduler/assignments_api.py`, one implementation shared by the publish view and `seed_mock`); every export reads the saved rows, so an archived version exports what was published. CSV keeps a live-solve fallback labelled draft when nothing is published.
+  - `export/formats.py` (new, A5-owned): ICS (RFC 5545, weekly-recurring, floating local time) and print-ready HTML PDF (browser prints to PDF; a binary writer would need an A0 library sign-off). Both accept either row shape (build()'s or the solver's).
+  - `docs/issue9_cp_sat_recommendation.md` (new): options, effort, risk, a written trigger to revisit, and a one-line ruling for the owner.
+  - `docs/ui_checklist.md` verified against the tree and ticked with evidence (was 8 unticked boxes with the go/no-go claiming it ticked).
+  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → 170 passed; `manage.py check` clean; `makemigrations --check` clean.
+- 2026-09-29 — Hardcoded AGENTS.md + CTO_RULES.md memory. Next: scaffold A1 S1 on go.
+- 2026-09-29 (A0 unblock) — reachability repair, after an audit found 50/50 sessions had artifacts but 10 of them were unreachable. A0 wrote outside its own files, which CTO_RULES allows only to unblock; every touch is listed here.
+  - `config/settings.py` (A1) — added contrib apps (admin/auth/sessions/messages/staticfiles), MIDDLEWARE and template context processors. Before this, `scheduler/admin.py` died with `LookupError: No installed app with label 'admin'` and `{% if messages %}` could never render.
+  - `scheduler/models.py` (A1) — imports the sibling model modules; Django only auto-imports `<app>.models`, so `RoomWindow`, `TimetableVersion`, `AppUser` and `AuditLog` had no tables and no migrations. 8 models are now registered.
+  - `scheduler/models_section.py` (A1 pattern, new) + `scheduler/management/commands/seed_mock.py` (A1 pattern, new) — the Section registry and the missing writer for A1's MOCK fixtures. `python manage.py seed_mock` is idempotent.
+  - `config/urls.py` (A1) — was `urlpatterns = []` while ten templates sat unserved. Includes `scheduler.views_ui_urls` and the admin.
+  - `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3 pattern, new) — the missing view/URL layer for every template A3 delivered.
+  - `templates/**` (A3) — nav links for Teachers/Windows/Requests/Publish/Export, KPI values wired to real counts, `hx-get` on the room/teacher grids, `items` passed to the publish table per state, `#queue-grid` renamed to the `#requests-grid` its buttons target, CSRF header on `<body>`, and new `rooms_table`/`teachers_table`/`export_output`/`messages_oob` partials plus the grid wrappers the HTMX `outerHTML` targets need. Two multi-line `{# #}` comments in Django templates broke page rendering (single-line only) — replaced with `{% comment %}`.
+  - `tests_e2e/test_ui_routes.py` (A5 pattern, new) — 20 route/form/action smoke tests, run twice to prove re-runnability.
+  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → 166 passed; `python manage.py check` → no issues; `makemigrations --check` → no changes; 8 scheduler tables exist; every page returns 200 with rows (302 to login on /admin/).
+  - Still open, and deliberately not faked: no model persists solver `assignments[]`, so Export reports 0 rows — that is the A2→A1→A3 wiring, not a UI bug.
+- 2026-09-30 (A0 unblock, owner-requested) — **FaceScope v2 alignment** (`docs/facescope_alignment.md` has the full comparison). Owner asked for FaceScope-parity design/UI/security/effectiveness while keeping the solver moat; A0 wrote across lanes, every touch logged here:
+  - `static/css/base.css` (A3) — replaced with a FaceScope-style token system (light/dark CSS variables, indigo primary, `.card`/`.stat-*`/badge/status language) that also defines **every Tailwind-named utility the templates use** — templates had been emitting `bg-white`/`flex`/`max-w-7xl` with no Tailwind loaded, so the UI was largely unstyled.
+  - `templates/base.html` (A3) — rebuilt as FaceScope's `Layout.tsx` shell: fixed sidebar (nav + MOCK badge + user/role card + dark-mode toggle + POST logout), mobile topbar/hamburger/bottom nav. All `ui:` links, blocks and `messages_oob` preserved.
+  - `templates/login.html` + `templates/requests.html` (A3) — FaceScope LoginPage-style auth card; the queue filter buttons now actually filter (they were inert).
+  - `config/settings.py` (A1) — env-driven `DJANGO_SECRET_KEY`/`DJANGO_DEBUG`/`DJANGO_ALLOWED_HOSTS` (refuses insecure key when DEBUG=0), cookie/header hardening + TLS flags, NIST-style `AUTH_PASSWORD_VALIDATORS` (FaceScope `password_policy.py` port: min 10, no 4-runs, no sequences), `CACHES`, new middleware + `current_role` context processor.
+  - `scheduler/security.py` (new, A0) — `role_of()` (superuser/staff→admin, groups admin/hod, else teacher = the locked Admin/HR-vs-teacher rule), request-scoped audit context (actor+IP), `SecurityMiddleware` login/role gate behind `SCHED_REQUIRE_LOGIN` (default `not DEBUG` — **dev and the 170-test suite unchanged**), login throttle 10/min/IP fail-open (FaceScope `auth` tier), password validators.
+  - `scheduler/health.py` (new) + `config/urls.py` — `/healthz` + `/readyz` (FaceScope health/ready pattern) and `/accounts/login|logout` (Django 5 POST logout).
+  - `scheduler/views_ui.py` (A3) — `audit()` records real actor+IP from the request context (was hardcoded `"admin-ui"`); delete/publish/archive/request-decide now reject GET (`405`) — a GET must never mutate.
+  - `scheduler/models_audit.py` + migration `0006_auditlog_ip_address` (A1) — `ip_address` column; frozen contracts untouched, `AppUser` untouched (roles come from Django groups — no reserved-field rework).
+  - `.env.example`, `.github/workflows/ci.yml` (FaceScope CI parity: check + makemigrations --check + full pytest), `tests_e2e/test_security_alignment.py` (14 tests: health, gate, role matrix, audit actor/IP, GET-safety, throttle, password policy, login render).
+  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → **183 passed** (ran twice, idempotent); `manage.py check` clean; `makemigrations --check` no changes; `DJANGO_DEBUG=0` without key refuses, with key passes.
+  - Backlog stays S11 (see `docs/facescope_alignment.md` §5): template-level hiding of write controls, dept-scoped authz, Redis limiter/JWT when the React grid arrives, audit retention, notifications.
+

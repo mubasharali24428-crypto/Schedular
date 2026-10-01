@@ -1,0 +1,64 @@
+{
+  "assignments": [
+    {
+      "day": 0,
+      "end": "09:30",
+      "room_id": "T-101",
+      "session_id": "s-cse301-merged",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "11:00",
+      "room_id": "T-101",
+      "session_id": "s-ma101",
+      "start": "09:30"
+    },
+    {
+      "day": 1,
+      "end": "10:00",
+      "part_index": 0,
+      "room_id": "T-101",
+      "session_id": "s-cs101",
+      "start": "08:00"
+    },
+    {
+      "day": 2,
+      "end": "09:00",
+      "part_index": 1,
+      "room_id": "T-101",
+      "session_id": "s-cs101",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "16:30",
+      "room_id": "L-2",
+      "session_id": "s-ece201",
+      "start": "14:30"
+    },
+    {
+      "day": 0,
+      "end": "12:30",
+      "room_id": "L-1",
+      "session_id": "s-cs102-lab",
+      "start": "11:00"
+    },
+    {
+      "day": 0,
+      "end": "09:00",
+      "room_id": "T-201",
+      "session_id": "s-mech-hw",
+      "start": "08:00"
+    }
+  ],
+  "conflicts": [
+    {
+      "code": "day_move_not_allowed",
+      "detail": "same-day room swap only; set allow_day_move to move days",
+      "request_id": "c-2",
+      "session_id": "s-ece201"
+    }
+  ],
+  "score": 10
+}

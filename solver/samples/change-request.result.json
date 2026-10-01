@@ -1,0 +1,33 @@
+{
+  "assignments": [
+    {
+      "day": 2,
+      "end": "09:30",
+      "room_id": "R-3",
+      "session_id": "s-one",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "09:30",
+      "room_id": "R-2",
+      "session_id": "s-two",
+      "start": "08:00"
+    }
+  ],
+  "conflicts": [
+    {
+      "code": "day_move_not_allowed",
+      "detail": "same-day room swap only; set allow_day_move to move days",
+      "request_id": "c-b",
+      "session_id": "s-two"
+    },
+    {
+      "code": "change_request_no_target",
+      "detail": "no placed session for this teacher",
+      "request_id": "c-d",
+      "session_id": null
+    }
+  ],
+  "score": 0
+}

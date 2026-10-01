@@ -1,0 +1,625 @@
+{
+  "change_requests": [],
+  "rooms": [
+    {
+      "capacity": 100,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "R101",
+      "type": "theory",
+      "windows": [
+        {
+          "applies_to": "MOCK:all",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "18:00",
+          "start": "08:00"
+        }
+      ]
+    },
+    {
+      "capacity": 80,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "R102",
+      "type": "theory",
+      "windows": [
+        {
+          "applies_to": "MOCK:all",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "18:00",
+          "start": "08:00"
+        }
+      ]
+    },
+    {
+      "capacity": 60,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "R103",
+      "type": "theory",
+      "windows": [
+        {
+          "applies_to": "MOCK:all",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "18:00",
+          "start": "08:00"
+        }
+      ]
+    },
+    {
+      "capacity": 80,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "L201",
+      "type": "lab",
+      "windows": [
+        {
+          "applies_to": "MOCK:freshers",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:00",
+          "start": "11:00"
+        },
+        {
+          "applies_to": "MOCK:seniors",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:30",
+          "start": "14:30"
+        }
+      ]
+    },
+    {
+      "capacity": 80,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "L202",
+      "type": "lab",
+      "windows": [
+        {
+          "applies_to": "MOCK:freshers",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:00",
+          "start": "11:00"
+        },
+        {
+          "applies_to": "MOCK:seniors",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:30",
+          "start": "14:30"
+        }
+      ]
+    },
+    {
+      "capacity": 60,
+      "erp_id": null,
+      "home_dept": "CSE",
+      "id": "L203",
+      "type": "lab",
+      "windows": [
+        {
+          "applies_to": "MOCK:freshers",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:00",
+          "start": "11:00"
+        },
+        {
+          "applies_to": "MOCK:seniors",
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "end": "17:30",
+          "start": "14:30"
+        }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "combined_strength": 60,
+      "course": "Programming Fundamentals",
+      "duration_min": 90,
+      "id": "S0011",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-rao",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Programming Fundamentals",
+      "duration_min": 90,
+      "id": "S0012",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-rao",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Discrete Mathematics",
+      "duration_min": 60,
+      "id": "S0021",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-iyer",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Discrete Mathematics",
+      "duration_min": 60,
+      "id": "S0032",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-menon",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Communication Skills",
+      "duration_min": 60,
+      "id": "S0041",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-shah",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Communication Skills",
+      "duration_min": 60,
+      "id": "S0042",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-shah",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Calculus",
+      "duration_min": 90,
+      "id": "S0051",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-gupta",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Calculus",
+      "duration_min": 90,
+      "id": "S0052",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-gupta",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Programming Lab",
+      "duration_min": 120,
+      "id": "S0061",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-nair",
+      "windows_group": "freshers"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Programming Lab",
+      "duration_min": 120,
+      "id": "S0072",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-patel",
+      "windows_group": "freshers"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Physics Lab",
+      "duration_min": 120,
+      "id": "S0081",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "A1"
+      ],
+      "teacher_id": "t-kumar",
+      "windows_group": "freshers"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Physics Lab",
+      "duration_min": 120,
+      "id": "S0092",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "A2"
+      ],
+      "teacher_id": "t-singh",
+      "windows_group": "freshers"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Data Structures",
+      "duration_min": 90,
+      "id": "S0101",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-rao",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Data Structures",
+      "duration_min": 90,
+      "id": "S0102",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-rao",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Computer Organization",
+      "duration_min": 90,
+      "id": "S0111",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-iyer",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Computer Organization",
+      "duration_min": 90,
+      "id": "S0122",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-menon",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Operating Systems",
+      "duration_min": 90,
+      "id": "S0131",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-shah",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Operating Systems",
+      "duration_min": 90,
+      "id": "S0132",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-shah",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Probability & Statistics",
+      "duration_min": 60,
+      "id": "S0141",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-gupta",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Probability & Statistics",
+      "duration_min": 60,
+      "id": "S0142",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-gupta",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Data Structures Lab",
+      "duration_min": 120,
+      "id": "S0151",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-nair",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Data Structures Lab",
+      "duration_min": 120,
+      "id": "S0162",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-patel",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 60,
+      "course": "OS Lab",
+      "duration_min": 120,
+      "id": "S0171",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "B1"
+      ],
+      "teacher_id": "t-kumar",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 60,
+      "course": "OS Lab",
+      "duration_min": 120,
+      "id": "S0182",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "B2"
+      ],
+      "teacher_id": "t-singh",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Database Systems",
+      "duration_min": 90,
+      "id": "S0191",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C1"
+      ],
+      "teacher_id": "t-rao",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Database Systems",
+      "duration_min": 90,
+      "id": "S0202",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C2"
+      ],
+      "teacher_id": "t-iyer",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Computer Networks",
+      "duration_min": 90,
+      "id": "S0211",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C1"
+      ],
+      "teacher_id": "t-menon",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Computer Networks",
+      "duration_min": 90,
+      "id": "S0212",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C2"
+      ],
+      "teacher_id": "t-menon",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Compiler Design",
+      "duration_min": 90,
+      "id": "S0221",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C1"
+      ],
+      "teacher_id": "t-shah",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Compiler Design",
+      "duration_min": 90,
+      "id": "S0232",
+      "is_merged": false,
+      "required_room_type": null,
+      "section_ids": [
+        "C2"
+      ],
+      "teacher_id": "t-gupta",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 72,
+      "course": "Machine Learning (Elective)",
+      "duration_min": 90,
+      "id": "S024",
+      "is_merged": true,
+      "required_room_type": null,
+      "section_ids": [
+        "C1",
+        "C2"
+      ],
+      "teacher_id": "t-nair",
+      "windows_group": null
+    },
+    {
+      "combined_strength": 60,
+      "course": "Database Lab",
+      "duration_min": 120,
+      "id": "S0251",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "C1"
+      ],
+      "teacher_id": "t-patel",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 60,
+      "course": "Database Lab",
+      "duration_min": 120,
+      "id": "S0262",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "C2"
+      ],
+      "teacher_id": "t-kumar",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 40,
+      "course": "ML Lab (Elective)",
+      "duration_min": 120,
+      "id": "S0271",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "C1"
+      ],
+      "teacher_id": "t-singh",
+      "windows_group": "seniors"
+    },
+    {
+      "combined_strength": 40,
+      "course": "ML Lab (Elective)",
+      "duration_min": 120,
+      "id": "S0282",
+      "is_merged": false,
+      "required_room_type": "lab",
+      "section_ids": [
+        "C2"
+      ],
+      "teacher_id": "t-singh",
+      "windows_group": "seniors"
+    }
+  ]
+}

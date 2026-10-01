@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Publish — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Draft → Published</h2>
+  <span class="badge badge-mock">ERP READS PUBLISHED ONLY</span>
+</div>
+
+<div class="grid grid-cols-2 gap-4 mb-6">
+  <div class="card">
+    <h3 class="font-medium mb-4">Drafts</h3>
+    <div id="drafts-grid">
+      {% include "partials/publish_table.html" with items=drafts status="draft" %}
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-4">Published</h3>
+    <div id="published-grid">
+      {% include "partials/publish_table.html" with items=published status="published" %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-2">Workflow Rules</h3>
+  <ul class="text-sm text-gray-600 space-y-1">
+    <li>• Draft → Published = Admin action</li>
+    <li>• Published → Archived (never delete)</li>
+    <li>• ERP reads published only</li>
+    <li>• Auth deferred — user/role/erp_id fields reserved</li>
+    <li>• Archive keeps history, hides from ERP</li>
+  </ul>
+</div>
+{% endblock %}

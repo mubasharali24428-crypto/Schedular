@@ -1,0 +1,108 @@
+{
+  "sessions": [
+    {
+      "id": "s-cs101",
+      "course": "CS101",
+      "duration_min": 180,
+      "section_ids": ["CSE-A"],
+      "combined_strength": 100,
+      "teacher_id": "t-rao",
+      "dept": "CSE",
+      "parts": [{ "duration_min": 120 }, { "duration_min": 60 }]
+    },
+    {
+      "id": "s-cs102-lab",
+      "course": "CS102 Lab",
+      "duration_min": 90,
+      "section_ids": ["CSE-A"],
+      "combined_strength": 60,
+      "teacher_id": "t-iyer",
+      "dept": "CSE",
+      "required_room_type": "lab",
+      "windows_group": "freshers"
+    },
+    {
+      "id": "s-ma101",
+      "course": "MA101",
+      "duration_min": 90,
+      "section_ids": ["CSE-A"],
+      "combined_strength": 120,
+      "teacher_id": "t-menon",
+      "dept": "MATH"
+    },
+    {
+      "id": "s-ece201",
+      "course": "ECE201",
+      "duration_min": 120,
+      "section_ids": ["ECE-B"],
+      "combined_strength": 80,
+      "teacher_id": "t-shah",
+      "dept": "ECE"
+    },
+    {
+      "id": "s-mech-hw",
+      "course": "MECH110 Workshop",
+      "duration_min": 60,
+      "section_ids": ["MECH-C"],
+      "combined_strength": 40,
+      "teacher_id": "t-gupta",
+      "dept": "MECH"
+    },
+    {
+      "id": "s-cse301-merged",
+      "course": "CS301 (merged A+B)",
+      "duration_min": 90,
+      "section_ids": ["CSE-A", "CSE-B"],
+      "combined_strength": 100,
+      "is_merged": true,
+      "teacher_id": "t-rao",
+      "dept": "CSE"
+    }
+  ],
+  "rooms": [
+    { "id": "T-101", "erp_id": "erp-t101", "capacity": 120, "type": "theory", "home_dept": "CSE", "windows": [] },
+    { "id": "T-201", "erp_id": null, "capacity": 60, "type": "theory", "home_dept": "MATH", "windows": [] },
+    {
+      "id": "L-1",
+      "erp_id": "erp-l1",
+      "capacity": 60,
+      "type": "lab",
+      "home_dept": "CSE",
+      "windows": [
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "start": "11:00", "end": "14:00", "applies_to": "MOCK:freshers" }
+      ]
+    },
+    {
+      "id": "L-2",
+      "erp_id": "erp-l2",
+      "capacity": 80,
+      "type": "lab",
+      "home_dept": "ECE",
+      "windows": [
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "start": "14:30", "end": "17:30", "applies_to": "MOCK:seniors" }
+      ]
+    }
+  ],
+  "change_requests": [
+    {
+      "id": "c-1",
+      "teacher": "t-menon",
+      "proposed_day": null,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": "T-101",
+      "reason": "projector in T-201 is broken",
+      "status": "pending"
+    },
+    {
+      "id": "c-2",
+      "teacher": "t-shah",
+      "proposed_day": 3,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": null,
+      "reason": "department meeting on Thursday",
+      "status": "pending"
+    }
+  ]
+}

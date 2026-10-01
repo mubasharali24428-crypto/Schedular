@@ -1,0 +1,224 @@
+"""FaceScope-parity security layer (A0 unblock, 2026-09-30).
+
+Ports three FaceScope v2 patterns onto the stack-locked Django side, using
+Django built-ins only (no new libraries):
+
+1. **Role resolution** — FaceScope's `require_admin`/`require_operator`
+   dependencies become a role gate: superuser/staff -> "admin", Django groups
+   "admin"/"hod" -> that role, everyone else -> "teacher". This enforces the
+   locked domain rule (Admin/HR full edit, Teacher zero edit) without touching
+   the reserved `AppUser` fields — auth is Django's, roles are groups.
+
+2. **Audit attribution** — FaceScope's `audit_service.record()` takes actor and
+   IP from the request, so no caller can forget them. A ContextVar carries
+   (actor, ip) for the duration of the request; `views_ui.audit()` reads it.
+
+3. **Access gate + throttle** — `SCHED_REQUIRE_LOGIN` gates reads (redirect to
+   login) and writes (role check, 403) exactly like FaceScope's JWT middleware.
+   Login POSTs are throttled 10/min per IP — FaceScope's `auth` tier — and the
+   limiter **fails open** on cache errors, mirroring FaceScope's Redis-outage
+   behaviour: availability beats throttling.
+
+Off by default while `DEBUG=True`, so the pilot/dev loop and the existing
+test suite behave exactly as before; set `SCHED_REQUIRE_LOGIN=1` (or run with
+`DEBUG=0`) to enforce.
+"""
+from __future__ import annotations
+
+import time
+from contextvars import ContextVar, Token
+
+from django.conf import settings
+from django.contrib.auth.views import redirect_to_login
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.urls import reverse
+
+def current_role(request) -> dict:
+    """Template context: the caller's role (sidebar card, future role gating)."""
+    return {"current_role": role_of(getattr(request, "user", None))}
+
+
+# --- Password validators (FaceScope services/password_policy.py ports) ------
+from django.core.exceptions import ValidationError  # noqa: E402  (validators live here)
+
+
+def _has_run_of(seq: str, n: int) -> bool:
+    return any(seq[i:i + n] == seq[i] * n for i in range(len(seq) - n + 1))
+
+
+def _has_sequence(seq: str, n: int) -> bool:
+    for i in range(len(seq) - n + 1):
+        chunk = seq[i:i + n]
+        if all(ord(b) - ord(a) == 1 for a, b in zip(chunk, chunk[1:])):
+            return True
+    return False
+
+
+class NoRepeatRunValidator:
+    """No 4+ identical characters in a row ('aaaa...') — FaceScope rule."""
+
+    def validate(self, password, user=None):
+        lowered = password.lower()
+        if _has_run_of(lowered, 4):
+            raise ValidationError(
+                "Password must not contain 4 or more repeated characters.",
+                code="password_no_repeat_run",
+            )
+
+    def get_help_text(self):
+        return "Avoid 4+ identical characters in a row (e.g. 'aaaa')."
+
+
+class NoSequenceValidator:
+    """No ascending runs like 'abcd' or '2345' — FaceScope rule."""
+
+    def validate(self, password, user=None):
+        lowered = password.lower()
+        if _has_sequence(lowered, 4):
+            raise ValidationError(
+                "Password must not contain sequences like 'abcd' or '2345'.",
+                code="password_no_sequence",
+            )
+
+    def get_help_text(self):
+        return "Avoid keyboard/number sequences like 'abcd' or '2345'."
+
+_audit_ctx: ContextVar[tuple[str, str]] = ContextVar("scheduler_audit_ctx", default=("system", ""))
+
+# Roles that may mutate state — the locked domain rule: Admin/HR full edit.
+WRITE_ROLES = ("admin", "hod")
+# Login throttle tier — FaceScope `auth` tier: 10 requests/minute per IP.
+AUTH_TIER = {"limit": 10, "window": 60}
+
+
+def audit_context() -> tuple[str, str]:
+    """(actor, ip) for the request being handled; ("system", "") outside a request."""
+    return _audit_ctx.get()
+
+
+def client_ip(request) -> str:
+    """Best-effort caller IP (FaceScope `client_ip`): X-Forwarded-For, then
+    X-Real-IP, then the socket peer — the scheduler sits behind a proxy too."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first[:45]
+    real_ip = request.headers.get("x-real-ip")
+    if real_ip:
+        return real_ip.strip()[:45]
+    peer = getattr(request, "REMOTE_ADDR", "") or ""
+    return peer[:45]
+
+
+def role_of(user) -> str:
+    """Resolve the caller's role: superuser/staff -> admin, groups admin/hod,
+    everyone else -> teacher (read-only by the gate below)."""
+    if not getattr(user, "is_authenticated", False):
+        return "guest"
+    if user.is_superuser:
+        return "admin"
+    for group in user.groups.all():
+        if group.name in WRITE_ROLES:
+            return group.name
+    if user.is_staff:
+        return "admin"
+    return "teacher"
+
+
+def _take_token(key: str) -> tuple[bool, int]:
+    """Sliding-window counter in the cache. Returns (allowed, retry_after).
+
+    Fail-open on any cache error — the same contract as FaceScope's Redis
+    rate limiter: an outage of the limiter must never take the API down.
+    """
+    limit, window = AUTH_TIER["limit"], AUTH_TIER["window"]
+    if getattr(settings, "SCHED_RATE_LIMIT_DISABLED", False):
+        return True, 0
+    try:
+        from django.core.cache import cache
+
+        now = time.time()
+        raw = cache.get(key)
+        hits = [t for t in (raw or []) if t > now - window]
+        if len(hits) >= limit:
+            return False, max(1, int(window - (now - hits[0])))
+        hits.append(now)
+        cache.set(key, hits, window)
+        return True, 0
+    except Exception:  # noqa: BLE001 — fail open, exactly like FaceScope
+        return True, 0
+
+
+def _unauthenticated_response(request):
+    """Anonymous caller on a gated route: HTML gets the login redirect, HTMX
+    gets an HX-Redirect so the swap lands on the login page instead of dying."""
+    login_url = reverse("login")
+    if request.headers.get("HX-Request") == "true":
+        response = HttpResponse(status=401)
+        response["HX-Redirect"] = f"{login_url}?next={request.get_full_path()}"
+        return response
+    return redirect_to_login(request.get_full_path(), login_url)
+
+
+def _forbidden_response(request) -> HttpResponse:
+    """Authenticated but lacking the role (e.g. teacher posting a mutation)."""
+    if request.headers.get("HX-Request") == "true":
+        response = HttpResponse(status=403)
+        response["HX-Redirect"] = request.get_full_path()
+        return response
+    return HttpResponseForbidden(
+        "403 — your role cannot change timetable data. Admin/HR only."
+    )
+
+
+class SecurityMiddleware:
+    """Request-scoped audit context + login/role gate + login throttle."""
+
+    # Never access-gated: static, Django admin (has its own auth), auth pages,
+    # health probes. Everything else falls under SCHED_REQUIRE_LOGIN.
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        actor = request.user.username if request.user.is_authenticated else "anonymous"
+        token: Token = _audit_ctx.set((actor, client_ip(request)))
+        try:
+            blocked = self._guard(request)
+            if blocked is not None:
+                return blocked
+            return self.get_response(request)
+        finally:
+            _audit_ctx.reset(token)
+
+    # -- guard ---------------------------------------------------------------
+    def _guard(self, request):
+        # Throttle first: a brute-force against /accounts/login/ is blocked
+        # even before CSRF processing (middleware "before" phase).
+        if request.method == "POST" and request.path_info == reverse("login"):
+            allowed, retry_after = _take_token(f"login-throttle:{client_ip(request)}")
+            if not allowed:
+                response = JsonResponse(
+                    {"detail": "Rate limit exceeded. Try again later."}, status=429
+                )
+                response["Retry-After"] = str(retry_after)
+                return response
+
+        if not getattr(settings, "SCHED_REQUIRE_LOGIN", False):
+            return None
+        if request.path_info.startswith(self.EXEMPT_PREFIXES):
+            return None
+
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            if not request.user.is_authenticated:
+                return _unauthenticated_response(request)
+            return None
+
+        # Unsafe method: authenticated AND write role required.
+        if not request.user.is_authenticated:
+            return _unauthenticated_response(request)
+        if role_of(request.user) not in WRITE_ROLES:
+            return _forbidden_response(request)
+        return None

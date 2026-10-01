@@ -1,0 +1,480 @@
+"""A3 UI views — the layer that was missing.
+
+A3 delivered ten templates and `config/urls.py` still held `urlpatterns = []`, so
+nothing rendered: no view called `render()`, no URL name the templates reference
+existed. This module (and `views_ui_urls.py`) is that missing layer, written by A0
+as an unblock and owned by A3 from here.
+
+Two rules are kept deliberately:
+* `export.build()` is A5's function — the UI calls it and shapes nothing itself;
+* a window's `applies_to` is forced to carry a MOCK:/OFFICIAL: label, so the window
+  editor can never write an unlabelled timing (AGENTS.md "MOCK tag or fail").
+"""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.db import transaction
+from django.http import HttpResponse, HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+
+from export.build import to_csv as export_to_csv  # A5's; UI never implements export
+from export.formats import build_ics as export_to_ics  # A5's; UI never implements export
+from export.formats import build_pdf_html as export_to_pdf  # A5's; UI never implements export
+from scheduler.assignments_api import solve_and_store, solver_request_from_db
+from scheduler.models import ChangeRequest, Room, Session
+from scheduler.models_audit import AuditLog, audit_entry
+from scheduler.models_section import Section
+from scheduler.models_version import AppUser, TimetableVersion
+from scheduler.models_windows import RoomWindow
+from scheduler.rules_api import validate_session, validate_window
+from scheduler.security import audit_context  # actor+IP for the request (FaceScope audit pattern)
+
+DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+SLOTS_PER_DAY = 20  # 08:00-18:00 in 30-minute steps
+
+# State changes only ever via POST/DELETE (FaceScope parity: a GET must never
+# mutate — it bypasses CSRF and prefetchers can trigger it).
+SAFE_ONLY = ("GET", "HEAD", "OPTIONS")
+MUTATING = ("POST", "DELETE", "PUT", "PATCH")
+
+
+def audit(action: str, entity: str, entity_id, note: str = "") -> None:
+    """A1 S9's audit log had no writer either; every mutation below writes one.
+
+    Actor and IP come from the request context set by SecurityMiddleware, so
+    no call site can forget who did it (FaceScope audit_service rule); outside
+    a request (management commands) it records as "system".
+    """
+    actor, ip = audit_context()
+    AuditLog.objects.create(
+        **audit_entry(actor=actor, action=action, entity=entity, entity_id=str(entity_id), note=note),
+        ip_address=ip,
+    )
+
+
+
+def parse_days(value: str) -> list:
+    """'MWF' / 'MTWThF' / '0,2,4' -> [0, 2, 4]. Never guesses: unparsable -> []."""
+    text = (value or "").strip()
+    if not text:
+        return []
+    if all(part.strip().isdigit() for part in text.split(",")):
+        return sorted({int(part) for part in text.split(",") if 0 <= int(part) <= 6})
+    tokens = []
+    remaining = text.upper().replace(",", "").replace(" ", "")
+    while remaining:
+        for token in ("TH", "SU", "M", "T", "W", "F", "S"):
+            if remaining.startswith(token):
+                tokens.append(DAY_LETTERS[token])
+                remaining = remaining[len(token):]
+                break
+        else:
+            return []
+    return sorted(set(tokens))
+
+
+def labelled(applies_to: str) -> str:
+    """Window labels must say where the timing comes from."""
+    text = (applies_to or "").strip()
+    if text.upper().startswith(("MOCK:", "OFFICIAL:")):
+        return text
+    return f"MOCK:{text or 'all'}"
+
+
+def sections_context() -> list:
+    counts: dict = {}
+    for payload in Session.objects.values_list("section_ids", flat=True):
+        for code in payload or []:
+            counts[code] = counts.get(code, 0) + 1
+    rows = []
+    for section in Section.objects.all():
+        rows.append({"id": section.pk, "name": section.code, "semester": section.semester,
+                     "department": section.department, "section_count": counts.get(section.code, 0)})
+    # Section codes that only exist inside sessions are shown too, marked as unmapped.
+    for code, count in sorted(counts.items()):
+        if not Section.objects.filter(code=code).exists():
+            rows.append({"id": None, "name": code, "semester": "—", "department": "—", "section_count": count})
+    return rows
+
+
+def dashboard(request):
+    return render(request, "dashboard.html", {
+        "kpi": {
+            "sections": Section.objects.count(),
+            "rooms": Room.objects.count(),
+            "sessions": Session.objects.count(),
+            "windows": RoomWindow.objects.count(),
+            "requests": ChangeRequest.objects.filter(status="pending").count(),
+        },
+        "sessions": Session.objects.all()[:5],
+    })
+
+
+def sessions(request):
+    if request.method == "POST":
+        payload = {
+            "course": request.POST.get("course", "").strip(),
+            "duration_min": request.POST.get("duration_min", ""),
+            "section_ids": [part.strip() for part in request.POST.get("section_ids", "").split(",") if part.strip()],
+            "is_merged": request.POST.get("is_merged") == "true",
+        }
+        errors = [] if payload["course"] else ["course is required"]
+        try:
+            duration = int(request.POST.get("duration_min") or 0)
+        except (TypeError, ValueError):
+            duration = None
+            errors.append("duration_min must be a number")
+        try:
+            strength = int(request.POST.get("combined_strength") or 0)
+            if strength < 0:
+                errors.append("combined_strength must be zero or more")
+        except (TypeError, ValueError):
+            strength = 0
+            errors.append("combined_strength must be a number")
+        if duration is not None:
+            errors.extend(validate_session({**payload, "duration_min": duration}))
+        if errors:
+            for error in errors:
+                messages.error(request, f"Session not created — {error}")
+        else:
+            code = f"S{Session.objects.count() + 1}"
+            session = Session.objects.create(
+                code=code,
+                course=payload["course"],
+                duration_min=duration,
+                is_merged=payload["is_merged"],
+                section_ids=payload["section_ids"],
+                combined_strength=strength,
+                required_room_type=request.POST.get("required_room_type") or None,
+                windows_group=request.POST.get("windows_group") or None,
+            )
+            audit("create", "Session", session.pk, f"{session.code} {session.course}")
+            if request.POST.get("room_id"):
+                messages.info(request, "Room assignment is produced by the solver and is not stored on the session.")
+            messages.success(request, f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}).")
+        return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all()})
+    return render(request, "sessions.html", {"sessions": Session.objects.all()})
+
+
+def sessions_partial(request):
+    """Inner-table response for the dashboard's innerHTML swap."""
+    return render(request, "partials/sessions_table.html", {"sessions": Session.objects.all()})
+
+
+def session_delete(request, pk: int):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    session = get_object_or_404(Session, pk=pk)
+    audit("delete", "Session", session.pk, session.code)
+    session.delete()
+    messages.success(request, "Session deleted.")
+    return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all()})
+
+
+def rooms(request):
+    if request.method == "POST":
+        code = request.POST.get("code", "").strip() or request.POST.get("name", "").strip()
+        errors = [] if code else ["Room not created — code is required"]
+        try:
+            capacity = int(request.POST.get("capacity") or 0)
+            if capacity <= 0:
+                errors.append("capacity must be a positive number")
+        except (TypeError, ValueError):
+            capacity = 0
+            errors.append("capacity must be a number")
+        room_type = request.POST.get("type") or "theory"
+        if room_type not in ("theory", "lab"):
+            errors.append("type must be theory or lab")
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            room, created = Room.objects.get_or_create(
+                code=code,
+                defaults={
+                    "capacity": capacity,
+                    "type": room_type,
+                    "home_dept": request.POST.get("home_dept", "").strip() or "—",
+                },
+            )
+            audit("create" if created else "noop", "Room", room.pk, room.code)
+            messages.success(request, f"Room {room.code} {'created' if created else 'already exists'}.")
+        return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all()})
+    return render(request, "rooms.html", {"rooms": Room.objects.all()})
+
+
+def rooms_partial(request):
+    return render(request, "partials/rooms_table.html", {"rooms": Room.objects.all()})
+
+
+def room_delete(request, pk: int):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    room = get_object_or_404(Room, pk=pk)
+    audit("delete", "Room", room.pk, room.code)
+    room.delete()
+    return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all()})
+
+
+def sections(request):
+    if request.method == "POST":
+        code = request.POST.get("name", "").strip()
+        if not code:
+            messages.error(request, "Section not created — name is required")
+        else:
+            section, created = Section.objects.get_or_create(
+                code=code,
+                defaults={"semester": request.POST.get("semester", "").strip() or "—",
+                          "department": request.POST.get("department", "").strip() or "—"},
+            )
+            audit("create" if created else "noop", "Section", section.pk, section.code)
+            messages.success(request, f"Section {section.code} {'created' if created else 'already exists'}.")
+        return render(request, "partials/sections_grid.html", {"sections": sections_context()})
+    return render(request, "sections.html", {"sections": sections_context()})
+
+
+def section_delete(request, pk: int):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    section = get_object_or_404(Section, pk=pk)
+    audit("delete", "Section", section.pk, section.code)
+    section.delete()
+    return render(request, "partials/sections_grid.html", {"sections": sections_context()})
+
+
+def _minutes(hhmm: str):
+    try:
+        hours, mins = (int(part) for part in str(hhmm).split(":"))
+        return hours * 60 + mins
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def open_slots() -> int:
+    """Half-hour slots a week genuinely has room for, counted from the window data."""
+    total = 0
+    for room in Room.objects.all():
+        windows = list(room.window_rows.all())
+        if not windows:
+            total += 5 * SLOTS_PER_DAY  # no window rows = open Mon-Fri, stated, not assumed
+            continue
+        for window in windows:
+            start, end = _minutes(window.start), _minutes(window.end)
+            if start is None or end is None:
+                continue
+            total += max(0, (end - start) // 30) * len(window.days or [])
+    return total
+
+
+def teacher_rows() -> list:
+    counts: dict = {}
+    for name in ChangeRequest.objects.values_list("teacher", flat=True):
+        counts[name] = counts.get(name, 0) + 1
+    return [
+        {"id": user.pk, "name": user.name, "role": user.role, "erp_id": user.erp_id,
+         "requests": counts.get(user.name, 0)}
+        for user in AppUser.objects.filter(role="teacher")
+    ]
+
+
+def teachers(request):
+    return render(request, "teachers.html", {
+        "teachers": teacher_rows(),
+        "kpi": {
+            "teachers": AppUser.objects.filter(role="teacher").count(),
+            "with_requests": ChangeRequest.objects.values("teacher").distinct().count(),
+            "open_slots": open_slots(),
+        },
+    })
+
+
+def teachers_partial(request):
+    return render(request, "partials/teachers_table.html", {"teachers": teacher_rows()})
+
+
+def windows(request):
+    if request.method == "POST":
+        days = parse_days(request.POST.get("days", ""))
+        payload = {"days": days, "start": request.POST.get("start", ""), "end": request.POST.get("end", "")}
+        errors = validate_window(payload)
+        room = Room.objects.filter(code=request.POST.get("room_id", "").strip()).first()
+        if room is None:
+            errors.append(f"no room with code {request.POST.get('room_id', '')!r}")
+        if errors:
+            for error in errors:
+                messages.error(request, f"Window not added — {error}")
+        else:
+            window = RoomWindow.objects.create(
+                room=room, days=days, start=payload["start"], end=payload["end"],
+                applies_to=labelled(request.POST.get("applies_to", "")),
+            )
+            audit("create", "RoomWindow", window.pk, f"{room.code} {window.start}-{window.end} {window.applies_to}")
+            messages.success(request, f"Window added for {room.code} labelled {window.applies_to}.")
+        return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room")})
+    return render(request, "windows.html", {"windows": RoomWindow.objects.select_related("room")})
+
+
+def window_delete(request, pk: int):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    window = get_object_or_404(RoomWindow, pk=pk)
+    audit("delete", "RoomWindow", window.pk, str(window))
+    window.delete()
+    messages.success(request, "Window deleted.")
+    return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room")})
+
+
+def requests_page(request):
+    return render(request, "requests.html", {"requests": ChangeRequest.objects.all().order_by("-id")})
+
+
+def request_decide(request, pk: int, status: str):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    change = get_object_or_404(ChangeRequest, pk=pk)
+    change.status = status
+    change.save(update_fields=["status"])
+    audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
+    messages.success(request, f"Request {change.pk} {status}.")
+    return render(request, "partials/requests_grid.html", {"requests": ChangeRequest.objects.all().order_by("-id")})
+
+
+def publish_page(request):
+    return render(request, "publish.html", {"drafts": _versions("draft"), "published": _versions("published")})
+
+
+def _versions(state: str) -> list:
+    return [
+        {"id": version.pk, "type": "version", "name": f"{version.semester}/{version.department}",
+         "details": version.created_at.strftime("%Y-%m-%d %H:%M") if version.created_at else "—",
+         "status": version.state}
+        for version in TimetableVersion.objects.filter(state=state).order_by("-id")
+    ]
+
+
+def publish_version(request, pk: int):
+    """Publishing supersedes: (semester, department, state) is unique, so the previously
+    published version for the same semester/department is archived first, never deleted.
+    The solve is persisted under the version at publish time, so exports read the saved
+    snapshot — an archived version exports what was published, not today's data."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    placed, conflicts = solve_and_store(version)
+    with transaction.atomic():
+        superseded = TimetableVersion.objects.filter(
+            semester=version.semester, department=version.department, state="published"
+        ).exclude(pk=version.pk)
+        for previous in superseded:
+            previous.state = "archived"
+            previous.save(update_fields=["state"])
+            audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
+        version.state = "published"
+        version.save(update_fields=["state"])
+    audit("publish", "TimetableVersion", version.pk, f"{placed} assignments persisted, {conflicts} conflicts")
+    messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = reverse("ui:publish_page")
+    return response
+
+
+def archive_version(request, pk: int):
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    version.state = "archived"
+    version.save(update_fields=["state"])
+    audit("archive", "TimetableVersion", version.pk, str(version))
+    messages.success(request, f"{version.semester}/{version.department} archived (history kept).")
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = reverse("ui:publish_page")
+    return response
+
+
+def export_page(request):
+    return render(request, "export.html", {})
+
+
+_solver_request_from_db = solver_request_from_db  # A1's single implementation
+
+
+def _published_label() -> str:
+    latest = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    return f"{latest.semester}/{latest.department}" if latest else "draft"
+
+
+def _saved_assignments() -> tuple[str, list] | tuple[None, None]:
+    """The published version's persisted rows, or (None, None) when nothing is saved.
+
+    Exports prefer the snapshot: publishing solved and stored the rows, so the
+    export shows exactly what was published. The live-solve fallback exists only
+    for the draft workflow (no published version yet) and is labelled as such.
+    """
+    published = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if published is None:
+        return None, None
+    label = f"{published.semester}/{published.department}"
+    # Solver-shaped rows: export/build.py's `build()` expects exactly these keys.
+    rows = [
+        {"session_id": a.session_id, "day": a.day, "start": a.start, "end": a.end,
+         "room_id": a.room_id, "part_index": a.part_index}
+        for a in published.assignments.all()
+    ]
+    return label, rows
+
+
+def export_csv(request):
+    """Real CSV download: the published version's saved rows when one exists,
+    otherwise a fresh solve of the current DB state (labelled draft)."""
+    label, saved = _saved_assignments()
+    if label is not None:
+        audit("export", "TimetableVersion", label, f"{len(saved)} saved rows")
+        response = HttpResponse(export_to_csv(saved, version=label), content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="timetable-{label}.csv"'
+        return response
+
+    from solver.solver import solve  # local import: solver is heavy, UI must load without it
+
+    payload = _solver_request_from_db()
+    if not payload["sessions"]:
+        return render(request, "partials/export_output.html", {
+            "format": "CSV", "rows": 0, "version": "draft",
+            "note": "no sessions stored yet — add sessions first, then export",
+        })
+    result = solve(payload)
+    audit("export", "Timetable", "draft-live-solve", f"{len(result['assignments'])} rows, {len(result['conflicts'])} conflicts")
+    response = HttpResponse(export_to_csv(result["assignments"], version="draft"), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="timetable-draft.csv"'
+    return response
+
+
+def export_pdf(request):
+    """Print-ready HTML timetable from the saved published rows (browser prints
+    it to PDF; a binary writer would need an A0 library sign-off)."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return render(request, "partials/export_output.html", {
+            "format": "PDF", "rows": 0, "version": "draft",
+            "note": "nothing published yet — publish a draft first, then export",
+        })
+    audit("export", "TimetableVersion", label, f"{len(saved)} rows as print-ready HTML")
+    response = HttpResponse(export_to_pdf(saved, version=label), content_type="text/html; charset=utf-8")
+    response["Content-Disposition"] = f'inline; filename="timetable-{label}.html"'
+    return response
+
+
+def export_ics(request):
+    """RFC 5545 calendar feed from the saved published rows (weekly recurring)."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return render(request, "partials/export_output.html", {
+            "format": "ICS", "rows": 0, "version": "draft",
+            "note": "nothing published yet — publish a draft first, then export",
+        })
+    audit("export", "TimetableVersion", label, f"{len(saved)} rows as ICS")
+    response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
+    return response

@@ -1,0 +1,76 @@
+{
+  "sessions": [
+    {
+      "id": "lab-freshers",
+      "course": "PHY101 Lab",
+      "duration_min": 180,
+      "section_ids": ["PHY-A"],
+      "combined_strength": 50,
+      "required_room_type": "lab",
+      "windows_group": "freshers"
+    },
+    {
+      "id": "lab-seniors",
+      "course": "PHY301 Lab",
+      "duration_min": 120,
+      "section_ids": ["PHY-C"],
+      "combined_strength": 45,
+      "required_room_type": "lab",
+      "windows_group": "seniors"
+    },
+    {
+      "id": "theory-phy",
+      "course": "PHY101",
+      "duration_min": 90,
+      "section_ids": ["PHY-A"],
+      "combined_strength": 50,
+      "teacher_id": "t-phy-1",
+      "dept": "PHY"
+    },
+    {
+      "id": "lab-split-freshers",
+      "course": "PHY401 Lab",
+      "duration_min": 120,
+      "section_ids": ["PHY-D"],
+      "combined_strength": 40,
+      "required_room_type": "lab",
+      "windows_group": "freshers",
+      "parts": [{ "duration_min": 60 }, { "duration_min": 60 }]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "L-A",
+      "erp_id": null,
+      "capacity": 60,
+      "type": "lab",
+      "home_dept": "PHY",
+      "windows": [
+        { "days": [0, 1, 2, 3, 4], "start": "11:00", "end": "14:00", "applies_to": "MOCK:freshers" }
+      ]
+    },
+    {
+      "id": "L-B",
+      "erp_id": null,
+      "capacity": 50,
+      "type": "lab",
+      "home_dept": "PHY",
+      "windows": [
+        { "days": [0, 1, 2, 3, 4], "start": "14:30", "end": "17:30", "applies_to": "MOCK:seniors" }
+      ]
+    },
+    { "id": "T-A", "erp_id": null, "capacity": 70, "type": "theory", "home_dept": "PHY", "windows": [] }
+  ],
+  "change_requests": [
+    {
+      "id": "c-lab-1",
+      "teacher": "t-phy-1",
+      "proposed_day": null,
+      "proposed_start": "09:15",
+      "proposed_duration": null,
+      "proposed_room": null,
+      "reason": "prefer the morning",
+      "status": "pending"
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "answer": "4 class(es) placed, 0 conflict(s), score 10.\nCS101: day 0 08:00-11:00 in T-101.\nCS102 Lab: day 0 11:00-12:30 in L-1.\nPHY101: day 1 11:00-14:00 in L-1.\nME110: day 0 08:00-09:00 in T-102.\nsame-day slot available; no day move needed\n\nLab window timings in this system are MOCK placeholder data, not official timings. Confirm them with the department before relying on them.\n\nThis answer uses field(s) dept, required_room_type, teacher_id that are not part of the frozen contract yet; treat them as provisional.",
+  "confirm": {
+    "blocked": [],
+    "extras": {
+      "ing-1": {
+        "dept": "CSE",
+        "required_room_type": "theory",
+        "teacher_id": "t-rao"
+      },
+      "ing-2": {
+        "dept": "CSE",
+        "required_room_type": "lab",
+        "teacher_id": "t-iyer"
+      },
+      "ing-3": {
+        "dept": "MECH",
+        "required_room_type": "theory"
+      },
+      "ing-4": {
+        "dept": "PHY",
+        "required_room_type": "lab",
+        "teacher_id": "t-phy-1"
+      }
+    },
+    "notes": [
+      "unstamped field(s) dept, required_room_type, teacher_id held in `extras` \u2014 not in the A0-stamped Session shape yet, so they are deliberately kept out of `sessions`"
+    ],
+    "rejected": [],
+    "sessions": [
+      "ing-1",
+      "ing-2",
+      "ing-3",
+      "ing-4"
+    ]
+  },
+  "explanation": [
+    "4 class(es) placed, 0 conflict(s), score 10.",
+    "CS101: day 0 08:00-11:00 in T-101.",
+    "CS102 Lab: day 0 11:00-12:30 in L-1.",
+    "PHY101: day 1 11:00-14:00 in L-1.",
+    "ME110: day 0 08:00-09:00 in T-102."
+  ],
+  "fixture": "csv-messy",
+  "ingest": {
+    "confidence": 0.4,
+    "flag_codes": [
+      "comment_line",
+      "duplicate_row",
+      "duration_out_of_range",
+      "missing_strength",
+      "missing_teacher",
+      "needs_review"
+    ],
+    "rows": 4
+  },
+  "notes": [
+    "solver is the real A2 engine (post-S10 integration); the pre-freeze stub is gone",
+    "teacher/room-type/department travel in `extras` and are merged into the request for the demo (`provisional_fields`) because the frozen Session shape cannot carry them until A0 stamps them"
+  ],
+  "preview": {
+    "clean": 2,
+    "disclaimer": true,
+    "needs_review": 2,
+    "total": 4
+  },
+  "proposal": {
+    "alternatives": [
+      {
+        "day": 0,
+        "end": "15:30",
+        "room_changed": true,
+        "room_id": "T-102",
+        "same_day": true,
+        "start": "12:30"
+      },
+      {
+        "day": 0,
+        "end": "16:00",
+        "room_changed": false,
+        "room_id": "T-101",
+        "same_day": true,
+        "start": "13:00"
+      },
+      {
+        "day": 0,
+        "end": "16:00",
+        "room_changed": true,
+        "room_id": "T-102",
+        "same_day": true,
+        "start": "13:00"
+      }
+    ],
+    "change_request": {
+      "id": "prop-t-rao-0-1230-T-101",
+      "proposed_day": 0,
+      "proposed_duration": 180,
+      "proposed_room": "T-101",
+      "proposed_start": "12:30",
+      "reason": "teacher requested a change",
+      "status": "pending",
+      "teacher": "t-rao"
+    },
+    "notes": [
+      "same-day slot available; no day move needed",
+      "slot is a candidate: the solver's clash pre-check must confirm it before anything is written"
+    ],
+    "ok": true,
+    "requires_explicit_approval": false,
+    "same_day": true
+  },
+  "request": {
+    "frozen_sessions": 4,
+    "provisional_fields": [
+      "dept",
+      "required_room_type",
+      "teacher_id"
+    ],
+    "rooms": 3,
+    "sessions": 4
+  },
+  "result": {
+    "assignments": [
+      {
+        "day": 0,
+        "end": "11:00",
+        "room_id": "T-101",
+        "session_id": "ing-1",
+        "start": "08:00"
+      },
+      {
+        "day": 0,
+        "end": "12:30",
+        "room_id": "L-1",
+        "session_id": "ing-2",
+        "start": "11:00"
+      },
+      {
+        "day": 1,
+        "end": "14:00",
+        "room_id": "L-1",
+        "session_id": "ing-4",
+        "start": "11:00"
+      },
+      {
+        "day": 0,
+        "end": "09:00",
+        "room_id": "T-102",
+        "session_id": "ing-3",
+        "start": "08:00"
+      }
+    ],
+    "conflicts": [],
+    "score": 10
+  },
+  "solver": "solver.solve",
+  "validation": {
+    "ok": true,
+    "problems": []
+  }
+}

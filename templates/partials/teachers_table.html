@@ -1,0 +1,24 @@
+<table class="table">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Role</th>
+      <th>ERP ID</th>
+      <th>Requests</th>
+      <th>Edit rights</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in teachers %}
+    <tr>
+      <td>{{ t.name }}</td>
+      <td>{{ t.role }}</td>
+      <td>{{ t.erp_id|default:"—" }}</td>
+      <td>{{ t.requests }}</td>
+      <td class="text-gray-500 text-sm">none (teacher = request only)</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="text-gray-500 text-sm">No teachers yet — run <code>python manage.py seed_mock</code>.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

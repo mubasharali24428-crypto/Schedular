@@ -1,0 +1,46 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login — Faculty Scheduler</title>
+  <script>
+    try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <h1>Faculty Scheduler</h1>
+        <p>Weekly Timetable — Pilot</p>
+      </div>
+
+      {% if form.errors %}
+      <div class="auth-error">Invalid username or password. Please try again.</div>
+      {% endif %}
+      {% if next and user.is_authenticated %}
+      <div class="auth-error">Your account has no access to this page. Sign in with an account that has permission.</div>
+      {% endif %}
+
+      <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        <div class="mb-4">
+          <label class="form-label" for="id_username">Username</label>
+          <input class="form-input" type="text" name="username" id="id_username" placeholder="admin" required autofocus autocomplete="username">
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="id_password">Password</label>
+          <input class="form-input" type="password" name="password" id="id_password" placeholder="••••••••" required autocomplete="current-password">
+        </div>
+        <input type="hidden" name="next" value="{{ next|default:'/' }}">
+        <button class="btn btn-primary btn-block" type="submit">Sign In</button>
+      </form>
+
+      <p class="auth-hint">Roles: admin / hod edit the timetable — teachers get read-only plus the request queue.</p>
+    </div>
+  </div>
+</body>
+</html>

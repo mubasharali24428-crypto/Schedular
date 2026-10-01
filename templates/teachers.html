@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Teachers — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Teachers</h2>
+  <span class="badge badge-mock">MOCK DATA</span>
+</div>
+
+<div class="grid grid-cols-3 gap-4 mb-6">
+  <div class="card">
+    <div class="text-sm text-gray-500">Total Teachers</div>
+    <div class="text-3xl font-semibold" id="kpi-teachers">{{ kpi.teachers }}</div>
+  </div>
+  <div class="card">
+    <div class="text-sm text-gray-500">With Requests</div>
+    <div class="text-3xl font-semibold" id="kpi-requests">{{ kpi.with_requests }}</div>
+  </div>
+  <div class="card">
+    <div class="text-sm text-gray-500">Available Slots</div>
+    <div class="text-3xl font-semibold" id="kpi-slots">{{ kpi.open_slots }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Teacher Grid</h3>
+  <div id="teacher-grid" hx-get="{% url 'ui:teachers_partial' %}" hx-trigger="load" hx-swap="innerHTML">
+    {% include "partials/teachers_table.html" %}
+  </div>
+</div>
+{% endblock %}

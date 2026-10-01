@@ -1,0 +1,50 @@
+{
+  "assignments": [
+    {
+      "day": 0,
+      "end": "14:00",
+      "room_id": "L-A",
+      "session_id": "lab-freshers",
+      "start": "11:00"
+    },
+    {
+      "day": 0,
+      "end": "11:00",
+      "room_id": "T-A",
+      "session_id": "theory-phy",
+      "start": "09:30"
+    },
+    {
+      "day": 0,
+      "end": "16:30",
+      "room_id": "L-B",
+      "session_id": "lab-seniors",
+      "start": "14:30"
+    },
+    {
+      "day": 1,
+      "end": "12:00",
+      "part_index": 0,
+      "room_id": "L-A",
+      "session_id": "lab-split-freshers",
+      "start": "11:00"
+    },
+    {
+      "day": 2,
+      "end": "12:00",
+      "part_index": 1,
+      "room_id": "L-A",
+      "session_id": "lab-split-freshers",
+      "start": "11:00"
+    }
+  ],
+  "conflicts": [
+    {
+      "code": "slot_not_on_grid",
+      "detail": "proposed start is off the 08:00-18:00 half-hour grid",
+      "request_id": "c-lab-1",
+      "session_id": "theory-phy"
+    }
+  ],
+  "score": 0
+}

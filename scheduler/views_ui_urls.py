@@ -1,0 +1,36 @@
+"""A3 URL names — the `ui:` namespace every template already referred to.
+
+Kept next to the views under A3's `views_ui*` filename prefix so the lane owns both
+halves; `config/urls.py` includes this module at the site root.
+"""
+from django.urls import path
+
+from scheduler import views_ui as views
+
+app_name = "ui"
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("sections/", views.sections, name="sections"),
+    path("sections/<int:pk>/delete/", views.section_delete, name="section_delete"),
+    path("rooms/", views.rooms, name="rooms"),
+    path("rooms/partial/", views.rooms_partial, name="rooms_partial"),
+    path("rooms/<int:pk>/delete/", views.room_delete, name="room_delete"),
+    path("sessions/", views.sessions, name="sessions"),
+    path("sessions/partial/", views.sessions_partial, name="sessions_partial"),
+    path("sessions/<int:pk>/delete/", views.session_delete, name="session_delete"),
+    path("teachers/", views.teachers, name="teachers"),
+    path("teachers/partial/", views.teachers_partial, name="teachers_partial"),
+    path("windows/", views.windows, name="windows"),
+    path("windows/<int:pk>/delete/", views.window_delete, name="window_delete"),
+    path("requests/", views.requests_page, name="requests"),
+    path("requests/<int:pk>/approve/", views.request_decide, {"status": "approved"}, name="request_approve"),
+    path("requests/<int:pk>/reject/", views.request_decide, {"status": "rejected"}, name="request_reject"),
+    path("publish/", views.publish_page, name="publish_page"),
+    path("publish/<int:pk>/", views.publish_version, name="publish"),
+    path("publish/<int:pk>/archive/", views.archive_version, name="archive"),
+    path("export/", views.export_page, name="export"),
+    path("export/csv/", views.export_csv, name="export_csv"),
+    path("export/pdf/", views.export_pdf, name="export_pdf"),
+    path("export/ics/", views.export_ics, name="export_ics"),
+]

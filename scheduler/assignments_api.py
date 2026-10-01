@@ -1,0 +1,58 @@
+"""A1 — solve the DB state and store the result (S11 backlog: assignments were
+never persisted, so exports could only ever come from a live solve).
+
+One implementation, two callers: the publish view (A3) stores the snapshot a
+user publishes, and `seed_mock` stores one for its demo published version —
+both through `solve_and_store()`, so a published version always carries the
+rows it was published with.
+"""
+from __future__ import annotations
+
+from django.db import transaction
+
+from scheduler.models import Room, Session
+from scheduler.models_assignments import Assignment
+from scheduler.models_version import TimetableVersion
+
+
+def solver_request_from_db() -> dict:
+    """ORM rows into the frozen solver payload (the A2->A1 wiring)."""
+    rooms = [
+        {"id": room.code, "erp_id": room.erp_id, "capacity": room.capacity, "type": room.type,
+         "home_dept": room.home_dept, "windows": [w.to_contract() for w in room.window_rows.all()]}
+        for room in Room.objects.all()
+    ]
+    sessions = [
+        {"id": s.code, "course": s.course, "duration_min": s.duration_min, "is_merged": s.is_merged,
+         "section_ids": list(s.section_ids or []), "combined_strength": s.combined_strength,
+         "teacher_id": s.teacher,
+         "required_room_type": s.required_room_type, "windows_group": s.windows_group}
+        for s in Session.objects.all()
+    ]
+    return {"sessions": sessions, "rooms": rooms, "change_requests": []}
+
+
+def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
+    """Solve the current DB state and store the assignments under `version`.
+
+    Replaces the version's rows atomically, so re-publishing never stacks
+    duplicates on the unique constraint. Returns (placed, conflicts).
+    """
+    from solver.solver import solve  # local import: solver is heavy, UI must load without it
+
+    result = solve(solver_request_from_db())
+    with transaction.atomic():
+        Assignment.objects.filter(version=version).delete()
+        Assignment.objects.bulk_create(
+            Assignment(
+                version=version,
+                session_id=row["session_id"],
+                day=row["day"],
+                start=row["start"],
+                end=row["end"],
+                room_id=row["room_id"],
+                part_index=row.get("part_index"),
+            )
+            for row in result["assignments"]
+        )
+    return len(result["assignments"]), len(result["conflicts"])

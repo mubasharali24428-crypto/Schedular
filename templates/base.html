@@ -1,0 +1,125 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Scheduler{% endblock %}</title>
+  <script>
+    // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
+    try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-screen" hx-headers='{\"X-CSRFToken\": \"{{ csrf_token }}\"}'>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-name">Faculty Scheduler</div>
+        <div class="brand-sub">Weekly Timetable — Pilot</div>
+        <span class="badge badge-mock" title="Seed rows and lab windows are mock until official timings arrive">MOCK DATA</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="nav-ico">▦</span>Dashboard</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sections' %} active{% endif %}" href="{% url 'ui:sections' %}"><span class="nav-ico">▤</span>Sections</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:rooms' %} active{% endif %}" href="{% url 'ui:rooms' %}"><span class="nav-ico">⌂</span>Rooms</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="nav-ico">⧗</span>Sessions</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:teachers' %} active{% endif %}" href="{% url 'ui:teachers' %}"><span class="nav-ico">👥</span>Teachers</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">🕔</span>Windows</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">📬</span>Requests</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">🚀</span>Publish</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">⬇</span>Export</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        {% if user.is_authenticated %}
+        <div class="user-card">
+          <div class="user-avatar">{{ user.username|slice:':1'|upper }}</div>
+          <div style="min-width:0">
+            <div class="user-name">{{ user.username }}</div>
+            <div class="user-role">{{ current_role }}</div>
+          </div>
+        </div>
+        {% endif %}
+        <div class="footer-actions">
+          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme">🌙</button>
+          {% if user.is_authenticated %}
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Logout</button></form>
+          {% else %}
+          <a class="link-btn" href="{% url 'login' %}">Login</a>
+          {% endif %}
+        </div>
+      </div>
+    </aside>
+    <div class="mobile-overlay" id="sidebar-overlay" hidden></div>
+
+    <div class="main-col">
+      <header class="mobile-topbar">
+        <span class="brand-name-sm">Faculty Scheduler</span>
+        <div class="flex items-center gap-2">
+          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme">🌙</button>
+          <button class="hamburger" id="sidebar-open" aria-label="Open menu">☰</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        {% comment %}
+          Always rendered (even empty) so an out-of-band message from an HTMX POST has
+          somewhere to land: the old `{% if messages %}` guard left the first fragment
+          swap with no target. Django's `{# #}` is single-line only, which is why this
+          uses a block comment.
+        {% endcomment %}
+        {% include "partials/messages_oob.html" %}
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="page-footer">
+        Faculty Scheduler — Pilot — <span id="version">dev</span>
+      </footer>
+    </div>
+
+    <nav class="mobile-bottom-nav">
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="ico">▦</span><span class="lbl">Dashboard</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="ico">⧗</span><span class="lbl">Sessions</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="ico">📬</span><span class="lbl">Requests</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="ico">🚀</span><span class="lbl">Publish</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="ico">⬇</span><span class="lbl">Export</span></a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var sidebar = document.getElementById('sidebar');
+      var overlay = document.getElementById('sidebar-overlay');
+      var openBtn = document.getElementById('sidebar-open');
+      function setOpen(open) {
+        sidebar.classList.toggle('is-open', open);
+        overlay.hidden = !open;
+      }
+      if (openBtn) openBtn.addEventListener('click', function () { setOpen(true); });
+      if (overlay) overlay.addEventListener('click', function () { setOpen(false); });
+
+      function paintThemeButtons() {
+        var dark = document.documentElement.classList.contains('dark');
+        document.querySelectorAll('.js-theme-toggle').forEach(function (btn) {
+          btn.textContent = dark ? '☀️' : '🌙';
+          btn.title = dark ? 'Switch to light' : 'Switch to dark';
+        });
+      }
+      document.querySelectorAll('.js-theme-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var dark = document.documentElement.classList.toggle('dark');
+          try { localStorage.setItem('scheduler-theme', dark ? 'dark' : 'light'); } catch (e) {}
+          paintThemeButtons();
+        });
+      });
+      paintThemeButtons();
+    })();
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>
+

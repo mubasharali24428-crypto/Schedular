@@ -1,0 +1,29 @@
+"""A1 S8 — rule-editor API stubs (Django Ninja-ready, pure validators)."""
+import re
+
+_HHMM = re.compile(r"^[0-2]\d:[0-5]\d$")
+
+
+def validate_window(payload: dict) -> list[str]:
+    errors = []
+    if not isinstance(payload.get("days"), list) or not payload["days"]:
+        errors.append("days must be non-empty list")
+    for key in ("start", "end"):
+        if not isinstance(payload.get(key), str) or not _HHMM.match(payload[key]):
+            errors.append(f"{key} must be HH:MM")
+    if payload.get("start", "") >= payload.get("end", ""):
+        errors.append("start must be < end")
+    return errors
+
+
+def validate_session(payload: dict) -> list[str]:
+    errors = []
+    if not 60 <= int(payload.get("duration_min", 0)) <= 180:
+        errors.append("duration_min must be 60-180")
+    if not payload.get("section_ids"):
+        errors.append("section_ids must be non-empty")
+    return errors
+
+
+# Ninja router wiring is S10-adjacent; A3/A5 consume these validators via stub.
+ROUTES = ["GET /api/rules/windows", "POST /api/rules/windows", "POST /api/rules/sessions/validate"]

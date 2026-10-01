@@ -1,0 +1,28 @@
+<table class="table">
+  <thead>
+    <tr>
+      <th>Course</th>
+      <th>Duration</th>
+      <th>Sections</th>
+      <th>Room</th>
+      <th>Merged</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in sessions %}
+    <tr>
+      <td>{{ s.course }}</td>
+      <td>{{ s.duration_min }}min</td>
+      <td>{{ s.section_ids|default:"—" }}</td>
+      <td>{{ s.room_id|default:"—" }}</td>
+      <td>{{ s.is_merged|yesno:"yes,no" }}</td>
+      <td>
+        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:session_delete' s.id %}" hx-target="#sessions-grid" hx-swap="outerHTML">Delete</button>
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" class="text-gray-500 text-sm">No sessions yet — mock data above.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

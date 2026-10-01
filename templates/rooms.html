@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Rooms — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Rooms</h2>
+  <span class="badge badge-mock">MOCK DATA</span>
+</div>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Add Room</h3>
+  <form id="room-form" hx-post="{% url 'ui:rooms' %}" hx-swap="outerHTML" hx-target="#rooms-grid">
+    <div class="grid grid-cols-4 gap-4 mb-4">
+      <div>
+        <label class="form-label">Code</label>
+        <input name="code" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Capacity</label>
+        <input name="capacity" type="number" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Type</label>
+        <select name="type" class="form-input">
+          <option value="theory">Theory</option>
+          <option value="lab">Lab</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label">Home Dept</label>
+        <input name="home_dept" class="form-input" required>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Add Room</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Room Grid</h3>
+  <div id="rooms-grid" hx-get="{% url 'ui:rooms_partial' %}" hx-trigger="load" hx-swap="innerHTML">
+    {% include "partials/rooms_table.html" %}
+  </div>
+</div>
+{% endblock %}

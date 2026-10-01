@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Sections — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Sections</h2>
+  <span class="badge badge-mock">MOCK DATA</span>
+</div>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Add Section</h3>
+  <form id="section-form" hx-post="{% url 'ui:sections' %}" hx-swap="outerHTML" hx-target="#sections-grid">
+    <div class="grid grid-cols-3 gap-4 mb-4">
+      <div>
+        <label class="form-label">Name</label>
+        <input name="name" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Semester</label>
+        <input name="semester" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Department</label>
+        <input name="department" class="form-input" required>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Add Section</button>
+  </form>
+</div>
+
+<div id="sections-grid">
+  {% include "partials/sections_table.html" %}
+</div>
+{% endblock %}

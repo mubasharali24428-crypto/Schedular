@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Sessions — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Sessions</h2>
+  <span class="badge badge-mock">MOCK DATA</span>
+</div>
+
+<div class="grid grid-cols-2 gap-4 mb-6">
+  <div class="card">
+    <h3 class="font-medium mb-2">Create Session</h3>
+    <form id="session-form" hx-post="{% url 'ui:sessions' %}" hx-swap="outerHTML" hx-target="#sessions-grid">
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label class="form-label">Course</label>
+          <input name="course" class="form-input" required>
+        </div>
+        <div>
+          <label class="form-label">Duration (min, 60-180)</label>
+          <input name="duration_min" type="number" min="60" max="180" value="60" class="form-input" required>
+        </div>
+        <div>
+          <label class="form-label">Section IDs</label>
+          <input name="section_ids" class="form-input" placeholder="comma-separated">
+        </div>
+        <div>
+          <label class="form-label">Room ID</label>
+          <input name="room_id" class="form-input">
+        </div>
+      </div>
+      <label class="flex items-center gap-2 mb-4">
+        <input type="checkbox" name="is_merged" value="true">
+        <span class="text-sm text-gray-600">Merged session (opt-in, default OFF)</span>
+      </label>
+      <button type="submit" class="btn btn-primary">Create Session</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Session Rules</h3>
+    <ul class="text-sm text-gray-600 space-y-1">
+      <li>• Duration: 60–180 min</li>
+      <li>• Merge = opt-in, default OFF</li>
+      <li>• Weekly repeat default</li>
+      <li>• Seminar/exception = same-day room swap only</li>
+      <li>• Capacity check: combined + 10% buffer</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Session Grid</h3>
+  <div id="sessions-grid">
+    {% include "partials/sessions_table.html" %}
+  </div>
+</div>
+{% endblock %}

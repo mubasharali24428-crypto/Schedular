@@ -1,0 +1,146 @@
+{
+  "answer": "3 class(es) placed, 0 conflict(s), score 0.\nCS101: day 0 08:00-11:00 in T-101.\nECE201: day 0 11:00-13:00 in T-101.\nPHY101 Lab: day 0 08:00-11:00 in T-102.\nsame-day slot available; no day move needed\n\nLab window timings in this system are MOCK placeholder data, not official timings. Confirm them with the department before relying on them.\n\nThis answer uses field(s) teacher_id that are not part of the frozen contract yet; treat them as provisional.",
+  "confirm": {
+    "blocked": [
+      {
+        "index": 2,
+        "reason": "row is flagged; needs an explicit accept or reject"
+      }
+    ],
+    "extras": {
+      "ing-1": {
+        "teacher_id": "t-rao"
+      },
+      "ing-2": {
+        "teacher_id": "t-phy-1"
+      },
+      "ing-4": {
+        "teacher_id": "t-shah"
+      }
+    },
+    "notes": [
+      "unstamped field(s) teacher_id held in `extras` \u2014 not in the A0-stamped Session shape yet, so they are deliberately kept out of `sessions`",
+      "1 row(s) blocked: nothing is imported until a human resolves them"
+    ],
+    "rejected": [],
+    "sessions": [
+      "ing-1",
+      "ing-2",
+      "ing-4"
+    ]
+  },
+  "explanation": [
+    "3 class(es) placed, 0 conflict(s), score 0.",
+    "CS101: day 0 08:00-11:00 in T-101.",
+    "ECE201: day 0 11:00-13:00 in T-101.",
+    "PHY101 Lab: day 0 08:00-11:00 in T-102."
+  ],
+  "fixture": "doc-pasted",
+  "ingest": {
+    "confidence": 0.5,
+    "flag_codes": [
+      "ignored_line",
+      "missing_room_type",
+      "needs_review",
+      "ocr_digit",
+      "page_marker",
+      "vacancy_placeholder"
+    ],
+    "rows": 4
+  },
+  "notes": [
+    "solver is the real A2 engine (post-S10 integration); the pre-freeze stub is gone",
+    "teacher/room-type/department travel in `extras` and are merged into the request for the demo (`provisional_fields`) because the frozen Session shape cannot carry them until A0 stamps them"
+  ],
+  "preview": {
+    "clean": 2,
+    "disclaimer": true,
+    "needs_review": 2,
+    "total": 4
+  },
+  "proposal": {
+    "alternatives": [
+      {
+        "day": 0,
+        "end": "12:00",
+        "room_changed": false,
+        "room_id": "T-102",
+        "same_day": true,
+        "start": "09:00"
+      },
+      {
+        "day": 0,
+        "end": "12:30",
+        "room_changed": false,
+        "room_id": "T-102",
+        "same_day": true,
+        "start": "09:30"
+      },
+      {
+        "day": 0,
+        "end": "13:00",
+        "room_changed": false,
+        "room_id": "T-102",
+        "same_day": true,
+        "start": "10:00"
+      }
+    ],
+    "change_request": {
+      "id": "prop-t-phy-1-0-0830-T-102",
+      "proposed_day": 0,
+      "proposed_duration": 180,
+      "proposed_room": "T-102",
+      "proposed_start": "08:30",
+      "reason": "teacher requested a change",
+      "status": "pending",
+      "teacher": "t-phy-1"
+    },
+    "notes": [
+      "same-day slot available; no day move needed",
+      "slot is a candidate: the solver's clash pre-check must confirm it before anything is written"
+    ],
+    "ok": true,
+    "requires_explicit_approval": false,
+    "same_day": true
+  },
+  "request": {
+    "frozen_sessions": 3,
+    "provisional_fields": [
+      "teacher_id"
+    ],
+    "rooms": 3,
+    "sessions": 3
+  },
+  "result": {
+    "assignments": [
+      {
+        "day": 0,
+        "end": "11:00",
+        "room_id": "T-101",
+        "session_id": "ing-1",
+        "start": "08:00"
+      },
+      {
+        "day": 0,
+        "end": "13:00",
+        "room_id": "T-101",
+        "session_id": "ing-4",
+        "start": "11:00"
+      },
+      {
+        "day": 0,
+        "end": "11:00",
+        "room_id": "T-102",
+        "session_id": "ing-2",
+        "start": "08:00"
+      }
+    ],
+    "conflicts": [],
+    "score": 0
+  },
+  "solver": "solver.solve",
+  "validation": {
+    "ok": true,
+    "problems": []
+  }
+}

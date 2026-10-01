@@ -1,0 +1,30 @@
+<table class="table">
+  <thead>
+    <tr>
+      <th>Type</th>
+      <th>Name</th>
+      <th>Details</th>
+      <th>Status</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.type }}</td>
+      <td>{{ item.name }}</td>
+      <td>{{ item.details|default:"—" }}</td>
+      <td><span class="badge {% if item.status == 'published' %}badge-ok{% else %}badge-mock{% endif %}">{{ item.status }}</span></td>
+      <td>
+        {% if item.status == 'draft' %}
+          <button class="text-blue-700 text-sm hover:underline" hx-post="{% url 'ui:publish' item.id %}" hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Publish</button>
+        {% elif item.status == 'published' %}
+          <button class="text-gray-600 text-sm hover:underline" hx-post="{% url 'ui:archive' item.id %}" hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Archive</button>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="text-gray-500 text-sm">No {{ status }} items.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

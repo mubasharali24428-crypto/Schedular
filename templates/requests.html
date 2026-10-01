@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Request Queue — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Request Queue</h2>
+  <span class="badge badge-mock">ADMIN/HR ONLY</span>
+</div>
+
+<div class="flex gap-2 mb-4">
+  <button class="btn btn-primary filter-btn" data-filter="all">All</button>
+  <button class="btn btn-outline filter-btn" data-filter="pending">Pending</button>
+  <button class="btn btn-outline filter-btn" data-filter="approved">Approved</button>
+  <button class="btn btn-outline filter-btn" data-filter="rejected">Rejected</button>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Queue</h3>
+  <div id="requests-grid">
+    {% include "partials/requests_table.html" %}
+  </div>
+</div>
+
+<div class="card mt-4">
+  <h3 class="font-medium mb-2">Queue Rules</h3>
+  <ul class="text-sm text-gray-600 space-y-1">
+    <li>• Admin/HR = full edit</li>
+    <li>• Teacher = zero edit, in-app request only</li>
+    <li>• Auto clash pre-check on submit</li>
+    <li>• Same-day room swap for exceptions</li>
+    <li>• Approve/Reject only by Admin/HR</li>
+  </ul>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Queue filter buttons (were inert — the only effectiveness gap on this page).
+  // Rows are re-queried per click because HTMX swaps #requests-grid wholesale.
+  document.querySelectorAll('.filter-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var want = btn.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach(function (b) {
+        b.classList.toggle('btn-primary', b === btn);
+        b.classList.toggle('btn-outline', b !== btn);
+      });
+      document.querySelectorAll('#requests-grid tbody tr').forEach(function (row) {
+        var badge = row.querySelector('.badge');
+        var status = badge ? badge.textContent.trim() : '';
+        row.style.display = (want === 'all' || status === want) ? '' : 'none';
+      });
+    });
+  });
+</script>
+{% endblock %}

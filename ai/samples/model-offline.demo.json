@@ -1,0 +1,22 @@
+{
+  "answer": "I could not process an uploaded CSV (the assistant model is not available). Nothing has been imported and no timetable has been changed.\n\nLab window timings in this system are MOCK placeholder data, not official timings. Confirm them with the department before relying on them.",
+  "fallback": {
+    "actions": [
+      "enter the rows manually",
+      "retry when the assistant is available"
+    ],
+    "disclaimer": "Lab window timings in this system are MOCK placeholder data, not official timings. Confirm them with the department before relying on them.",
+    "flags": [
+      {
+        "code": "assistant_unavailable",
+        "detail": "the assistant model is not available",
+        "line": null,
+        "row": null
+      }
+    ],
+    "ok": false,
+    "reason": "the assistant model is not available",
+    "text": "I could not process an uploaded CSV (the assistant model is not available). Nothing has been imported and no timetable has been changed."
+  },
+  "fixture": "model-offline"
+}

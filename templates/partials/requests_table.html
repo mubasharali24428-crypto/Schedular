@@ -1,0 +1,35 @@
+<table class="table">
+  <thead>
+    <tr>
+      <th>Teacher</th>
+      <th>Day</th>
+      <th>Start</th>
+      <th>Duration</th>
+      <th>Room</th>
+      <th>Reason</th>
+      <th>Status</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in requests %}
+    <tr>
+      <td>{{ r.teacher }}</td>
+      <td>{{ r.proposed_day }}</td>
+      <td>{{ r.proposed_start }}</td>
+      <td>{{ r.proposed_duration }}min</td>
+      <td>{{ r.proposed_room|default:"—" }}</td>
+      <td>{{ r.reason }}</td>
+      <td><span class="badge {% if r.status == 'pending' %}badge-mock{% elif r.status == 'approved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ r.status }}</span></td>
+      <td>
+        {% if r.status == 'pending' %}
+          <button class="text-green-700 text-sm hover:underline" hx-post="{% url 'ui:request_approve' r.id %}" hx-target="#requests-grid" hx-swap="outerHTML">Approve</button>
+          <button class="text-red-700 text-sm hover:underline" hx-post="{% url 'ui:request_reject' r.id %}" hx-target="#requests-grid" hx-swap="outerHTML">Reject</button>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="8" class="text-gray-500 text-sm">No requests yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

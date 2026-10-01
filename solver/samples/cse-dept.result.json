@@ -1,0 +1,251 @@
+{
+  "assignments": [
+    {
+      "day": 0,
+      "end": "09:30",
+      "room_id": "R101",
+      "session_id": "S024",
+      "start": "08:00"
+    },
+    {
+      "day": 1,
+      "end": "13:00",
+      "room_id": "L201",
+      "session_id": "S0061",
+      "start": "11:00"
+    },
+    {
+      "day": 0,
+      "end": "13:00",
+      "room_id": "L201",
+      "session_id": "S0072",
+      "start": "11:00"
+    },
+    {
+      "day": 0,
+      "end": "13:00",
+      "room_id": "L202",
+      "session_id": "S0081",
+      "start": "11:00"
+    },
+    {
+      "day": 0,
+      "end": "15:00",
+      "room_id": "L201",
+      "session_id": "S0092",
+      "start": "13:00"
+    },
+    {
+      "day": 2,
+      "end": "16:30",
+      "room_id": "L201",
+      "session_id": "S0151",
+      "start": "14:30"
+    },
+    {
+      "day": 1,
+      "end": "16:30",
+      "room_id": "L202",
+      "session_id": "S0162",
+      "start": "14:30"
+    },
+    {
+      "day": 1,
+      "end": "16:30",
+      "room_id": "L203",
+      "session_id": "S0171",
+      "start": "14:30"
+    },
+    {
+      "day": 0,
+      "end": "17:00",
+      "room_id": "L201",
+      "session_id": "S0182",
+      "start": "15:00"
+    },
+    {
+      "day": 2,
+      "end": "16:30",
+      "room_id": "L202",
+      "session_id": "S0251",
+      "start": "14:30"
+    },
+    {
+      "day": 2,
+      "end": "16:30",
+      "room_id": "L203",
+      "session_id": "S0262",
+      "start": "14:30"
+    },
+    {
+      "day": 0,
+      "end": "11:00",
+      "room_id": "R101",
+      "session_id": "S0011",
+      "start": "09:30"
+    },
+    {
+      "day": 1,
+      "end": "09:30",
+      "room_id": "R101",
+      "session_id": "S0012",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "09:30",
+      "room_id": "R102",
+      "session_id": "S0051",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "11:00",
+      "room_id": "R102",
+      "session_id": "S0052",
+      "start": "09:30"
+    },
+    {
+      "day": 0,
+      "end": "09:30",
+      "room_id": "R103",
+      "session_id": "S0101",
+      "start": "08:00"
+    },
+    {
+      "day": 2,
+      "end": "09:30",
+      "room_id": "R101",
+      "session_id": "S0102",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "11:00",
+      "room_id": "R103",
+      "session_id": "S0111",
+      "start": "09:30"
+    },
+    {
+      "day": 0,
+      "end": "15:00",
+      "room_id": "L203",
+      "session_id": "S0122",
+      "start": "13:30"
+    },
+    {
+      "day": 0,
+      "end": "12:30",
+      "room_id": "R101",
+      "session_id": "S0131",
+      "start": "11:00"
+    },
+    {
+      "day": 1,
+      "end": "14:30",
+      "room_id": "R102",
+      "session_id": "S0132",
+      "start": "13:00"
+    },
+    {
+      "day": 1,
+      "end": "11:00",
+      "room_id": "R101",
+      "session_id": "S0191",
+      "start": "09:30"
+    },
+    {
+      "day": 1,
+      "end": "09:30",
+      "room_id": "R103",
+      "session_id": "S0202",
+      "start": "08:00"
+    },
+    {
+      "day": 1,
+      "end": "12:30",
+      "room_id": "R101",
+      "session_id": "S0211",
+      "start": "11:00"
+    },
+    {
+      "day": 1,
+      "end": "11:00",
+      "room_id": "R103",
+      "session_id": "S0212",
+      "start": "09:30"
+    },
+    {
+      "day": 2,
+      "end": "14:30",
+      "room_id": "R102",
+      "session_id": "S0221",
+      "start": "13:00"
+    },
+    {
+      "day": 1,
+      "end": "12:30",
+      "room_id": "R103",
+      "session_id": "S0232",
+      "start": "11:00"
+    },
+    {
+      "day": 2,
+      "end": "09:00",
+      "room_id": "R103",
+      "session_id": "S0021",
+      "start": "08:00"
+    },
+    {
+      "day": 0,
+      "end": "16:00",
+      "room_id": "L203",
+      "session_id": "S0032",
+      "start": "15:00"
+    },
+    {
+      "day": 3,
+      "end": "09:00",
+      "room_id": "R101",
+      "session_id": "S0041",
+      "start": "08:00"
+    },
+    {
+      "day": 2,
+      "end": "13:00",
+      "room_id": "R102",
+      "session_id": "S0042",
+      "start": "12:00"
+    },
+    {
+      "day": 2,
+      "end": "14:30",
+      "room_id": "L201",
+      "session_id": "S0141",
+      "start": "13:30"
+    },
+    {
+      "day": 3,
+      "end": "09:00",
+      "room_id": "R102",
+      "session_id": "S0142",
+      "start": "08:00"
+    },
+    {
+      "day": 3,
+      "end": "16:30",
+      "room_id": "L201",
+      "session_id": "S0271",
+      "start": "14:30"
+    },
+    {
+      "day": 4,
+      "end": "16:30",
+      "room_id": "L201",
+      "session_id": "S0282",
+      "start": "14:30"
+    }
+  ],
+  "conflicts": [],
+  "score": 0
+}

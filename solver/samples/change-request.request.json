@@ -1,0 +1,70 @@
+{
+  "sessions": [
+    {
+      "id": "s-one",
+      "course": "CS201",
+      "duration_min": 90,
+      "section_ids": ["CSE-A"],
+      "combined_strength": 60,
+      "teacher_id": "t-one",
+      "dept": "CSE"
+    },
+    {
+      "id": "s-two",
+      "course": "CS202",
+      "duration_min": 90,
+      "section_ids": ["CSE-B"],
+      "combined_strength": 60,
+      "teacher_id": "t-two",
+      "dept": "CSE"
+    }
+  ],
+  "rooms": [
+    { "id": "R-1", "erp_id": null, "capacity": 80, "type": "theory", "home_dept": "CSE", "windows": [] },
+    { "id": "R-2", "erp_id": null, "capacity": 80, "type": "theory", "home_dept": "CSE", "windows": [] },
+    { "id": "R-3", "erp_id": null, "capacity": 80, "type": "theory", "home_dept": "CSE", "windows": [] }
+  ],
+  "change_requests": [
+    {
+      "id": "c-a",
+      "teacher": "t-one",
+      "proposed_day": null,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": "R-3",
+      "reason": "move the class to the demo room",
+      "status": "pending"
+    },
+    {
+      "id": "c-b",
+      "teacher": "t-two",
+      "proposed_day": 2,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": null,
+      "reason": "wants Wednesday",
+      "status": "pending"
+    },
+    {
+      "id": "c-c",
+      "teacher": "t-one",
+      "proposed_day": 2,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": null,
+      "reason": "wants Wednesday, explicitly asked",
+      "status": "pending",
+      "allow_day_move": true
+    },
+    {
+      "id": "c-d",
+      "teacher": "t-ghost",
+      "proposed_day": null,
+      "proposed_start": null,
+      "proposed_duration": null,
+      "proposed_room": "R-2",
+      "reason": "no such teacher in this payload",
+      "status": "pending"
+    }
+  ]
+}

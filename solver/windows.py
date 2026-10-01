@@ -1,0 +1,58 @@
+"""A2 S4 — room window rules. Pure functions, no Django, no I/O.
+
+`Room.windows` are runtime data, never hardcoded timings. A room with an empty
+window list is open all week; a room with windows is only usable inside one of
+them. Windows prefilled from mock data carry `applies_to` prefixed `MOCK:`
+(freshers 11:00-14:00, seniors 14:30-17:30 are MOCK ONLY per AGENTS.md) — the
+solver consumes them as data and labels every conflict it derives from them.
+"""
+
+from __future__ import annotations
+
+from solver.grid import SCHEDULABLE_DAYS, start_times, to_minutes
+
+MOCK_PREFIX = "mock:"
+
+
+def is_mock(window: dict) -> bool:
+    """True when a window is prefill data, not an official timing."""
+    return window["applies_to"].strip().lower().startswith(MOCK_PREFIX)
+
+
+def group_of(window: dict) -> str:
+    """Window group with any `MOCK:` marker stripped, for matching."""
+    label = window["applies_to"].strip()
+    if label.lower().startswith(MOCK_PREFIX):
+        label = label[len(MOCK_PREFIX):]
+    return label.strip().lower()
+
+
+def window_allows(window: dict, day: int, start: int, end: int) -> bool:
+    return day in window["days"] and to_minutes(window["start"]) <= start and end <= to_minutes(window["end"])
+
+
+def allows(windows: list, day: int, start: int, end: int, group: str | None = None) -> bool:
+    """Is this slot inside a matching window? Empty window list = no restriction."""
+    if not windows:
+        return True
+    for window in windows:
+        if group is not None and group_of(window) != group.strip().lower():
+            continue
+        if window_allows(window, day, start, end):
+            return True
+    return False
+
+
+def any_slot_open(windows: list, group: str | None, duration_min: int) -> bool:
+    """Could this room ever host a block of `duration_min`, ignoring other bookings?"""
+    if not windows:
+        return True
+    for day in SCHEDULABLE_DAYS:
+        for start in start_times(duration_min):
+            if allows(windows, day, start, start + duration_min, group):
+                return True
+    return False
+
+
+def has_mock(windows: list) -> bool:
+    return any(is_mock(window) for window in windows)

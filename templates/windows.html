@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Room Windows — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Room Windows</h2>
+  <span class="badge badge-mock">MOCK — EDITABLE</span>
+</div>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Add Window</h3>
+  <form id="window-form" hx-post="{% url 'ui:windows' %}" hx-swap="outerHTML" hx-target="#windows-grid">
+    <div class="grid grid-cols-5 gap-4 mb-4">
+      <div>
+        <label class="form-label">Room ID</label>
+        <input name="room_id" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Days (e.g. MWF)</label>
+        <input name="days" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Start</label>
+        <input name="start" type="time" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">End</label>
+        <input name="end" type="time" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label">Applies To</label>
+        <input name="applies_to" class="form-input" placeholder="freshers|seniors|all">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Add Window</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-4">Window Grid</h3>
+  <div id="windows-grid">
+    {% include "partials/windows_table.html" %}
+  </div>
+</div>
+{% endblock %}
