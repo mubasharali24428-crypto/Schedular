@@ -90,6 +90,13 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P11 — E2 done, A2 + A0 audit) — full CP-SAT model, still flag-gated.
+  - `solver/cpsat_engine.py`: hard filters (capacity incl merged +10% via heuristic-verbatim `_need`, room type, windows/group, grid) + atomic splits distinct-days + atomic merges + soft objective (home-dept mirrored, gap term omitted + documented) + `repair.apply_requests` in heuristic order. workers=1 + seed (D3).
+  - Tests +4 with independent `_assert_hard_clean` scan (overlap/capacity/type/windows/grid/splits/codes); medium smoke not gated (seed-7 → 0/100 at 10s cap, pre-existing E1 behavior, recorded).
+  - A0 override (1 line): P11 diff 116 lines over the 100 budget because a half-model split across sessions would land unplaceable scaffolding that no verify could green — exception granted, sessions affected P11 only.
+  - Named verify (A0 re-ran): `pytest solver/ -q` → 111 passed; e2e+ai → 142 passed 1 skipped; full → **253 passed, 1 skipped**; migrations/check clean. Commit `c3e4f82`.
+  - Soft delta vs heuristic: gap term not mirrored (cse-dept sample cpsat 76 vs heuristic 0) — P12 reports it.
+  - Next: **P12** (A5, E3 — dual-run matrix report-only).
 - 2026-10-01 (P10 — E1 done, A2 + A0 audit) — CP-SAT feasibility skeleton, flag-gated, nothing activated by default.
   - `solver/cpsat_engine.py` (new, 58 lines): overlap-only model (room/teacher/section at-most-one covers, maximize placed); workers=1 + seed 20260930 + id-sorted order (D3); unplaced → `unplaced_session`; shape identical to heuristic.
   - `solver/engine.py`: cpsat branch lazy-calls feasibility (explicit opt-in only); default heuristic byte-identical.
