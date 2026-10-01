@@ -74,6 +74,7 @@
 - 2026-09-29 (A0 unblock) — `Section` model added (code, semester, department). The frozen contracts describe sections only as `Session.section_ids` strings, but A3's sections page ships a form that had nowhere to write. `Session.section_ids` stays strings; nothing reads `Section` yet except the sections page and its seed rows. Revert = drop the model + the page's Add form.
 - 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
 - 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
+- 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 provisional (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
 
 ## TODO
 
@@ -83,9 +84,20 @@
 - [x] `TODO:` export solves live from DB state (2026-09-29 fix session) — CSV downloads real rows; persisting assignments stays S11 (needed for PDF/student views, not for CSV)
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
+- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — `solver/gen.py` (A2, pure), starts with G1 on owner go
+- [ ] `TODO:` S11-B disruption repair flow (spec §2) — `solver/reschedule.py` (A2) → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
+- [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (A0 unblock, owner-approved S11 kickoff) — **pre-flight blockers resolved + upgrade work order written.** Every touch outside A0's files is logged here per CTO_RULES:
+  - `git init -b main` + `.gitignore` (new) + baseline commit `a33a841` of the green state — the repo had no VCS despite `.github/workflows/ci.yml`; 138 files tracked, `.git` = 796K. This is the rollback point for every coming session.
+  - `python -m pip install "ortools>=9.12,<10"` → **9.15.6755** installed (cp313 arm64 wheel; `from ortools.sat.python import cp_model` verified). Side effect noted: pip moved `protobuf` to 6.33.6 and the unrelated user-level package `fb-idb` now prints a dependency warning — nothing in this project imports protobuf directly.
+  - `requirements.txt` (A1 file, A0 edit to unblock): `ortools>=9.10` → `ortools>=9.12,<10` (py3.13 wheel floor). Commit `740b2e9`.
+  - `docs/s11_upgrade_spec.md` (new; docs/ is A5's area, A0-written): workstreams A (seeded generator `solver/gen.py`, G1–G3), B (disruption repair `solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → R5 e2e), E (engine path E0–E4, trigger-gated); decisions D1–D5 provisional; register→resolution map.
+  - `docs/risk_log.md` item 7 added — blocker (a) ortools absent and (b) no VCS CLOSED; design issues (c) placements channel, (d) published immutability, (e) CP-SAT determinism OPEN with policies.
+  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → **184 passed**; `manage.py check` clean; `makemigrations --check` no changes.
+  - Next: owner confirms/amends D1–D5, then **G1** (`solver/gen.py`) starts; R-chain after G1; E-chain only on the ISSUE-9 trigger.
 - 2026-09-29 (S11 session) — the two real code gaps from the 50 closed:
   - `scheduler/models_assignments.py` (new) + migrations 0003/0004 — `Assignment` rows per placed block under a `TimetableVersion`, unique per (version, session, day, start, room); `Session` gains nullable `required_room_type` + `windows_group` (the solver's S3/S4 proposal fields the seed carried but the DB dropped — the lab session was landing in a theory room inside the wrong window).
   - Publish now solves once and stores the snapshot (`scheduler/assignments_api.py`, one implementation shared by the publish view and `seed_mock`); every export reads the saved rows, so an archived version exports what was published. CSV keeps a live-solve fallback labelled draft when nothing is published.
