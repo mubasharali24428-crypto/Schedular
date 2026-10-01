@@ -74,7 +74,7 @@
 | P24 | A2 | Department-scoped solve builder (session scope + cross-faculty rooms stay shared) — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P25 | A2 | Cross-dept room sharing: home-preference strength knob — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P26 | A1+A2 | Runtime soft weights, versioned per `TimetableVersion`, pinned default profile — ✅ DONE 2026-10-01 (migration 0008; dept-flow carried as backlog) | tests + goldens green |
-| P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) | `pytest solver/ -q` |
+| P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) — ✅ DONE 2026-10-01 as GATE-CHECK NO-OP: no pilot, no complaints, no code; trigger restated below | `pytest solver/ -q` |
 | P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) | `pytest solver/ -q` |
 | P29 | A2 | Split-policy templates per department (Admin/HOD decide; solver only places) | `pytest solver/ -q` |
 | P30 | A1 | Incremental draft refresh: re-solve one department without touching others | `pytest tests_e2e/ -q` |

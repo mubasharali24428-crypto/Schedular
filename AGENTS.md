@@ -91,6 +91,8 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P27 gate-check, A0, no code) — compactness terms NOT built: trigger 3 (real complaints) unfired, no pilot running. Restated: build only after 2 consecutive pilot weeks of soft-cost complaints. No verify needed (nothing changed).
+  - Next: **P28** (room-util reporting, measure-first).
 - 2026-10-01 (P26 done, A1+A2 grant + A0 audit) — versioned weights land.
   - `TimetableVersion.weights` nullable JSON (None = pinned `{"home_strength": 1.0}`); `solve_and_store` resolves fail-safe (invalid → default, never raises) + set/restore around the single solve; `solve()` signature untouched; migration 0008 applied.
   - Known limit (carried, not hidden): DB sessions carry no `dept`, so `home_cost` returns 0 on DB solves with ANY strength — mechanism proven on fixtures, effect on real solves waits for dept-flow through the seam (S11 backlog: label session projection via models_dept in assignments_api).
