@@ -90,6 +90,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P10 — E1 done, A2 + A0 audit) — CP-SAT feasibility skeleton, flag-gated, nothing activated by default.
+  - `solver/cpsat_engine.py` (new, 58 lines): overlap-only model (room/teacher/section at-most-one covers, maximize placed); workers=1 + seed 20260930 + id-sorted order (D3); unplaced → `unplaced_session`; shape identical to heuristic.
+  - `solver/engine.py`: cpsat branch lazy-calls feasibility (explicit opt-in only); default heuristic byte-identical.
+  - Named verify (A0 re-ran): `pytest solver/ -q` → 107 passed; full suite → **249 passed, 1 skipped**; `makemigrations --check` clean; `manage.py check` clean. Commit `f58c4eb`.
+  - Next: **P11** (A2, E2 — full CP-SAT model + repair parity, still behind flag).
 - 2026-10-01 (P09 — E0 done, A2 + A0 wiring audit) — engine choke point lands, zero behavior change.
   - `solver/engine.py` (new, A2): `solve_current(request, engine=None)` — env `SCHED_SOLVER_ENGINE` (default heuristic); unknown → `ContractError`, cpsat → `NotImplementedError` (never silent fallback). `solve()` untouched.
   - `solver/test_s11_engine.py` (new, 5 tests): default/env/unknown/byte-identical/cpsat-raises.
