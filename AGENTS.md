@@ -84,12 +84,17 @@
 - [x] `TODO:` export solves live from DB state (2026-09-29 fix session) — CSV downloads real rows; persisting assignments stays S11 (needed for PDF/student views, not for CSV)
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
-- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **G1 done 2026-09-30 (`20f4976`)**; G2 (`disruption()`) + G3 (matrix) next
+- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **G1+G2 done 2026-09-30 (`20f4976`, `f2e5b60`)**; G3 (matrix) next
 - [ ] `TODO:` S11-B disruption repair flow (spec §2) — `solver/reschedule.py` (A2) → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (S11 session 3 — G2 done) — **disruption mints + medium solve smoke.**
+  - `solver/gen.py`: `disruption(seed, request, kind)` — deterministic events for the four §2.2 kinds (`instructor_absent`, `room_unavailable`, `equipment_failure`, `extra_class`); targets drawn from the request itself; `extra_class` self-gated through `normalize_session`; `ValueError` on unknown kind or a missing target class (e.g. no lab room).
+  - `solver/test_s11_gen.py`: +10 tests (determinism ×4, target existence, lab-only equipment, shape gate, error paths) + a medium-instance solve smoke with an **independent** hard-violation scan (overlaps, capacity, room type, windows, grid) — it does not trust the solver's own conflicts list. Commit `f2e5b60`.
+  - Named verify: `pytest solver/test_s11_gen.py solver/ -q` → 24 passed; full suite → **208 passed**.
+  - Next: **G3** (generated matrix in `tests_e2e/`, golden placement counts, large behind an env flag), then R1 (`plan_reschedule` core).
 - 2026-09-30 (S11 kickoff, session 2 — owner ratified D1–D5 + greenlit G1) — **G1 done; 100-session roadmap written.**
   - `solver/gen.py` + `solver/test_s11_gen.py` (new, A2-owned, pure): seeded deterministic generator (small/medium/large, MOCK-labelled lab windows, opt-in merged subset, contract-gated via `normalize_request`); commit `20f4976`. Named verify: `pytest solver/test_s11_gen.py solver/ -q` → 78 passed; full suite → **198 passed**.
   - Placement probe (golden seeds): small 20/20, medium 100/100, large 300/300 — **0 conflicts** everywhere; large ≈ 23–30 s per solve (stays behind an env flag in G3). Notable find: the soft home-dept cost parked theory blocks in the only lab room, starving the lab session of its window — fixed **in the generator** (labs now owned by `LABOPS` so no session prefers them); **no solver change**.

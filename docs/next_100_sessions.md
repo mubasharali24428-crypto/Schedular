@@ -39,7 +39,7 @@
 | id | lane | session | named verify |
 |----|------|---------|--------------|
 | P01 | A2 | G1 — generator core (`solver/gen.py` + `solver/test_s11_gen.py`) — ✅ DONE 2026-09-30 (`20f4976`) | `pytest solver/test_s11_gen.py solver/ -q` |
-| P02 | A2 | G2 — `disruption()` kinds + medium solve smoke (spec §1) | `pytest solver/ -q` |
+| P02 | A2 | G2 — `disruption()` kinds + medium solve smoke (spec §1) — ✅ DONE 2026-09-30 (`f2e5b60`) | `pytest solver/ -q` |
 | P03 | A5 | G3 — generated matrix in `tests_e2e/` (spec §1) | `pytest tests_e2e/ -q` |
 | P04 | A2 | R1 — `plan_reschedule` skeleton + validation gate + room-move repair (spec §2.3) | `pytest solver/test_s11_reschedule.py -q` |
 | P05 | A2 | R2 — instructor_absent / extra_class / codes / stats (spec §2.3) | same as P04 |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01 (G1) — ✅ DONE 2026-09-30, commit `20f4976`; named verify `pytest solver/test_s11_gen.py solver/ -q` → 78 passed; placement probe: small 20/20, medium 100/100, large 300/300, zero conflicts.
+**Progress:** P01 (G1) ✅ and P02 (G2) ✅ — 2026-09-30, commits `20f4976` + `f2e5b60`; named verifies: 78 → 24 passed on the gen file, full suite **208 passed**; placement probe: small 20/20, medium 100/100, large 300/300, zero conflicts.
 
 
