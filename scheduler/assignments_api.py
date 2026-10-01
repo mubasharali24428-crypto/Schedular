@@ -12,11 +12,19 @@ from django.db import transaction
 
 from scheduler.models import Room, Session
 from scheduler.models_assignments import Assignment
+from scheduler.models_dept import sessions_for
 from scheduler.models_version import TimetableVersion
 
 
-def solver_request_from_db() -> dict:
-    """ORM rows into the frozen solver payload (the A2->A1 wiring)."""
+def solver_request_from_db(department: str | None = None) -> dict:
+    """ORM rows into the frozen solver payload (the A2->A1 wiring).
+
+    department=None (default) = whole DB, exactly as before — every caller
+    keeps the default, so no call-site changes. A department scopes SESSIONS
+    only (via models_dept.sessions_for); rooms stay shared cross-faculty per
+    the domain rules. P24's scoped builder consumes this seam.
+    """
+    session_rows = Session.objects.all() if department is None else sessions_for(department)
     rooms = [
         {"id": room.code, "erp_id": room.erp_id, "capacity": room.capacity, "type": room.type,
          "home_dept": room.home_dept, "windows": [w.to_contract() for w in room.window_rows.all()]}
@@ -27,7 +35,7 @@ def solver_request_from_db() -> dict:
          "section_ids": list(s.section_ids or []), "combined_strength": s.combined_strength,
          "teacher_id": s.teacher,
          "required_room_type": s.required_room_type, "windows_group": s.windows_group}
-        for s in Session.objects.all()
+        for s in session_rows
     ]
     return {"sessions": sessions, "rooms": rooms, "change_requests": []}
 

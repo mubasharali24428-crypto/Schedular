@@ -11,6 +11,17 @@ MOCK_SESSIONS = [
     {"id": "S2", "course": "CS102-lab", "duration_min": 120, "is_merged": False, "section_ids": ["B"], "combined_strength": 30,
      "teacher_id": "t-cse-2", "required_room_type": "lab", "windows_group": "seniors", "dept": "CSE"},
 ]
+# P23 — second department (MECH) proving two depts coexist in one DB. Reuses the
+# existing MOCK groups, so no import allow-list changes; MECH-C already exists
+# in seed_mock's SECTIONS.
+MOCK_MECH_ROOMS = [
+    {"id": "MECH-R101", "erp_id": None, "capacity": 60, "type": "theory", "home_dept": "MECH",
+     "windows": [{"days": [0, 1, 2, 3, 4], "start": "11:00", "end": "14:00", "applies_to": "MOCK:freshers"}]},
+]
+MOCK_MECH_SESSIONS = [
+    {"id": "MECH-S1", "course": "ME101", "duration_min": 60, "is_merged": False, "section_ids": ["MECH-C"],
+     "combined_strength": 40, "teacher_id": "t-mech-1", "windows_group": "freshers", "dept": "MECH"},
+]
 
 
 def seed_contract_request() -> dict:

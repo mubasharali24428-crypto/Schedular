@@ -15,7 +15,7 @@ from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
-from scheduler.seed import MOCK_ROOMS, MOCK_SESSIONS
+from scheduler.seed import MOCK_MECH_ROOMS, MOCK_MECH_SESSIONS, MOCK_ROOMS, MOCK_SESSIONS
 
 SEMESTER = "2026-ODD"
 SECTIONS = [
@@ -40,7 +40,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0, "requests": 0, "versions": 0}
 
-        for payload in MOCK_ROOMS:
+        for payload in MOCK_ROOMS + MOCK_MECH_ROOMS:
             room, created = Room.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -61,7 +61,7 @@ class Command(BaseCommand):
                 )
                 counts["windows"] += made
 
-        for payload in MOCK_SESSIONS:
+        for payload in MOCK_SESSIONS + MOCK_MECH_SESSIONS:
             session, created = Session.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -104,10 +104,16 @@ class Command(BaseCommand):
             )
             counts["requests"] += created
 
-        for state in ("draft", "published"):
-            version, created = TimetableVersion.objects.get_or_create(
-                semester=SEMESTER, department="CSE", state=state
-            )
+        # P23 — one version per (semester, department). CSE keeps draft+published
+        # (as before); MECH seeds draft ONLY — dual-published waits for P30's
+        # picker scoping (global-latest pickers would silently serve the wrong
+        # dept's snapshot). A0-ruled 2026-10-01, sessions affected: P23 only.
+        for department in ("CSE", "MECH"):
+            states = ("draft", "published") if department == "CSE" else ("draft",)
+            for state in states:
+                version, created = TimetableVersion.objects.get_or_create(
+                    semester=SEMESTER, department=department, state=state
+                )
             counts["versions"] += created
             if state == "published":
                 # The demo published version must carry a real snapshot, like any
