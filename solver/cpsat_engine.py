@@ -61,7 +61,9 @@ def solve_feasibility(request: dict) -> dict:
                         if not windows_allow(room["windows"], day, start, end, session.get("windows_group")):
                             continue
                         var = model.NewBoolVar(f"b{i}-{p}-{room_id}-{day}-{start}")
-                        penalty = home_cost(session, room) * 1_000_000 + day * 100_000 + start * 128 + ri
+                        # P25: home_cost already carries home_weight — single application point, both engines comparable.
+                        # int(): CP-SAT takes integer coefficients only; fractional strengths stay deterministic.
+                        penalty = int(home_cost(session, room) * 1_000_000) + day * 100_000 + start * 128 + ri
                         cands.append((var, room_id, day, start, end, penalty))
                         profits.append((var, penalty))
                         for slot in range(start, end, SLOT_MIN):
