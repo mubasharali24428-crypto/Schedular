@@ -6,10 +6,41 @@ live solve could produce an export. Assignment stores one row per placed block
 (a split session stores one row per part), so CSV/ICS/PDF export read the saved
 version instead of re-solving the current DB state — an archived version therefore
 exports exactly what was published, not what the data happens to look like today.
+
+DisruptionEvent (P35): persistent log of each disruption repair applied to a
+TimetableVersion. One row per event kind in the repair plan.
 """
 from django.db import models
 
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+class DisruptionEvent(models.Model):
+    EVENT_TYPES = (
+        ("teacher_absent", "Teacher Absent"),
+        ("room_closed", "Room Closed"),
+        ("teacher_absent_bulk", "Teacher Absent Bulk"),
+        ("room_closed_bulk", "Room Closed Bulk"),
+    )
+
+    version = models.ForeignKey(
+        "scheduler.TimetableVersion", on_delete=models.CASCADE, related_name="disruption_events"
+    )
+    event_type = models.CharField(max_length=32, choices=EVENT_TYPES)
+    scope = models.JSONField()  # {"teacher_ids": [...]} | {"room_ids": [...]}
+    affected_sessions = models.JSONField()  # list of session_ids
+    substitute_map = models.JSONField()  # {"session_id": "teacher_id"}
+    created_by = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=("version", "created_at"), name="disruption_version_created_idx"),
+        ]
+        ordering = ("created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.version} {self.event_type} by {self.created_by}"
 
 
 class Assignment(models.Model):

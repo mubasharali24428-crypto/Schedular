@@ -14,6 +14,7 @@ publishes: a draft is reviewable, and publishing stays the guarded step (D2).
 from __future__ import annotations
 
 from scheduler.assignments_api import solver_request_from_db, store_assignments
+from scheduler.models_assignments import DisruptionEvent
 from scheduler.models_version import TimetableVersion
 from solver.reschedule import plan_reschedule
 
@@ -79,7 +80,7 @@ def preview(events: list) -> dict:
     return _plan(events, published_version())
 
 
-def apply(events: list) -> tuple[TimetableVersion, dict]:
+def apply(events: list, created_by: str = "admin") -> tuple[TimetableVersion, dict]:
     """Persist the repair as a NEW draft version; returns `(draft, stats)`.
 
     Conflicts never block `apply` — a draft is reviewable and publishing stays the
@@ -91,7 +92,48 @@ def apply(events: list) -> tuple[TimetableVersion, dict]:
         semester=version.semester, department=version.department, state="draft"
     )
     store_assignments(draft, plan["assignments"])
+    _record_disruption_events(draft, events, plan, created_by)
     return draft, plan["stats"]
+
+
+def _record_disruption_events(draft: TimetableVersion, events: list, plan: dict, created_by: str) -> None:
+    """Create DisruptionEvent rows from the repair plan's events and changes."""
+    changes_by_session: dict[str, dict] = {}
+    for change in plan.get("changes", []):
+        changes_by_session.setdefault(change["session_id"], []).append(change)
+
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("kind")
+        if kind not in ("instructor_absent", "room_unavailable", "equipment_failure", "extra_class"):
+            continue
+
+        if kind == "instructor_absent":
+            event_type = "teacher_absent"
+            scope = {"teacher_ids": [event["teacher"]]}
+        elif kind in ("room_unavailable", "equipment_failure"):
+            event_type = "room_closed"
+            scope = {"room_ids": [event["room"]]}
+        else:  # extra_class
+            event_type = "teacher_absent"  # extra_class is a new session, not a disruption type
+            scope = {"teacher_ids": [event["session"].get("teacher_id", "")]}
+
+        affected_sessions = list(changes_by_session.keys())
+        substitute_map = {}
+        for row in plan.get("assignments", []):
+            sub = row.get("substitute_teacher")
+            if sub:
+                substitute_map[row["session_id"]] = sub
+
+        DisruptionEvent.objects.create(
+            version=draft,
+            event_type=event_type,
+            scope=scope,
+            affected_sessions=affected_sessions,
+            substitute_map=substitute_map,
+            created_by=created_by[:64],
+        )
 
 
 def _plan(events: list, version: TimetableVersion) -> dict:
