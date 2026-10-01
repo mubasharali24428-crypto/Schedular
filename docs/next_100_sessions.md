@@ -45,7 +45,7 @@
 | P05 | A2 | R2 — instructor_absent / extra_class / codes / stats (spec §2.3) — ✅ DONE 2026-09-30 (`11d3af9`) | same as P04 |
 | P06 | A1 | R3 — `scheduler/reschedule_api.py` (`preview`/`apply` → new draft) — ✅ DONE 2026-09-30 (`bfd3116`) | `pytest tests_e2e/ -q` + `makemigrations --check` |
 | P07 | A3 | R4 — `/reschedule/` page + preview partial + change-rate KPI — ✅ DONE 2026-09-30 (`8e7accf`) | `pytest tests_e2e/ -q` |
-| P08 | A5 | R5 — repair e2e + security + docs (spec §2.3) | `pytest tests_e2e/ -q` |
+| P08 | A5 | R5 — repair e2e + security + docs (spec §2.3) — ✅ DONE 2026-10-01 (`1b7d92d`) | `pytest tests_e2e/ -q` |
 | P09 | A2 | E0 — `solver/engine.py::solve_current()` choke point (spec §3) | full suite |
 | P10 | A2 | E1 — `cpsat_engine.py` feasibility subset behind the flag | `pytest solver/ -q` |
 | P11 | A2 | E2 — full CP-SAT model + `repair.apply_requests` parity | `pytest solver/ -q` |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P07 ✅ (workstream A complete; R1–R4 done) — 2026-09-30, commits `20f4976`, `f2e5b60`, `9415032`, `19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`; verifies: gen 24, reschedule 13, API 6, UI 6, e2e lane 62 + 1 env-gated skip; full suite **239 passed, 1 skipped**. **Next: P08 (R5 — repair e2e + security + docs, A5).**
+**Progress:** P01–P08 ✅ (R-chain complete) — 2026-10-01, commit `1b7d92d`; e2e **66 passed, 1 skipped**. **Next: P09 (E0 — solve_current() choke point, A2).**
 
 
