@@ -85,11 +85,15 @@
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
-- [ ] `TODO:` S11-B disruption repair flow (spec §2) — `solver/reschedule.py` (A2) → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
+- [ ] `TODO:` S11-B disruption repair flow (spec §2) — **R1 done 2026-09-30 (`19a34e9`)**; R2 next → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (S11 session 5 — R1 done) — `plan_reschedule` core lands.
+  - `solver/reschedule.py` (new, A2, pure): validation gate (unknown sessions/rooms, off-grid rows, malformed events → `ContractError`), same-day room-move repair for `room_unavailable`/`equipment_failure` (cheapest legal slot ranked by soft cost then stable order); `(room, day)` pairs closed by ANY event are excluded, so multi-event runs can never park a block into an earlier closure; one change entry per touched block with admin-facing reasons; `stats {changed, total}`. The R2 kinds (`instructor_absent`, `extra_class`) raise `ValueError` — never silently ignored. `solve()` untouched. Commit `19a34e9`.
+  - `solver/test_s11_reschedule.py` (new): 8 tests — gate drift cases, move-only-affected + untouched-identical, lab-without-alternative → `no_alternative_room` + dropped block, empty-room-day noop, equipment≡room mechanics, two-event closure integrity, determinism, R2 boundary. Named verify: `pytest solver/test_s11_reschedule.py -q` → 8 passed; full suite → **222 passed, 1 skipped**.
+  - Next: **R2** (`instructor_absent` incl. `allow_day_move`, `extra_class`, codes/stats), then R3 (A1 `scheduler/reschedule_api.py`).
 - 2026-09-30 (S11 session 4 — G3 done; **workstream A complete**) — generated matrix + env-gated large.
   - `tests_e2e/test_generated_matrix.py` (new, A5): small/medium × golden seeds (41, 7, 2026) — zero hard violations via an **independent** scan (overlaps, capacity, room type, windows, grid) plus **frozen placement counts** (small 20, medium 100; a moving count is the alarm — re-baseline only with an A0 stamp). Large is env-gated: `SCHED_MATRIX_LARGE=1` → 300/300 placed, clean scan, 22.4s. Commit `9415032`.
   - Named verify: `pytest tests_e2e/ -q` → **50 passed, 1 skipped** (the skip is the env gate working; gate-on run verified separately).
