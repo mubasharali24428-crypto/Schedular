@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P36 done, A3 + A0 audit) — disruption history page lands.
+  - `/ui/disruptions/` GET lists DisruptionEvent for published version (draft fallback). Table: created_at, event_type, scope, affected count, substitute count, created_by. Expand row → full JSON (scope, affected_sessions, substitute_map, created_by). Vanilla JS. Link from Publish page.
+  - Named verify (A0 re-ran): e2e tests → 5 passed; full e2e → **87 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P37** (A2+A3 whole-week room closure escalation).
 - 2026-10-01 (P35 done, A1 + A0 audit) — DisruptionEvent persistence lands.
   - `DisruptionEvent` model (FK to TimetableVersion, event_type 4 choices, scope/affected_sessions/substitute_map JSON, created_by, created_at, index on version+created_at) + migration 0010.
   - `apply_reschedule` creates event rows per event kind with substitute_map from plan's assignments.
