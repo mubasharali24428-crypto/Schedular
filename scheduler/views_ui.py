@@ -13,7 +13,14 @@ Two rules are kept deliberately:
 
 from __future__ import annotations
 
+import csv
+import io
+import os
+import secrets
+import tempfile
 from django.contrib import messages
+from django.core.cache import cache
+from django.core.management import CommandError, call_command
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
@@ -607,3 +614,103 @@ def reschedule_apply(request):
         response["HX-Redirect"] = reverse("ui:publish_page")
         return response
     return redirect("ui:publish_page")
+
+
+# --- P17: bulk import page (/import/) ---------------------------------------
+
+IMPORT_TTL = 600  # preview token lifetime in seconds; confirm consumes it once
+
+
+def _import_spec(kind):
+    """(HEADER, validate_row, command) for a kind; unknown kinds are a clean error."""
+    if kind == "rooms":
+        from scheduler.management.commands.import_rooms import HEADER, validate_row
+        return HEADER, validate_row, "import_rooms"
+    if kind == "sessions":
+        from scheduler.management.commands.import_sessions import HEADER, validate_row
+        return HEADER, validate_row, "import_sessions"
+    raise ValueError(f"unknown import kind {kind!r} (rooms/sessions only)")
+
+
+def _validate_import(kind, raw):
+    """Dry-run over uploaded bytes: (ok, bad, teachers, error). Never writes."""
+    header, validate_row, _ = _import_spec(kind)
+    try:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        names, rows = reader.fieldnames, list(reader)
+    except (UnicodeDecodeError, AttributeError):
+        return [], [], [], "upload is not valid UTF-8 CSV"
+    if names != header:
+        return [], [], [], f"bad header {names} (want {header})"
+    ok, bad = [], []
+    for i, row in enumerate(rows, start=2):
+        parsed, reason = validate_row(row, i)
+        if reason:
+            bad.append(reason)
+        else:
+            ok.append(parsed)
+    teachers = sorted({p["teacher"] for p in ok}) if kind == "sessions" else []
+    return ok, bad, teachers, ""
+
+
+def import_page(request):
+    """Upload cards. Read-only: preview validates, apply writes."""
+    return render(request, "import.html", {"kinds": ["rooms", "sessions"]})
+
+
+def import_preview(request, kind):
+    """POST-only multipart upload -> dry-run report partial; bytes stay server-side."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        _import_spec(kind)
+    except ValueError as exc:
+        return render(request, "partials/import_result.html", {"kind": kind, "error": str(exc)})
+    upload = request.FILES.get("csv")
+    if upload is None:
+        return render(request, "partials/import_result.html", {"kind": kind, "error": "choose a CSV file first"})
+    raw = upload.read()
+    ok, bad, teachers, error = _validate_import(kind, raw)
+    context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
+               "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None}
+    if not error:
+        context["token"] = secrets.token_hex(16)
+        cache.set(f"import:{kind}:{context['token']}", raw, IMPORT_TTL)
+    audit("import_preview", kind, upload.name, f"{len(ok)} ok, {len(bad)} rejected")
+    return render(request, "partials/import_result.html", context)
+
+
+def import_apply(request, kind):
+    """POST-only: re-validate the stored bytes, then write via call_command --confirm."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        _, _, command = _import_spec(kind)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("ui:import_page")
+    key = f"import:{kind}:{request.POST.get('token', '')}"
+    raw = cache.get(key)
+    cache.delete(key)  # one-time: re-posting the token never re-writes
+    if raw is None:
+        messages.error(request, "Import expired — upload the CSV again.")
+        return redirect("ui:import_page")
+    ok, bad, _, error = _validate_import(kind, raw)
+    if error or not ok:
+        messages.error(request, f"Import refused: {error or 'no valid rows'}.")
+        return redirect("ui:import_page")
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as fh:
+            fh.write(raw)
+            path = fh.name
+        call_command(command, path, "--confirm", stdout=io.StringIO())
+    except CommandError as exc:  # published-guard refusal lands here, never a 500
+        messages.error(request, f"Import refused: {exc}")
+        return redirect("ui:import_page")
+    finally:
+        if path and os.path.exists(path):
+            os.remove(path)
+    audit("import_apply", kind, f"{len(ok)} rows", f"wrote {len(ok)} {kind}, skipped {len(bad)} rejected")
+    messages.success(request, f"Imported {len(ok)} {kind} ({len(bad)} rows rejected).")
+    return redirect("ui:rooms" if kind == "rooms" else "ui:sessions")

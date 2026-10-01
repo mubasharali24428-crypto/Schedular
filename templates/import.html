@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Import — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h2 class="text-2xl font-bold text-gray-900">Bulk Import</h2>
+  <span class="badge badge-mock">DRY-RUN FIRST</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Upload a CSV → dry-run report with per-row reasons → confirm writes.
+    Rooms header: <code>room_id,erp_id,capacity,type,home_dept,windows</code>.
+    Sessions header: <code>session_id,course,duration_min,teacher,section_ids,combined_strength,is_merged,required_room_type,windows_group</code>.
+    A published version blocks writes (backup reminder is on the report path too).
+  </p>
+</div>
+
+<div class="grid grid-cols-2 gap-4">
+  {% for kind in kinds %}
+  <div class="card">
+    <h3 class="font-medium mb-4">{{ kind|title }} CSV</h3>
+    <form hx-post="{% url 'ui:import_preview' kind %}" hx-target="#import-{{ kind }}-result" hx-swap="innerHTML" hx-encoding="multipart/form-data">
+      {% csrf_token %}
+      <input type="file" name="csv" accept=".csv" class="form-input mb-4">
+      <button class="btn btn-primary" type="submit">Preview {{ kind }}</button>
+    </form>
+    <div id="import-{{ kind }}-result"></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% if error %}
+<div class="card">
+  <p class="text-sm" style="color: #991b1b">⚠ {{ error }}</p>
+</div>
+{% else %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">{{ kind|title }} import preview</h3>
+    <span class="badge {% if rejected %}badge-conflict{% else %}badge-ok{% endif %}">{{ ok }} ok, {{ rejected }} rejected</span>
+  </div>
+  {% if bad %}
+  <ul class="text-sm space-y-1 mb-4">
+    {% for reason in bad %}
+    <li style="color: #991b1b">REJECT {{ reason }}</li>
+    {% endfor %}
+  </ul>
+  {% if more %}<p class="text-sm mb-4" style="color: var(--text-muted)">+{{ more }} more rejected rows (fix and re-upload)</p>{% endif %}
+  {% endif %}
+  {% if teachers %}<p class="text-sm mb-4">{{ teachers|length }} distinct teachers: {{ teachers|join:", " }}</p>{% endif %}
+  {% if ok %}
+  <form method="post" action="{% url 'ui:import_apply' kind %}">
+    {% csrf_token %}
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="btn btn-primary" type="submit">Confirm import →</button>
+    <span class="text-sm" style="color: var(--text-muted)">re-validates, then writes {{ ok }} {{ kind }}</span>
+  </form>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No valid rows — nothing to apply.</p>
+  {% endif %}
+</div>
+{% endif %}

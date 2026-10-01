@@ -36,4 +36,7 @@ urlpatterns = [
     path("reschedule/", views.reschedule_page, name="reschedule_page"),
     path("reschedule/preview/", views.reschedule_preview, name="reschedule_preview"),
     path("reschedule/apply/", views.reschedule_apply, name="reschedule_apply"),
+    path("import/", views.import_page, name="import_page"),
+    path("import/<str:kind>/preview/", views.import_preview, name="import_preview"),
+    path("import/<str:kind>/apply/", views.import_apply, name="import_apply"),
 ]
