@@ -59,6 +59,7 @@ def store_assignments(version: TimetableVersion, rows: list) -> int:
                 end=row["end"],
                 room_id=row["room_id"],
                 part_index=row.get("part_index"),
+                substitute_teacher=None,  # D1 phase 2: solver emits no substitutes yet (P34 wires it)
             )
             for row in rows
         )
@@ -126,6 +127,7 @@ def solve_and_store(version: TimetableVersion, department: str | None = None) ->
                         end=row["end"],
                         room_id=row["room_id"],
                         part_index=row.get("part_index"),
+                        substitute_teacher=None,  # D1 phase 2: solver emits no substitutes yet (P34 wires it)
                     )
                     for row in result["assignments"]
                 )

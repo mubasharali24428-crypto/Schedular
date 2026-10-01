@@ -20,6 +20,7 @@ class Assignment(models.Model):
     end = models.CharField(max_length=5)  # HH:MM
     room_id = models.CharField(max_length=32)  # Room.code at publish time
     part_index = models.PositiveSmallIntegerField(null=True, blank=True)  # split blocks only
+    substitute_teacher = models.CharField(max_length=128, null=True, blank=True)  # D1 phase 2: P34 writes substitutes
 
     class Meta:
         constraints = [
