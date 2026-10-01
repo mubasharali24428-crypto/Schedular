@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P32 done, A0) — **Phase 2 exits.**
+  - `docs/determinism_governance.md` (32 lines): R1–R6 rules (no wall-clock/randomness in solve; CP-SAT workers=1+seed+tie-break; goldens byte-stable; dual-run before flip; global knobs set/restore; bench = regression detector) each naming its enforcing test file. D3 extended to every future engine.
+  - Named verify: docs-reviewed by A0; `manage.py check` clean. Commit above.
+  - Next: **Phase 3** P33 (A1 `Assignment.substitute_teacher` migration — D1 phase 2).
 - 2026-10-01 (P31 done, A5 + A0 audit) — bench harness lands.
   - `tests_e2e/test_bench_harness.py` (73 lines): one solve() per case (gen small/medium + 4 samples; large env-gated), rows → `bench/bench-latest.json` (overwrite) + `bench/bench-history.jsonl` (append); asserts artifact exists/parses/7 keys; NO thresholds (measure-only). CI: bench step + upload-artifact@v4. `bench/` gitignored.
   - Named verify (A0 re-ran): bench → 1 passed; full e2e → **82 passed, 2 skipped**; large gate verified separately. Commit above.
