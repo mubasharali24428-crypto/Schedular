@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P35 done, A1 + A0 audit) — DisruptionEvent persistence lands.
+  - `DisruptionEvent` model (FK to TimetableVersion, event_type 4 choices, scope/affected_sessions/substitute_map JSON, created_by, created_at, index on version+created_at) + migration 0010.
+  - `apply_reschedule` creates event rows per event kind with substitute_map from plan's assignments.
+  - Named verify (A0 re-ran): new tests → 7 passed, 1 skipped; `scheduler/` → **94 passed, 1 skipped**; check + migrations clean. Commit above.
+  - Next: **P36** (A3 disruption history page — UI to list DisruptionEvent rows per version).
 - 2026-10-01 (P34 done, A2 + A0 audit) — substitute rules in plan_reschedule land.
   - `plan_reschedule` rows now include `substitute_teacher` (None when teacher unchanged, teacher_id when repair used a substitute). `store_assignments` already reads it; end-to-end wired. Additive, no behavior change.
   - Named verify (A0 re-ran): new tests → 5 passed; `scheduler/` → **87 passed**; check clean. Commit above.
