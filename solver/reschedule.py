@@ -69,6 +69,7 @@ def _validate(request: dict, placements, events) -> dict:
     payload = normalize_request(request)  # frozen solver shapes; raises on drift
     index = {s["id"]: s for s in payload["sessions"]}
     rooms = {r["id"]: r for r in payload["rooms"]}
+    teacher_ids = {s.get("teacher_id") for s in payload["sessions"]} - {None}
     problems: list = []
     for row in placements:
         if not isinstance(row, dict):
@@ -98,6 +99,8 @@ def _validate(request: dict, placements, events) -> dict:
                 and 0 <= event["day"] <= 6
             ):
                 problems.append(f"room event needs room:str and day:0-6, got {event!r}")
+            elif event["room"] not in rooms:
+                problems.append(f"room event targets unknown room {event['room']!r}")
         elif kind == "instructor_absent":
             if not (
                 isinstance(event.get("teacher"), str)
@@ -108,6 +111,8 @@ def _validate(request: dict, placements, events) -> dict:
                 and isinstance(event.get("allow_day_move"), bool)
             ):
                 problems.append(f"instructor_absent needs teacher:str, day:0-6, allow_day_move:bool, got {event!r}")
+            elif event["teacher"] not in teacher_ids:
+                problems.append(f"instructor_absent targets unknown teacher {event['teacher']!r}")
         else:  # extra_class
             session = event.get("session")
             if not isinstance(session, dict):

@@ -275,6 +275,8 @@ def test_disruption_event_validation():
         {"kind": "instructor_absent", "teacher": "gen-t-1", "day": 0},  # missing allow_day_move
         {"kind": "instructor_absent", "teacher": "", "day": 0, "allow_day_move": False},
         {"kind": "instructor_absent", "teacher": "gen-t-1", "day": 9, "allow_day_move": False},
+        {"kind": "room_unavailable", "room": "ghost-room", "day": 0},
+        {"kind": "instructor_absent", "teacher": "ghost-teacher", "day": 0, "allow_day_move": False},
         {"kind": "extra_class", "session": "not-a-dict"},
         {"kind": "extra_class", "session": {"id": "gen-s-1", "course": "c", "duration_min": 60,
                                             "is_merged": False, "section_ids": ["A"], "combined_strength": 30}},

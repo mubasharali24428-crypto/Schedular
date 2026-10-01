@@ -1,0 +1,86 @@
+"""A1 S11-R3 — disruption repair against the published snapshot (decisions D1/D2).
+
+One implementation, two callers (this API and the R4 view): read the published
+version's stored assignments, run A2's `plan_reschedule`, and — on `apply` — persist
+the repaired rows under a brand-new DRAFT `TimetableVersion`. Published/archived rows
+are never touched (they export exactly what was published); publishing the repaired
+draft follows the normal supersede flow.
+
+Events are sorted deterministically before planning (spec §2.1). Audit logging and
+UI messages belong to the caller, where the request context lives. `apply` never
+publishes: a draft is reviewable, and publishing stays the guarded step (D2).
+"""
+
+from __future__ import annotations
+
+from scheduler.assignments_api import solver_request_from_db, store_assignments
+from scheduler.models_version import TimetableVersion
+from solver.reschedule import plan_reschedule
+
+
+class RescheduleError(Exception):
+    """The repair flow cannot run (e.g. nothing is published yet)."""
+
+
+def published_version() -> TimetableVersion:
+    version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if version is None:
+        raise RescheduleError("no published version to repair - publish a draft first")
+    return version
+
+
+def _event_sort_key(event):
+    if not isinstance(event, dict):
+        return ("~", "", "", -1, "")  # sorts last; the plan gate rejects it next
+    day = event.get("day")
+    session = event.get("session")
+    return (
+        str(event.get("kind") or ""),
+        str(event.get("room") or ""),
+        str(event.get("teacher") or ""),
+        day if isinstance(day, int) and not isinstance(day, bool) else -1,
+        str(session.get("id") or "") if isinstance(session, dict) else "",
+    )
+
+
+def _snapshot(version: TimetableVersion) -> list[dict]:
+    """Stored snapshot rows in the frozen assignment shape (Meta order, stable)."""
+    return [
+        {
+            "session_id": row.session_id,
+            "day": row.day,
+            "start": row.start,
+            "end": row.end,
+            "room_id": row.room_id,
+            "part_index": row.part_index,
+        }
+        for row in version.assignments.all()
+    ]
+
+
+def preview(events: list) -> dict:
+    """Repair plan for the published snapshot — writes NOTHING.
+
+    Returns `plan_reschedule`'s `{assignments, changes, conflicts, stats}`.
+    """
+    return _plan(events, published_version())
+
+
+def apply(events: list) -> tuple[TimetableVersion, dict]:
+    """Persist the repair as a NEW draft version; returns `(draft, stats)`.
+
+    Conflicts never block `apply` — a draft is reviewable and publishing stays the
+    guarded step — but this function never publishes and never mutates published rows.
+    """
+    version = published_version()
+    plan = _plan(events, version)
+    draft = TimetableVersion.objects.create(
+        semester=version.semester, department=version.department, state="draft"
+    )
+    store_assignments(draft, plan["assignments"])
+    return draft, plan["stats"]
+
+
+def _plan(events: list, version: TimetableVersion) -> dict:
+    ordered = sorted(events, key=_event_sort_key) if isinstance(events, list) else events
+    return plan_reschedule(solver_request_from_db(), _snapshot(version), ordered)

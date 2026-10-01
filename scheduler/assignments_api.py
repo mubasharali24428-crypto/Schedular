@@ -32,15 +32,12 @@ def solver_request_from_db() -> dict:
     return {"sessions": sessions, "rooms": rooms, "change_requests": []}
 
 
-def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
-    """Solve the current DB state and store the assignments under `version`.
+def store_assignments(version: TimetableVersion, rows: list) -> int:
+    """Replace `version`'s stored rows atomically (delete + create, never stack).
 
-    Replaces the version's rows atomically, so re-publishing never stacks
-    duplicates on the unique constraint. Returns (placed, conflicts).
+    One writer for every snapshot path: publish (via `solve_and_store`) and the
+    disruption-repair draft (R3 `reschedule_api.apply`). Returns the row count.
     """
-    from solver.solver import solve  # local import: solver is heavy, UI must load without it
-
-    result = solve(solver_request_from_db())
     with transaction.atomic():
         Assignment.objects.filter(version=version).delete()
         Assignment.objects.bulk_create(
@@ -53,6 +50,19 @@ def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
                 room_id=row["room_id"],
                 part_index=row.get("part_index"),
             )
-            for row in result["assignments"]
+            for row in rows
         )
+    return len(rows)
+
+
+def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
+    """Solve the current DB state and store the assignments under `version`.
+
+    Replaces the version's rows atomically, so re-publishing never stacks
+    duplicates on the unique constraint. Returns (placed, conflicts).
+    """
+    from solver.solver import solve  # local import: solver is heavy, UI must load without it
+
+    result = solve(solver_request_from_db())
+    store_assignments(version, result["assignments"])
     return len(result["assignments"]), len(result["conflicts"])
