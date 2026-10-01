@@ -13,7 +13,8 @@ from django.db import transaction
 from scheduler.models import Room, Session
 from scheduler.models_assignments import Assignment
 from scheduler.models_dept import sessions_for
-from scheduler.models_version import TimetableVersion
+from scheduler.models_version import DEFAULT_WEIGHTS, TimetableVersion
+from solver.soft import home_weight, set_home_strength
 
 
 def solver_request_from_db(department: str | None = None) -> dict:
@@ -63,14 +64,40 @@ def store_assignments(version: TimetableVersion, rows: list) -> int:
     return len(rows)
 
 
+def resolve_home_strength(version: TimetableVersion) -> float:
+    """Version weights -> home strength. None/invalid -> default, never raises.
+
+    Fail-safe by design: bad data falls back to the pinned default and is only
+    documented here — solve_and_store writes assignments, never notes, so there
+    is no note channel (validation UI + surfacing = a later session, backlog).
+    """
+    default = float(DEFAULT_WEIGHTS["home_strength"])
+    weights = getattr(version, "weights", None)
+    if not isinstance(weights, dict):
+        return default
+    value = weights.get("home_strength", default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return float(value) if 0.0 <= value <= 4.0 else default
+
+
 def solve_and_store(version: TimetableVersion) -> tuple[int, int]:
     """Solve the current DB state and store the assignments under `version`.
 
     Replaces the version's rows atomically, so re-publishing never stacks
     duplicates on the unique constraint. Returns (placed, conflicts).
+
+    P26: the version's weights profile drives the single solve call (None =
+    pinned default, byte-identical to before); the global is restored after,
+    so no strength leaks into later solves. solve() signature untouched.
     """
     from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
 
-    result = solve_current(solver_request_from_db())
+    previous = home_weight()
+    set_home_strength(resolve_home_strength(version))
+    try:
+        result = solve_current(solver_request_from_db())
+    finally:
+        set_home_strength(previous)
     store_assignments(version, result["assignments"])
     return len(result["assignments"]), len(result["conflicts"])

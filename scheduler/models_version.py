@@ -3,11 +3,17 @@ from django.db import models
 
 VERSION_STATES = (("draft", "Draft"), ("published", "Published"), ("archived", "Archived"))
 
+# P26 pinned default profile: weights=None solves exactly as before (1.0 =
+# historical default; goldens byte-identical). Mirrored in help_text below.
+DEFAULT_WEIGHTS = {"home_strength": 1.0}
+
 
 class TimetableVersion(models.Model):
     semester = models.CharField(max_length=16)
     department = models.CharField(max_length=32)
     state = models.CharField(max_length=10, choices=VERSION_STATES, default="draft")
+    weights = models.JSONField(null=True, blank=True, default=None,
+                               help_text="Optional soft-weight profile, e.g. {\"home_strength\": 1.0}; null = pinned default.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
