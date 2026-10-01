@@ -72,7 +72,7 @@
 |----|------|---------|--------------|
 | P23 | A1 | Multi-department grids: one version per department; dept filters on session/room queries — ✅ DONE 2026-10-01 (`9df001d`; MECH draft-only by A0 ruling, pickers scoped in P30) | `pytest tests_e2e/ -q` |
 | P24 | A2 | Department-scoped solve builder (session scope + cross-faculty rooms stay shared) — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
-| P25 | A2 | Cross-dept room sharing: home-preference strength knob | `pytest solver/ -q` |
+| P25 | A2 | Cross-dept room sharing: home-preference strength knob — ✅ DONE 2026-10-01 | `pytest solver/ -q` |
 | P26 | A1+A2 | Runtime soft weights, versioned per `TimetableVersion`, pinned default profile | tests + goldens green |
 | P27 | A2 | Teacher compactness / load soft terms (only after real complaints — ISSUE-9 trigger 3) | `pytest solver/ -q` |
 | P28 | A2 | Room-utilization reporting term (measure first; optimize only on trigger) | `pytest solver/ -q` |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P24 ✅ — 2026-10-01; solver **116 passed**. **Next: P25 (sharing knob, A2).**
+**Progress:** P01–P25 ✅ — 2026-10-01; solver **121 passed**. **Next: P26 (runtime weights, A1+A2).**
 
 

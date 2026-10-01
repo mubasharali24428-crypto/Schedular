@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P25 done, A2 + A0 audit+touchup) — sharing knob lands.
+  - `solver/soft.py`: `set_home_strength(0.0–4.0)` scales only the mismatch term (0.0 pooled … 1.0 today … 4.0 strong bias, never a block); cpsat inherits via shared `home_cost`; score weights untouched; 5 tests with autouse restore.
+  - A0 touchup (logged): cpsat penalty wraps the scaled term in `int()` — CP-SAT takes integer coefficients and `home_cost` now returns float; verified 1.0 byte-identical, fractional deterministic.
+  - Named verify (A0 re-ran): sharing → 5 passed; sharing+engine → 15 passed; full `solver/` → **121 passed**; check clean. Commit above.
+  - Next: **P26** (A1+A2 runtime weights per version replace the module-global read).
 - 2026-10-01 (P24 done, A2 + A0 audit) — scoped builder lands.
   - `solver/scope.py::for_department` (30 lines, pure): sessions filtered by section_ids∩dept, rooms unfiltered (shared), CRs teacher-linked (frozen shape has no session id — same link repair._target uses); returns (scoped, dropped_count), no new keys.
   - `solver/types.py`: normalize accepts empty sessions (scoped-to-zero must solve 0/0, not raise); non-empty path byte-identical; old gate test still raises via rooms-type case.
