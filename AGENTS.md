@@ -90,6 +90,12 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P09 — E0 done, A2 + A0 wiring audit) — engine choke point lands, zero behavior change.
+  - `solver/engine.py` (new, A2): `solve_current(request, engine=None)` — env `SCHED_SOLVER_ENGINE` (default heuristic); unknown → `ContractError`, cpsat → `NotImplementedError` (never silent fallback). `solve()` untouched.
+  - `solver/test_s11_engine.py` (new, 5 tests): default/env/unknown/byte-identical/cpsat-raises.
+  - A0 unblock wiring (logged per CTO_RULES): `scheduler/assignments_api.py::solve_and_store` + `scheduler/views_ui.py::export_csv` now call `solve_current()` — 3 lines, identical behavior.
+  - Named verify (A0 re-ran): `pytest solver/ -q` → 106 passed; full suite → **248 passed, 1 skipped**; `makemigrations --check` clean; `manage.py check` clean. Commits `baccc83`.
+  - Next: **P10** (A2, E1 — cpsat feasibility subset behind flag, nothing activated).
 - 2026-10-01 (P08 — R5 done, A5 + A0 audit) — full repair e2e closes the R-chain.
   - `tests_e2e/test_reschedule_flow.py` (new, 4 tests): repair→apply→supersede-publish keeps rows byte-identical (D2), change-count matches preview, GET apply → 405, login gate 302 + teacher 403. Adopts R3/R4 suites, no duplication.
   - `docs/runbook.md` + `docs/ui_checklist.md`: repair operator steps + checklist tick.
