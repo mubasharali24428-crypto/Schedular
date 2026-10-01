@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P29 done, A2 + A0 audit) — split templates land.
+  - `solver/splits.py` (54 lines, pure): `SPLIT_TEMPLATES` data (none/2+1/1+2/1+1+1 hours) + `apply_template` (copy with parts in minutes, sum==duration, day=None; unknown/unsplittable → ContractError) + `templates_for(dept)` (dept ignored today, documented). Solver-side only — admin UI is A3/A1 backlog.
+  - Named verify (A0 re-ran): splits+contract → 13 passed; full `solver/` → **131 passed**; check clean. Commit above.
+  - Next: **P30** (A1 incremental draft refresh + picker scoping — the P23 follow-up).
 - 2026-10-01 (P28 done, A2 + A0 audit) — room-util reporting lands.
   - `solver/util.py` (52 lines, pure): `utilization(placements, rooms, days=None)` → per-room used/avail/pct (fail-loud ContractError on overlap/unknown room/end≤start; avail = 600 grid-min × windowed days, empty windows = open all week) + `summary()` (rooms_used/empty/mean/min). Reporting-only — NOT a ranking term (P28 measure-first).
   - Named verify (A0 re-ran): util+scoring → 11 passed; full `solver/` → **125 passed**; check clean. Commit above.
