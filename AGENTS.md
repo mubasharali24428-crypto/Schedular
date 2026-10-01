@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P31 done, A5 + A0 audit) — bench harness lands.
+  - `tests_e2e/test_bench_harness.py` (73 lines): one solve() per case (gen small/medium + 4 samples; large env-gated), rows → `bench/bench-latest.json` (overwrite) + `bench/bench-history.jsonl` (append); asserts artifact exists/parses/7 keys; NO thresholds (measure-only). CI: bench step + upload-artifact@v4. `bench/` gitignored.
+  - Named verify (A0 re-ran): bench → 1 passed; full e2e → **82 passed, 2 skipped**; large gate verified separately. Commit above.
+  - Next: **P32** (A0 determinism governance doc — closes Phase 2).
 - 2026-10-01 (P30 done, A1 + A0 audit+unblock) — incremental refresh + picker scoping land.
   - `solve_and_store(version, department=None)`: scoped refresh replaces only that dept's rows (other depts preserved); default None = whole-DB (byte-identical); D2 guard raises on non-draft.
   - `published_version(semester, department)` + `_saved_assignments/_published_label(semester, department)`: None-fallback preserves all existing callers; scoped calls return the right dept's published version. Reschedule/export pages keep unscoped fallback (no selection concept — P23b/A3 backlog).
