@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P18 done, A5 + A0 audit) — rehearsal proves the Phase-1 chain on pilot-shaped data.
+  - `tests_e2e/test_rehearsal_week.py` (85 lines, 1 test run twice green): 8 rooms (2 OFFICIAL: labs) + 15 sessions (merged + lab) → imports → POST publish → CSV/ICS from stored snapshot (row↔Assignment, VEVENT+RRULE, counts==placed). Hermetic: `rehearsal-p18` term + REH- codes; seed published asserted byte-identical after.
+  - Runbook +5 lines: human replay steps with real sheets.
+  - Named verify (A0 re-ran): new file → 1 passed; check clean. Commit above.
+  - Next: **P19** (A1 erp_id backfill + missing-id report).
 - 2026-10-01 (P17 done, A3 + A0 audit) — import page ships.
   - `/import/` + sidebar link: rooms/sessions upload cards → HTMX multipart preview → `partials/import_result.html` (ok/rejected counts, first-50 REJECTs, teacher count) → plain-POST confirm with one-time cache token (600s, single-use, client never echoes rows) → redirect to rooms/sessions. Preview validates in-process via A1 `validate_row` (zero writes); apply re-validates then `call_command --confirm` on temp file (unlinked); CommandError (published-guard) → clean message; audit on both; GET apply → 405; role gate via SecurityMiddleware idiom.
   - A0 override (1 line): P17 diff 175 lines over budget because the specified surface (2 cards + report partial + 3 guarded views + token flow) has a ~120-line floor and splitting would land preview-without-apply that no verify could green — exception granted, P17 only.

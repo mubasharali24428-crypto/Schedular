@@ -60,7 +60,7 @@
 | P15 | A1 | Bulk CSV import for sessions / sections / teachers (same dry-run contract) — ✅ DONE 2026-10-01 (`9632006`) | `pytest tests_e2e/ -q` |
 | P16 | A1+A3 | OFFICIAL timings drill: replace every MOCK window through the editor; audit shows before → after per window — ✅ DONE 2026-10-01 (mechanism proof on scratch data + group_of fix; real timings still human action) | e2e + audit evidence |
 | P17 | A3 | Import page: upload → dry-run report → confirm (HTMX partials, POST-only mutations) — ✅ DONE 2026-10-01 (`63256ff`) | route tests |
-| P18 | A5 | Real dept-week rehearsal: import a sheet sourced from the pilot department; publish; export CSV/ICS | `pytest tests_e2e/ -q` |
+| P18 | A5 | Real dept-week rehearsal: import a sheet sourced from the pilot department; publish; export CSV/ICS — ✅ DONE 2026-10-01 (pilot-shaped fixture, hermetic; real sheet still human action) | `pytest tests_e2e/ -q` |
 | P19 | A1 | `erp_id` backfill tool + missing-id report (rooms/sessions) | `pytest tests_e2e/ -q` |
 | P20 | A5 | Shadow-mode report: manual timetable vs solver output (gaps, conflicts, differences by session) | report doc |
 | P21 | A3 | Admin placement feedback capture (flag + comment → queue) | route tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P17 ✅ — 2026-10-01; 4-path suite **311 passed, 2 skipped**. **Next: P18 (dept-week rehearsal, A5).**
+**Progress:** P01–P18 ✅ — 2026-10-01; rehearsal green. **Next: P19 (erp_id backfill, A1).**
 
 
