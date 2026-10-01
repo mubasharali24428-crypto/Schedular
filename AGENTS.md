@@ -85,11 +85,18 @@
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
-- [ ] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R3 done 2026-09-30 (`19a34e9`, `11d3af9`, `bfd3116`)**; R4 next → `/reschedule/` UI (A3) → e2e (A5)
+- [ ] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R4 done 2026-09-30 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`)**; R5 (e2e + docs, A5) next
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (S11 session 8 — R4 done) — the admin-facing repair screen ships.
+  - `templates/reschedule.html` + `partials/reschedule_result.html` + 3 routes + sidebar nav (A3): event form (room/equipment/teacher kinds, day, `allow_day_move` checkbox with guidance) → HTMX preview → partial with the **change-rate KPI** (`N of M blocks changed (P%)`), from→to table with day names + per-change reasons, conflicts list → Apply (plain POST, self-contained hidden fields) → redirect to publish. Page requires a published version (else a "publish first" card). `ContractError`/`RescheduleError`/`ValueError` render as clean messages, never 500s. Audit: `reschedule_preview` + `reschedule_apply` (actor+IP).
+  - **Critical fix found while building R4:** `publish_version` re-solved on publish, which would have **silently dropped the applied repair** (a D2 violation). Now a version that already carries a stored snapshot publishes **as-is** ("stored repaired snapshot kept" in the audit note); unsnapshotted drafts still solve from current data. No schema change.
+  - Scope note: `extra_class` deliberately NOT in the form — applying it would store rows for a session with no DB row behind it (phantom in exports). S11 backlog: create the Session row at apply time, then add the kind.
+  - `tests_e2e/test_reschedule_ui.py` (A0/A3 in A5's area; A5 adopts in R5): 6 route tests — page render, preview KPI partial, unknown-room error, unknown-kind error, apply → draft + redirect, GET apply → 405.
+  - Named verify: `pytest tests_e2e/ -q` → **62 passed, 1 skipped**; full suite → **239 passed, 1 skipped**; `manage.py check` clean; `makemigrations --check` no changes. Commit `8e7accf`.
+  - Next: **R5** (A5) — full repair e2e (repair → apply → publish keeps rows byte-identical), security tests, runbook + ui_checklist updates.
 - 2026-09-30 (S11 session 7 — R3 done) — repair now reaches the database; D2 enforced end-to-end.
   - `scheduler/reschedule_api.py` (new, A1): `preview(events)` reads the published snapshot and plans without writing; `apply(events)` plans → creates a **NEW draft** `TimetableVersion` (same semester/department) → stores rows; never publishes, never touches published/archived rows. Events sorted by `_event_sort_key` before planning (spec §2.1). `RescheduleError` for "nothing published yet" — A3 catches it in R4. Audit/messages stay in the view layer (request context lives there).
   - `scheduler/assignments_api.py` (A1): extracted `store_assignments(version, rows)` from `solve_and_store` — identical behavior, now the single snapshot writer for publish AND repair drafts.
