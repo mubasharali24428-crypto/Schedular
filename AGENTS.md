@@ -84,12 +84,16 @@
 - [x] `TODO:` export solves live from DB state (2026-09-29 fix session) — CSV downloads real rows; persisting assignments stays S11 (needed for PDF/student views, not for CSV)
 - [x] `TODO:` persist solver assignments + real PDF/ICS export (2026-09-29 S11 session) — `Assignment` model stores the published snapshot (migration 0003 + 0004); publish solves once and stores; CSV reads the saved rows; ICS is RFC 5545 weekly-recurring; PDF is print-ready HTML (no binary writer — new libs need an A0 sign). Also fixed: `seed_mock` now stores the solver's `windows_group`/`required_room_type` and its demo published version carries a real solved snapshot.
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
-- [ ] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **G1+G2 done 2026-09-30 (`20f4976`, `f2e5b60`)**; G3 (matrix) next
+- [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
 - [ ] `TODO:` S11-B disruption repair flow (spec §2) — `solver/reschedule.py` (A2) → `scheduler/reschedule_api.py` (A1) → `/reschedule/` UI (A3) → e2e (A5)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 
 ## Handoff Notes
 
+- 2026-09-30 (S11 session 4 — G3 done; **workstream A complete**) — generated matrix + env-gated large.
+  - `tests_e2e/test_generated_matrix.py` (new, A5): small/medium × golden seeds (41, 7, 2026) — zero hard violations via an **independent** scan (overlaps, capacity, room type, windows, grid) plus **frozen placement counts** (small 20, medium 100; a moving count is the alarm — re-baseline only with an A0 stamp). Large is env-gated: `SCHED_MATRIX_LARGE=1` → 300/300 placed, clean scan, 22.4s. Commit `9415032`.
+  - Named verify: `pytest tests_e2e/ -q` → **50 passed, 1 skipped** (the skip is the env gate working; gate-on run verified separately).
+  - Workstream A (G1–G3) complete. Next: **R1** — `solver/reschedule.py::plan_reschedule` core (spec §2.3).
 - 2026-09-30 (S11 session 3 — G2 done) — **disruption mints + medium solve smoke.**
   - `solver/gen.py`: `disruption(seed, request, kind)` — deterministic events for the four §2.2 kinds (`instructor_absent`, `room_unavailable`, `equipment_failure`, `extra_class`); targets drawn from the request itself; `extra_class` self-gated through `normalize_session`; `ValueError` on unknown kind or a missing target class (e.g. no lab room).
   - `solver/test_s11_gen.py`: +10 tests (determinism ×4, target existence, lab-only equipment, shape gate, error paths) + a medium-instance solve smoke with an **independent** hard-violation scan (overlaps, capacity, room type, windows, grid) — it does not trust the solver's own conflicts list. Commit `f2e5b60`.
