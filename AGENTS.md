@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-01 (P17 done, A3 + A0 audit) — import page ships.
+  - `/import/` + sidebar link: rooms/sessions upload cards → HTMX multipart preview → `partials/import_result.html` (ok/rejected counts, first-50 REJECTs, teacher count) → plain-POST confirm with one-time cache token (600s, single-use, client never echoes rows) → redirect to rooms/sessions. Preview validates in-process via A1 `validate_row` (zero writes); apply re-validates then `call_command --confirm` on temp file (unlinked); CommandError (published-guard) → clean message; audit on both; GET apply → 405; role gate via SecurityMiddleware idiom.
+  - A0 override (1 line): P17 diff 175 lines over budget because the specified surface (2 cards + report partial + 3 guarded views + token flow) has a ~120-line floor and splitting would land preview-without-apply that no verify could green — exception granted, P17 only.
+  - Named verify: new file → 7 passed; A0 re-ran `scheduler/ + test_ui_routes` → **68 passed**; agent full 4-path suite → **311 passed, 2 skipped**; check + migrations clean. Commit `63256ff`.
+  - Next: **P18** (A5 real dept-week rehearsal via this page).
 - 2026-10-01 (P16 done, A1+A2 + A0 audit) — OFFICIAL drill proves the mechanism; real timings still a human action.
   - `scheduler/test_official_drill.py` (new): scratch room through the editor's own `windows`/`window_delete` views (RequestFactory) → all OFFICIAL: + per-window audit before→after → full revert. No template/view edits, seed untouched.
   - `import_sessions.py`: KNOWN_GROUPS tuple → verbatim MOCK:/OFFICIAL: prefix check (import_rooms mirror).
