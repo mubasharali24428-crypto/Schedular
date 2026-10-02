@@ -154,7 +154,7 @@
 | P74 | A1 | DB index review + query-plan pass — ✅ DONE 2026-10-02 (migration 0012, 5 seeks, 6 pins) | explain output |
 | P75 | A3 | N+1 audit via query-count tests — ✅ DONE 2026-10-02 (1 N+1 fixed, 4 budget pins) | query-count tests |
 | P76 | A1 | Caching layer (trigger-gated: written latency threshold first) — ✅ DONE 2026-10-02 (trigger UNFIRED, p95 3.35ms≪500ms; no cache built) | flag-gated tests |
-| P77 | A5 | Solver bench CI job (artifact per push) | CI artifact |
+| P77 | A5 | Solver bench CI job (artifact per push) — ✅ DONE 2026-10-02 (baseline guard + own job, 30d retention) | CI artifact |
 | P78 | A0 | Capacity sizing doc (dept×N, rooms×M) | stamped |
 
 ## Phase 9 — QA & release discipline (P79–P88)
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P76 ✅ (**Phase 8 open**, P58⏸️ gated) — 2026-10-02. **Next: P77 (solver bench CI, A5).**
+**Progress:** P01–P77 ✅ (**Phase 8 open**, P58⏸️ gated) — 2026-10-02. **Next: P78 (capacity sizing, A0 — closes Phase 8).**
 
 

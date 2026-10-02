@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P77 done, A5 + A0 audit) — bench gets teeth + its own CI job.
+  - `bench/baseline.json` committed (6 cases, deterministic placed/conflicts/score verified ×2 runs); new guard test fails on quality drift (wall_s recorded, never asserted — CI runners are noisy). CI: separate `bench` job, artifact per push, 30d retention; main suite `--ignore`s the harness (was double-running).
+  - A0 note (logged): narrowed `.gitignore` `bench/` → the two generated artifacts so the baseline tracks; history/latest stay ignored.
+  - Named verify: bench → 2 passed; ci.yml parses as valid YAML. Commit above.
+  - Next: **P78** (A0 capacity sizing doc — closes Phase 8).
 - 2026-10-02 (P76 gate-check, A0, no cache code) — trigger unfired, nothing built.
   - Measured 8 heaviest pages in-process: worst p95 = 3.35ms (/publish/) vs 500ms threshold (~150x under). `docs/cache_trigger.md`: ANY-ONE fire conditions + cache_page plan (published exports only, invalidate-on-publish) + explicit non-triggers. Pin tests fail the day a page crosses 500ms = the build signal.
   - Named verify: new → 2 passed; check clean. Commit above.
