@@ -18,7 +18,9 @@
       <td>{{ s.room_id|default:"—" }}</td>
       <td>{{ s.is_merged|yesno:"yes,no" }}</td>
       <td>
+        {% if can_write %}
         <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:session_delete' s.id %}" hx-target="#sessions-grid" hx-swap="outerHTML">Delete</button>
+        {% endif %}
       </td>
     </tr>
     {% empty %}

@@ -22,9 +22,11 @@
       <td>{{ r.reason }}</td>
       <td><span class="badge {% if r.status == 'pending' %}badge-mock{% elif r.status == 'approved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ r.status }}</span></td>
       <td>
+        {% if can_write %}
         {% if r.status == 'pending' %}
           <button class="text-green-700 text-sm hover:underline" hx-post="{% url 'ui:request_approve' r.id %}" hx-target="#requests-grid" hx-swap="outerHTML">Approve</button>
           <button class="text-red-700 text-sm hover:underline" hx-post="{% url 'ui:request_reject' r.id %}" hx-target="#requests-grid" hx-swap="outerHTML">Reject</button>
+        {% endif %}
         {% endif %}
       </td>
     </tr>

@@ -10,6 +10,7 @@
 </div>
 
 <div class="card mb-4">
+  {% if can_write %}
   <h3 class="font-medium mb-2">Add Section</h3>
   <form id="section-form" hx-post="{% url 'ui:sections' %}" hx-swap="outerHTML" hx-target="#sections-grid">
     <div class="grid grid-cols-3 gap-4 mb-4">
@@ -28,6 +29,7 @@
     </div>
     <button type="submit" class="btn btn-primary">Add Section</button>
   </form>
+  {% endif %}
 </div>
 
 <div id="sections-grid">

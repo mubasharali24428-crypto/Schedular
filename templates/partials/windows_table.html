@@ -18,7 +18,9 @@
       <td>{{ w.end }}</td>
       <td>{{ w.applies_to|default:"all" }}</td>
       <td>
+        {% if can_write %}
         <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:window_delete' w.id %}" hx-target="#windows-grid" hx-swap="outerHTML">Delete</button>
+        {% endif %}
       </td>
     </tr>
     {% empty %}

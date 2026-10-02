@@ -40,7 +40,7 @@ from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import RescheduleError, apply, preview  # S11-R4 repair flow
 from scheduler.rules_api import validate_session, validate_window
-from scheduler.security import audit_context  # actor+IP for the request (FaceScope audit pattern)
+from scheduler.security import WRITE_ROLES, audit_context, role_of  # actor+IP for the request (FaceScope audit pattern)
 from solver.types import ContractError  # plan-gate errors surface as admin messages, not 500s
 
 DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
@@ -65,6 +65,12 @@ def audit(action: str, entity: str, entity_id, note: str = "") -> None:
         **audit_entry(actor=actor, action=action, entity=entity, entity_id=str(entity_id), note=note),
         ip_address=ip,
     )
+
+
+def _can_write(request) -> bool:
+    # Display-layer only (defense in depth, not the security boundary):
+    # SecurityMiddleware already 403s teacher POSTs; this just hides the buttons.
+    return role_of(getattr(request, "user", None)) in WRITE_ROLES
 
 
 
@@ -114,6 +120,7 @@ def sections_context() -> list:
 
 def dashboard(request):
     return render(request, "dashboard.html", {
+        "can_write": _can_write(request),
         "kpi": {
             "sections": Section.objects.count(),
             "rooms": Room.objects.count(),
@@ -167,13 +174,13 @@ def sessions(request):
             if request.POST.get("room_id"):
                 messages.info(request, "Room assignment is produced by the solver and is not stored on the session.")
             messages.success(request, f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}).")
-        return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all()})
-    return render(request, "sessions.html", {"sessions": Session.objects.all()})
+        return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
+    return render(request, "sessions.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
 
 
 def sessions_partial(request):
     """Inner-table response for the dashboard's innerHTML swap."""
-    return render(request, "partials/sessions_table.html", {"sessions": Session.objects.all()})
+    return render(request, "partials/sessions_table.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
 
 
 def session_delete(request, pk: int):
@@ -183,7 +190,7 @@ def session_delete(request, pk: int):
     audit("delete", "Session", session.pk, session.code)
     session.delete()
     messages.success(request, "Session deleted.")
-    return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all()})
+    return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
 
 
 def rooms(request):
@@ -214,12 +221,12 @@ def rooms(request):
             )
             audit("create" if created else "noop", "Room", room.pk, room.code)
             messages.success(request, f"Room {room.code} {'created' if created else 'already exists'}.")
-        return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all()})
-    return render(request, "rooms.html", {"rooms": Room.objects.all()})
+        return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+    return render(request, "rooms.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
 
 
 def rooms_partial(request):
-    return render(request, "partials/rooms_table.html", {"rooms": Room.objects.all()})
+    return render(request, "partials/rooms_table.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
 
 
 def room_delete(request, pk: int):
@@ -228,7 +235,7 @@ def room_delete(request, pk: int):
     room = get_object_or_404(Room, pk=pk)
     audit("delete", "Room", room.pk, room.code)
     room.delete()
-    return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all()})
+    return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
 
 
 def sections(request):
@@ -244,8 +251,8 @@ def sections(request):
             )
             audit("create" if created else "noop", "Section", section.pk, section.code)
             messages.success(request, f"Section {section.code} {'created' if created else 'already exists'}.")
-        return render(request, "partials/sections_grid.html", {"sections": sections_context()})
-    return render(request, "sections.html", {"sections": sections_context()})
+        return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
+    return render(request, "sections.html", {"sections": sections_context(), "can_write": _can_write(request)})
 
 
 def section_delete(request, pk: int):
@@ -254,7 +261,7 @@ def section_delete(request, pk: int):
     section = get_object_or_404(Section, pk=pk)
     audit("delete", "Section", section.pk, section.code)
     section.delete()
-    return render(request, "partials/sections_grid.html", {"sections": sections_context()})
+    return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
 
 
 def _minutes(hhmm: str):
@@ -294,6 +301,7 @@ def teacher_rows() -> list:
 
 def teachers(request):
     return render(request, "teachers.html", {
+        "can_write": _can_write(request),
         "teachers": teacher_rows(),
         "kpi": {
             "teachers": AppUser.objects.filter(role="teacher").count(),
@@ -325,8 +333,8 @@ def windows(request):
             )
             audit("create", "RoomWindow", window.pk, f"{room.code} {window.start}-{window.end} {window.applies_to}")
             messages.success(request, f"Window added for {room.code} labelled {window.applies_to}.")
-        return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room")})
-    return render(request, "windows.html", {"windows": RoomWindow.objects.select_related("room")})
+        return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
+    return render(request, "windows.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
 
 
 def window_delete(request, pk: int):
@@ -336,11 +344,11 @@ def window_delete(request, pk: int):
     audit("delete", "RoomWindow", window.pk, str(window))
     window.delete()
     messages.success(request, "Window deleted.")
-    return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room")})
+    return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
 
 
 def requests_page(request):
-    return render(request, "requests.html", {"requests": ChangeRequest.objects.all().order_by("-id")})
+    return render(request, "requests.html", {"requests": ChangeRequest.objects.all().order_by("-id"), "can_write": _can_write(request)})
 
 
 def request_decide(request, pk: int, status: str):
@@ -351,13 +359,14 @@ def request_decide(request, pk: int, status: str):
     change.save(update_fields=["status"])
     audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
     messages.success(request, f"Request {change.pk} {status}.")
-    return render(request, "partials/requests_grid.html", {"requests": ChangeRequest.objects.all().order_by("-id")})
+    return render(request, "partials/requests_grid.html", {"requests": ChangeRequest.objects.all().order_by("-id"), "can_write": _can_write(request)})
 
 
 def publish_page(request):
     label, placements = _flag_placements()
     return render(request, "publish.html", {"drafts": _versions("draft"), "published": _versions("published"),
-                                            "flag_label": label, "placements": placements})
+                                            "flag_label": label, "placements": placements,
+                                            "can_write": _can_write(request)})
 
 
 def _versions(state: str) -> list:
@@ -415,7 +424,7 @@ def archive_version(request, pk: int):
 
 
 def export_page(request):
-    return render(request, "export.html", {})
+    return render(request, "export.html", {"can_write": _can_write(request)})
 
 
 _solver_request_from_db = solver_request_from_db  # A1's single implementation
@@ -532,9 +541,10 @@ def _published_for_repair():
     return TimetableVersion.objects.filter(state="published").order_by("-id").first()
 
 
-def _reschedule_context(form=None) -> dict:
+def _reschedule_context(request, form=None) -> dict:
     teachers = sorted({s.teacher for s in Session.objects.exclude(teacher__isnull=True).exclude(teacher="")})
     return {
+        "can_write": _can_write(request),
         "published": _published_for_repair(),
         "rooms": Room.objects.order_by("code"),
         "teachers": teachers,
@@ -588,14 +598,14 @@ def _display_changes(plan: dict) -> list:
 
 def reschedule_page(request):
     """Repair form. Read-only: the page itself never mutates."""
-    return render(request, "reschedule.html", _reschedule_context())
+    return render(request, "reschedule.html", _reschedule_context(request))
 
 
 def reschedule_preview(request):
     """POST-only plan against the published snapshot; renders the result partial."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    context = _reschedule_context(request.POST)
+    context = _reschedule_context(request, request.POST)
     try:
         plan = preview(_events_from_form(request.POST))
     except (ContractError, RescheduleError, ValueError) as exc:
@@ -678,7 +688,8 @@ def _validate_import(kind, raw):
 
 def import_page(request):
     """Upload cards. Read-only: preview validates, apply writes."""
-    return render(request, "import.html", {"kinds": ["rooms", "sessions"]})
+    return render(request, "import.html", {"kinds": ["rooms", "sessions"],
+                                          "can_write": _can_write(request)})
 
 
 def import_preview(request, kind):
@@ -695,7 +706,8 @@ def import_preview(request, kind):
     raw = upload.read()
     ok, bad, teachers, error = _validate_import(kind, raw)
     context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
-               "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None}
+               "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None,
+               "can_write": _can_write(request)}
     if not error:
         context["token"] = secrets.token_hex(16)
         cache.set(f"import:{kind}:{context['token']}", raw, IMPORT_TTL)
@@ -769,15 +781,16 @@ def _day_name(value) -> str:
     return DAY_NAMES[int(text)] if text.isdigit() and 0 <= int(text) <= 6 else ""
 
 
-def _flag_context(form) -> dict:
+def _flag_context(request, form) -> dict:
     data = {key: form.get(key, "") for key in
             ("session", "day", "start", "room", "teacher", "duration", "reason", "comment")}
-    return {"form": data, "day_name": _day_name(data["day"]), "reasons": FLAG_REASONS}
+    return {"form": data, "day_name": _day_name(data["day"]), "reasons": FLAG_REASONS,
+            "can_write": _can_write(request)}
 
 
 def request_new(request):
     """GET-only flag form, prefilled from ?session=&day=&start=&room=&teacher=&duration=. Read-only."""
-    return render(request, "request_form.html", _flag_context(request.GET))
+    return render(request, "request_form.html", _flag_context(request, request.GET))
 
 
 def _request_errors(form) -> list:
@@ -809,7 +822,7 @@ def request_create(request):
     if errors:
         for error in errors:
             messages.error(request, f"Request not queued — {error}")
-        return render(request, "request_form.html", _flag_context(form))
+        return render(request, "request_form.html", _flag_context(request, form))
     kind, comment = form.get("reason"), (form.get("comment") or "").strip()
     session = (form.get("session") or "").strip()
     reason = f"{session} [{kind}]" if session else kind
@@ -843,9 +856,11 @@ def disruptions_page(request):
     """GET-only: list DisruptionEvent rows for the published version (or latest draft)."""
     version = _published_or_latest_draft()
     if version is None:
-        return render(request, "disruptions.html", {"version": None, "events": []})
+        return render(request, "disruptions.html", {"version": None, "events": [],
+                                                   "can_write": _can_write(request)})
     events = list(version.disruption_events.all())
-    return render(request, "disruptions.html", {"version": version, "events": events})
+    return render(request, "disruptions.html", {"version": version, "events": events,
+                                               "can_write": _can_write(request)})
 
 
 # --- P40: first-run setup wizard (/setup/) -----------------------------------

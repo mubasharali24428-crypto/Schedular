@@ -18,6 +18,7 @@
 </div>
 
 <div class="grid grid-cols-2 gap-4">
+  {% if can_write %}
   {% for kind in kinds %}
   <div class="card">
     <h3 class="font-medium mb-4">{{ kind|title }} CSV</h3>
@@ -29,5 +30,10 @@
     <div id="import-{{ kind }}-result"></div>
   </div>
   {% endfor %}
+  {% else %}
+  <div class="card">
+    <p class="text-sm" style="color: var(--text-muted)">Read-only for your role — an admin uploads CSVs from this page.</p>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

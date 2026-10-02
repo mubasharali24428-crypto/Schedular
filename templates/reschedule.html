@@ -22,6 +22,7 @@
     until you publish that draft.
   </p>
 
+  {% if can_write %}
   <form hx-post="{% url 'ui:reschedule_preview' %}" hx-target="#reschedule-result" hx-swap="innerHTML">
     {% csrf_token %}
     <div class="grid grid-cols-2 gap-4 mb-4">
@@ -57,6 +58,9 @@
     </label>
     <button class="btn btn-primary" type="submit">Preview changes</button>
   </form>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">Read-only for your role — an admin runs repairs from this page.</p>
+  {% endif %}
 </div>
 
 <div id="reschedule-result"></div>

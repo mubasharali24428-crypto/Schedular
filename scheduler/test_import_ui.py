@@ -11,6 +11,7 @@ django.setup()
 from django.core.cache import cache  # noqa: E402
 from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.core.management import call_command  # noqa: E402
+from django.contrib.auth.models import User  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
@@ -30,7 +31,11 @@ def client():
     call_command("migrate", verbosity=0)
     published = list(TimetableVersion.objects.filter(state="published").values_list("id", flat=True))
     TimetableVersion.objects.filter(id__in=published).update(state="draft")  # UI never sends --allow-published
-    yield Client()
+    admin = User.objects.create(username="IMP-admin", is_staff=True, is_superuser=True)
+    logged = Client()
+    logged.force_login(admin)  # P43 hides preview/confirm controls from non-writers
+    yield logged
+    User.objects.filter(username="IMP-admin").delete()
     TimetableVersion.objects.filter(id__in=published).update(state="published")
     Room.objects.filter(code__startswith="IMP-").delete()
     Session.objects.filter(code__startswith="IMP-").delete()

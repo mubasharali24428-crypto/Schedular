@@ -40,6 +40,7 @@
   {% endif %}
 
   {% if plan.stats.changed %}
+  {% if can_write %}
   <form method="post" action="{% url 'ui:reschedule_apply' %}">
     {% csrf_token %}
     <input type="hidden" name="kind" value="{{ form.kind }}">
@@ -53,6 +54,7 @@
     <button class="btn btn-primary" type="submit">Apply as new draft →</button>
     <span class="text-sm" style="color: var(--text-muted)">creates a draft — publish it to make it live</span>
   </form>
+  {% endif %}
   {% else %}
   <p class="text-sm" style="color: var(--text-muted)">No changes needed — nothing to apply.</p>
   {% endif %}

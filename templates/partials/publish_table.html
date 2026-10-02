@@ -16,10 +16,12 @@
       <td>{{ item.details|default:"—" }}</td>
       <td><span class="badge {% if item.status == 'published' %}badge-ok{% else %}badge-mock{% endif %}">{{ item.status }}</span></td>
       <td>
+        {% if can_write %}
         {% if item.status == 'draft' %}
           <button class="text-blue-700 text-sm hover:underline" hx-post="{% url 'ui:publish' item.id %}" hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Publish</button>
         {% elif item.status == 'published' %}
           <button class="text-gray-600 text-sm hover:underline" hx-post="{% url 'ui:archive' item.id %}" hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Archive</button>
+        {% endif %}
         {% endif %}
       </td>
     </tr>

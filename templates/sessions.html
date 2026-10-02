@@ -10,6 +10,7 @@
 </div>
 
 <div class="grid grid-cols-2 gap-4 mb-6">
+  {% if can_write %}
   <div class="card">
     <h3 class="font-medium mb-2">Create Session</h3>
     <form id="session-form" hx-post="{% url 'ui:sessions' %}" hx-swap="outerHTML" hx-target="#sessions-grid">
@@ -38,6 +39,7 @@
       <button type="submit" class="btn btn-primary">Create Session</button>
     </form>
   </div>
+  {% endif %}
   <div class="card">
     <h3 class="font-medium mb-2">Session Rules</h3>
     <ul class="text-sm text-gray-600 space-y-1">

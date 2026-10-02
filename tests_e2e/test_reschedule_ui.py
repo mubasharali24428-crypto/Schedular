@@ -10,6 +10,7 @@ import pytest
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
+from django.contrib.auth.models import User  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
@@ -33,7 +34,18 @@ def _snapshot_room_day():
     return row.room_id, row.day
 
 
-def test_page_renders_with_published_snapshot(client):
+@pytest.fixture()
+def admin_user(client):
+    """P43 A0 unblock: write controls render for writers only — log in as admin."""
+    User.objects.filter(username="rsv-admin").delete()
+    user = User.objects.create_superuser("rsv-admin", password="Rsv-Admin-2026!")
+    client.force_login(user)
+    yield user
+    client.logout()
+    user.delete()
+
+
+def test_page_renders_with_published_snapshot(client, admin_user):
     response = client.get(reverse("ui:reschedule_page"))
     assert response.status_code == 200
     body = response.content.decode()

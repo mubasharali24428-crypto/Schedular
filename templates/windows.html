@@ -10,6 +10,7 @@
 </div>
 
 <div class="card mb-4">
+  {% if can_write %}
   <h3 class="font-medium mb-2">Add Window</h3>
   <form id="window-form" hx-post="{% url 'ui:windows' %}" hx-swap="outerHTML" hx-target="#windows-grid">
     <div class="grid grid-cols-5 gap-4 mb-4">
@@ -36,6 +37,7 @@
     </div>
     <button type="submit" class="btn btn-primary">Add Window</button>
   </form>
+  {% endif %}
 </div>
 
 <div class="card">

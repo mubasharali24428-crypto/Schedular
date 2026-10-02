@@ -18,12 +18,14 @@
   {% endif %}
   {% if teachers %}<p class="text-sm mb-4">{{ teachers|length }} distinct teachers: {{ teachers|join:", " }}</p>{% endif %}
   {% if ok %}
+  {% if can_write %}
   <form method="post" action="{% url 'ui:import_apply' kind %}">
     {% csrf_token %}
     <input type="hidden" name="token" value="{{ token }}">
     <button class="btn btn-primary" type="submit">Confirm import →</button>
     <span class="text-sm" style="color: var(--text-muted)">re-validates, then writes {{ ok }} {{ kind }}</span>
   </form>
+  {% endif %}
   {% else %}
   <p class="text-sm" style="color: var(--text-muted)">No valid rows — nothing to apply.</p>
   {% endif %}
