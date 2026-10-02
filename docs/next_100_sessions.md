@@ -165,7 +165,7 @@
 | P80 | A5 | Generated-matrix expansion (incl. dual-engine when active) — ✅ DONE 2026-10-02 (3 new seeds × 2 sizes, 12 tests) | `pytest tests_e2e/ -q` |
 | P81 | A5 | Browser-level e2e (Playwright — A0 sign; fallback: DOM smoke) — ✅ DONE 2026-10-02 (Playwright declined; 5 DOM pins) | e2e green |
 | P82 | A3+A5 | Accessibility pass (labels, contrast, keyboard) — ✅ DONE 2026-10-02 (17 aria-labels + skip link, 3 pins; contrast = pilot human check) | checklist |
-| P83 | A3 | 360px + tablet pass round 2 | checklist |
+| P83 | A3 | 360px + tablet pass round 2 — ✅ DONE 2026-10-02 (table-scroll on 13 tables, 3 pins; devices = pilot human check) | checklist |
 | P84 | A5 | Contract harness v2 (reschedule + substitute shapes) | contract tests |
 | P85 | A5 | Security checklist v2 + dependency audit | report |
 | P86 | A5 | Migration rehearsal on a prod-like DB copy | rehearsal log |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P82 ✅ (**Phase 9 open**, P58⏸️ gated) — 2026-10-02. **Next: P83 (360px/tablet round 2, A3).**
+**Progress:** P01–P83 ✅ (**Phase 9 open**, P58⏸️ gated) — 2026-10-02. **Next: P84 (contract harness v2, A5).**
 
 

@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P83 done, A3 + A0 audit) — responsive round 2 lands.
+  - Audit: shell already solid (off-canvas sidebar ≤1023, topbar, bottom nav, 375px type/padding rules). Gap: 13 data tables could overflow 360px → `.table-scroll` wrappers (mechanical, 1 table/file, balanced) + CSS. Touch targets + real devices = pilot human checks.
+  - Named verify: new → 3 passed; check clean. Commit above.
+  - Next: **P84** (A5 contract harness v2 — reschedule + substitute shapes).
 - 2026-10-02 (P82 done, A3+A5 + A0 audit) — a11y pass lands.
   - Audit: reschedule/request/login/notifications already label-associated; fixed 17 sibling-label inputs (sessions 4, rooms 4, windows 5, sections 3, import 1) with aria-labels + skip-link/target in base + CSS. Keyboard: all actions are real buttons/links; hx-get divs are load-only. Contrast stays a human browser check at pilot (stated).
   - Named verify: new → 3 passed. Commit above.
