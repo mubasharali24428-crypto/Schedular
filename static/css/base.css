@@ -392,3 +392,12 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 /* P83 round 2: every data table scrolls horizontally instead of overflowing 360px. */
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .table-scroll > .table { min-width: 560px; }
+
+/* U1: stroke icon sizing + theme-aware sun/moon (replaces emoji glyphs). */
+.nav-ico svg, .bottom-link .ico svg { width: 20px; height: 20px; flex-shrink: 0; }
+.nav-ico, .bottom-link .ico { display: inline-flex; align-items: center; }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-sun { display: none; }
+.dark .icon-sun { display: inline-flex; }
+.dark .icon-moon { display: none; }
+.icon-moon { display: inline-flex; }

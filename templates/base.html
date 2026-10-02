@@ -24,21 +24,21 @@
       </div>
 
       <nav class="sidebar-nav">
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="nav-ico">▦</span>Dashboard</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sections' %} active{% endif %}" href="{% url 'ui:sections' %}"><span class="nav-ico">▤</span>Sections</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:rooms' %} active{% endif %}" href="{% url 'ui:rooms' %}"><span class="nav-ico">⌂</span>Rooms</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="nav-ico">⧗</span>Sessions</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:teachers' %} active{% endif %}" href="{% url 'ui:teachers' %}"><span class="nav-ico">👥</span>Teachers</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">🕔</span>Windows</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">📬</span>Requests</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="nav-ico">🗓</span>My timetable</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="nav-ico">{% include "partials/icon.html" with name="dashboard" %}</span>Dashboard</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sections' %} active{% endif %}" href="{% url 'ui:sections' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sections" %}</span>Sections</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:rooms' %} active{% endif %}" href="{% url 'ui:rooms' %}"><span class="nav-ico">{% include "partials/icon.html" with name="rooms" %}</span>Rooms</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sessions" %}</span>Sessions</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:teachers' %} active{% endif %}" href="{% url 'ui:teachers' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>Teachers</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">{% include "partials/icon.html" with name="windows" %}</span>Windows</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">{% include "partials/icon.html" with name="requests" %}</span>Requests</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>My timetable</a>
         {% if can_write %}
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">🔁</span>Reschedule</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">📥</span>Import</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">🚀</span>Publish</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Reschedule</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
         {% endif %}
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">⬇</span>Export</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">✉</span>Notifications</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Notifications</a>
       </nav>
 
       <div class="sidebar-footer">
@@ -52,7 +52,7 @@
         </div>
         {% endif %}
         <div class="footer-actions">
-          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme">🌙</button>
+          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme"><span class="icon-moon">{% include "partials/icon.html" with name="moon" %}</span><span class="icon-sun">{% include "partials/icon.html" with name="sun" %}</span></button>
           {% if user.is_authenticated %}
           <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Logout</button></form>
           {% else %}
@@ -67,7 +67,7 @@
       <header class="mobile-topbar">
         <span class="brand-name-sm">Faculty Scheduler</span>
         <div class="flex items-center gap-2">
-          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme">🌙</button>
+          <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme"><span class="icon-moon">{% include "partials/icon.html" with name="moon" %}</span><span class="icon-sun">{% include "partials/icon.html" with name="sun" %}</span></button>
           <button class="hamburger" id="sidebar-open" aria-label="Open menu">☰</button>
         </div>
       </header>
@@ -89,13 +89,13 @@
     </div>
 
     <nav class="mobile-bottom-nav">
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="ico">▦</span><span class="lbl">Dashboard</span></a>
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="ico">⧗</span><span class="lbl">Sessions</span></a>
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="ico">📬</span><span class="lbl">Requests</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="ico">{% include "partials/icon.html" with name="dashboard" %}</span><span class="lbl">Dashboard</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="ico">{% include "partials/icon.html" with name="sessions" %}</span><span class="lbl">Sessions</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="ico">{% include "partials/icon.html" with name="requests" %}</span><span class="lbl">Requests</span></a>
       {% if can_write %}
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="ico">🚀</span><span class="lbl">Publish</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="ico">{% include "partials/icon.html" with name="publish" %}</span><span class="lbl">Publish</span></a>
       {% endif %}
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="ico">⬇</span><span class="lbl">Export</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="ico">{% include "partials/icon.html" with name="export" %}</span><span class="lbl">Export</span></a>
     </nav>
   </div>
 
@@ -114,7 +114,6 @@
       function paintThemeButtons() {
         var dark = document.documentElement.classList.contains('dark');
         document.querySelectorAll('.js-theme-toggle').forEach(function (btn) {
-          btn.textContent = dark ? '☀️' : '🌙';
           btn.title = dark ? 'Switch to light' : 'Switch to dark';
         });
       }
