@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P41 done, A1 + A0 audit) — AppUser link lands.
+  - `AppUser.user` OneToOne (nullable, CASCADE) + `department` CharField(64, free-text Section codes, no FK) + migration 0011; `for_user()` get-or-create, None-safe. Zero backfill (existing rows stay null/"").
+  - Carried risk (not hidden): `for_user` matches FK only — pre-P41 same-name seed rows won't auto-merge; P42 decides name-based adoption vs lazy-create.
+  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **109 passed, 1 skipped**; security e2e 14 passed; check + migrations clean. Commit above.
+  - Next: **P42** (A1 dept-scoped authz).
 - 2026-10-02 (P40 done, A3 + A0 audit+unblock) — setup wizard lands, Phase 4 opens.
   - `/ui/setup/` (A3): Step 1 secret-posture red/green list (value never shown), Step 2 admin create via UserCreationForm (built-in validators), Step 3 done → login; superuser-exists → GET redirects to login; POST-only; audited.
   - A0 unblock (logged): wizard sat behind SCHED_REQUIRE_LOGIN on fresh prod DBs (chicken-and-egg) → `SecurityMiddleware` exempts the setup path ONLY while zero superusers exist; view's own guard still refuses post-setup. +2 tests (gate-on fresh 200, gate-on post-setup 302).

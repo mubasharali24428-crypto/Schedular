@@ -98,7 +98,7 @@
 | id | lane | session | named verify |
 |----|------|---------|--------------|
 | P40 | A3 | First-run setup wizard (create admin, verify secret posture) — ✅ DONE 2026-10-02 (wizard 6 tests, scheduler 104; A0 gate exemption while no superuser) | route tests |
-| P41 | A1 | `AppUser` ↔ auth-user link + department field (completes the reserved-fields promise) | migration + tests |
+| P41 | A1 | `AppUser` ↔ auth-user link + department field — ✅ DONE 2026-10-02 (migration 0011, for_user helper, scheduler 109) | migration + tests |
 | P42 | A1 | Department-scoped authorization (teacher: own dept; HOD: dept queue) | security tests |
 | P43 | A3 | Template-level hiding of write controls for the teacher role | route tests |
 | P44 | A3 | Teacher "my timetable" view (published only, ICS link) | route tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P40 ✅ (**Phase 4 opens**) — 2026-10-02; e2e **90 passed, 2 skipped**. **Next: P41 (AppUser link + department field, A1).**
+**Progress:** P01–P41 ✅ — 2026-10-02; scheduler **109 passed**. **Next: P42 (dept-scoped authz, A1).**
 
 
