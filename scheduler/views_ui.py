@@ -171,16 +171,48 @@ def sections_context(semester: str | None = None) -> list:
 
 
 def dashboard(request):
+    from solver.util import summary as util_summary
+    from solver.util import utilization
+    label, saved = _saved_assignments()
+    rooms = list(Room.objects.prefetch_related("window_rows").all())
+    sessions = list(Session.objects.all())
+    heatmap, util_note = [], ""
+    if saved:
+        try:
+            room_payloads = [
+                {"id": r.code,
+                 "windows": [w.to_contract() for w in r.window_rows.all()]}
+                for r in rooms
+            ]
+            util = utilization(saved, room_payloads)
+            heatmap = sorted(
+                ({"room": room_id, "pct": round(v["pct"], 1)} for room_id, v in util.items()),
+                key=lambda row: -row["pct"])
+            summary = util_summary(util)
+            util_note = (f"{summary['rooms_used']} of {len(util)} rooms in use · "
+                         f"mean {summary['mean_pct']:.0f}%")
+        except Exception:
+            heatmap, util_note = [], ""
+    grid = None
+    if saved:
+        grid = build_weekgrid(
+            saved,
+            {s.code: s.course for s in sessions},
+            {r.code: r.type for r in rooms})
     return render(request, "dashboard.html", {
         "can_write": _can_write(request),
         "kpi": {
             "sections": Section.objects.count(),
-            "rooms": Room.objects.count(),
-            "sessions": Session.objects.count(),
+            "rooms": len(rooms),
+            "sessions": len(sessions),
             "windows": RoomWindow.objects.count(),
             "requests": ChangeRequest.objects.filter(status="pending").count(),
         },
-        "sessions": Session.objects.all()[:5],
+        "sessions": sessions[:5],
+        "label": label or "draft",
+        "grid": grid,
+        "heatmap": heatmap,
+        "util_note": util_note,
     })
 
 

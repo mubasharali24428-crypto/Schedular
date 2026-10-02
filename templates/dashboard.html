@@ -32,10 +32,38 @@
   </div>
 </div>
 
+{% if grid and grid.blocks %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="text-lg font-medium">Week at a glance <span class="text-sm font-normal text-gray-500">{{ label }}</span></h3>
+    <a class="link-btn" href="{% url 'ui:timetable_grid' %}">Full grid →</a>
+  </div>
+  {% include "partials/weekgrid.html" with grid=grid %}
+</div>
+{% endif %}
+
 <div class="card">
   <h3 class="text-lg font-medium mb-4">Sessions at a glance</h3>
   <div id="sessions-list" hx-get="{% url 'ui:sessions_partial' %}" hx-trigger="load" hx-swap="innerHTML">
     <p class="text-gray-500 text-sm">Loading…</p>
   </div>
 </div>
+
+{% if heatmap %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="text-lg font-medium">Room use</h3>
+    <span class="text-sm text-gray-500">{{ util_note }}</span>
+  </div>
+  <div class="heat-rows">
+    {% for row in heatmap %}
+    <div class="heat-row">
+      <span class="heat-room">{{ row.room }}</span>
+      <span class="heat-track"><span class="heat-fill" style="width: {{ row.pct }}%;"></span></span>
+      <span class="heat-pct">{{ row.pct }}%</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

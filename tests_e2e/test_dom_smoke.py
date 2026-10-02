@@ -63,6 +63,14 @@ def test_dashboard_shows_all_five_kpis(client):
     assert "Upcoming Sessions" not in html
 
 
+def test_dashboard_command_center(client):
+    html = client.get("/").content.decode()
+    assert "Week at a glance" in html
+    assert "wg-block" in html
+    assert "Room use" in html
+    assert "heat-fill" in html
+
+
 def test_sections_grid_hook_and_unmapped_marker(client):
     body = client.get("/sections/").content.decode()
     assert "section_count" in body or "sections" in body.lower()

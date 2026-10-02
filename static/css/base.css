@@ -434,3 +434,11 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* Phase B: moved blocks outlined in the repair after-grid. */
 .wg-block.wg-changed { outline: 2px solid var(--primary-600); outline-offset: 1px; }
+
+/* Phase C: room-use heat bars (pure CSS, no chart library). */
+.heat-rows { display: flex; flex-direction: column; gap: 0.35rem; }
+.heat-row { display: flex; align-items: center; gap: 0.6rem; }
+.heat-room { width: 90px; flex-shrink: 0; font-size: 0.8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heat-track { flex-grow: 1; height: 10px; border-radius: 999px; background: var(--bg-secondary); overflow: hidden; }
+.heat-fill { display: block; height: 100%; border-radius: 999px; background: var(--primary-500); }
+.heat-pct { width: 52px; flex-shrink: 0; text-align: right; font-size: 0.78rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
