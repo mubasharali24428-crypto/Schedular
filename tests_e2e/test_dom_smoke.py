@@ -146,6 +146,19 @@ def test_section_timeline_shows_grid(client):
     section = Section.objects.order_by("code").first()
     html = client.get(f"/sections/{section.code}/").content.decode()
     assert html and "wg-block" in html
+    assert "All sections" in html
+
+
+def test_request_form_links_back_to_queue(client):
+    html = client.get("/requests/new/").content.decode()
+    assert "Request queue" in html
+
+
+def test_flash_styles_exist():
+    from pathlib import Path
+    css = (Path("static") / "css" / "base.css").read_text()
+    assert ".flash.success" in css and ".flash.error" in css
+    assert "bg-red-50" not in (Path("templates") / "partials" / "messages_oob.html").read_text()
 
 
 def test_global_loading_feedback_present(client):

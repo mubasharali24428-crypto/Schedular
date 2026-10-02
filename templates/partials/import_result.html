@@ -1,6 +1,6 @@
 {% if error %}
 <div class="card">
-  <p class="text-sm" style="color: #991b1b">⚠ {{ error }}</p>
+  <p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p>
 </div>
 {% else %}
 <div class="card">
@@ -11,7 +11,7 @@
   {% if bad %}
   <ul class="text-sm space-y-1 mb-4">
     {% for reason in bad %}
-    <li style="color: #991b1b">REJECT {{ reason }}</li>
+    <li style="color: var(--danger)">REJECT {{ reason }}</li>
     {% endfor %}
   </ul>
   {% if more %}<p class="text-sm mb-4" style="color: var(--text-muted)">+{{ more }} more rejected rows (fix and re-upload)</p>{% endif %}

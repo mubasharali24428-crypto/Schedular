@@ -2,6 +2,7 @@
 {% block title %}Section {{ section.code }} — Scheduler{% endblock %}
 {% block content %}
 <h2 class="text-2xl font-bold text-gray-900 mb-6">Section {{ section.code }}</h2>
+<p class="mb-4"><a class="link-btn" href="{% url 'ui:sections' %}">← All sections</a></p>
 {% if not version or not total %}
 <div class="card">
   <p class="text-gray-600">no classes published for {{ section.code }} yet — once an admin publishes a draft, its week appears here.</p>

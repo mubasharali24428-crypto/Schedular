@@ -1,6 +1,6 @@
 {% if error %}
 <div class="card">
-  <p class="text-sm" style="color: #991b1b">⚠ {{ error }}</p>
+  <p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p>
 </div>
 {% elif plan %}
 <div class="card">
@@ -45,7 +45,7 @@
 
   {% if plan.conflicts %}
   <div class="mb-4">
-    <p class="text-sm font-medium mb-2" style="color: #991b1b">Unresolved ({{ plan.conflicts|length }})</p>
+    <p class="text-sm font-medium mb-2" style="color: var(--danger)">Unresolved ({{ plan.conflicts|length }})</p>
     <ul class="text-sm space-y-1">
       {% for conflict in plan.conflicts %}
       <li>{{ conflict.code }} on {{ conflict.session_id|default:"?" }} — {{ conflict.detail }}</li>
