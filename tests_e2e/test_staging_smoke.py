@@ -28,9 +28,8 @@ def client():
 
 @pytest.fixture()
 def authed_client(client):
-    # Probes ride an authenticated session until the probe exemption lands
-    # (SecurityMiddleware docstring says /healthz+​/readyz are never gated,
-    # but EXEMPT_PREFIXES omits them — anonymous probes 302 today; A1 owns).
+    # P69 exempted /healthz/+/readyz/ from the session gate (orchestrators probe
+    # anonymously); authed session retained — still a valid caller, harmless.
     User.objects.filter(username="staging-smoke").delete()
     user = User.objects.create_user("staging-smoke", password="Staging-Smoke-2026!")
     client.force_login(user)
@@ -50,7 +49,14 @@ def test_healthz_200_under_prod_profile(authed_client):
 def test_readyz_200_under_prod_profile(authed_client):
     response = authed_client.get("/readyz/")
     assert response.status_code == 200
-    assert response.json()["database"] is True
+    assert response.json()["database"] == "ok"  # P69 shape (was True)
+
+
+@PRODLIKE
+def test_probes_answer_anonymously_under_prod_profile(client):
+    # P69: orchestrators probe with no session — gate must not 302 them.
+    assert client.get("/healthz/").status_code == 200
+    assert client.get("/readyz/").status_code == 200
 
 
 @PRODLIKE

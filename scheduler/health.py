@@ -1,12 +1,16 @@
-"""Health probes — FaceScope `/api/health` + `/api/ready` pattern.
+"""Health probes — FaceScope `/api/health` + `/api/ready` pattern (P69).
 
 `healthz` is cheap liveness (the process answers). `readyz` additionally proves
 the database answers, bounded and never leaking driver details: 200 only when
 everything the app needs is usable, 503 otherwise. Ops/CI/cron hit these.
+
+Orchestrator contract (P69 degraded mode): liveness failing means the process
+is wedged, so the orchestrator restarts it; readiness 503 means "pull out of
+rotation but keep serving in-flight" — the body names the failed check, so a
+down database never reads as a dead process. Unhealthy dependency is 503,
+never 500.
 """
 from __future__ import annotations
-
-import time
 
 from django.db import connection
 from django.http import JsonResponse
@@ -18,21 +22,23 @@ def healthz(request):
 
 
 def readyz(request):
-    """Readiness: database answers SELECT 1 within the bounded check."""
-    started = time.monotonic()
-    database_ok = False
+    """Readiness: database answers SELECT 1. 200 ok, else 503 degraded."""
+    checks = {"database": "down"}
     try:
+        connection.ensure_connection()
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
-        database_ok = True
-    except Exception:  # noqa: BLE001 — any failure means "not ready"
-        database_ok = False
+        checks["database"] = "ok"
+    except Exception:  # noqa: BLE001 — any failure means "not ready", never 500
+        checks["database"] = "down"
+    ready = all(v == "ok" for v in checks.values())
     return JsonResponse(
         {
-            "status": "ready" if database_ok else "degraded",
-            "database": database_ok,
-            "latency_ms": int((time.monotonic() - started) * 1000),
+            "status": "ok" if ready else "degraded",
+            "service": "scheduler",
+            "database": checks["database"],
+            "checks": checks,
         },
-        status=200 if database_ok else 503,
+        status=200 if ready else 503,
     )

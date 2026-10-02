@@ -71,8 +71,7 @@ def test_readyz_reports_database_readiness(client):
     response = client.get("/readyz/")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ready" and body["database"] is True
-    assert "latency_ms" in body
+    assert body["status"] == "ok" and body["database"] == "ok"  # P69 shape (was ready/True)
 
 
 # --- Default mode (regression guard for the existing suite) -----------------
