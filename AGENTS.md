@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P45 done, A1 + A0 audit) — notify send-side lands.
+  - `scheduler/notify.py`: publish/request-waiting/repair-applied via send_mail + DEFAULT_FROM_EMAIL, zero try/except (fail-loud), call-time `enabled()` (excl. console/dummy). Send-side only — NOT wired to views (P46 hooks: publish_version, reschedule_apply, request_decide/create).
+  - Carried risk: `enabled()` True on default SMTP-with-no-server → P46 must treat no-SMTP-env as disabled; single-address `to` only.
+  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **127 passed, 1 skipped**; check clean. Commit above.
+  - Next: **P46** (A3 notification preferences page + wire the three calls).
 - 2026-10-02 (P44 done, A3 + A0 audit) — teacher my-timetable lands.
   - `/ui/my/` GET: identity mirrors P42 order (linked name → username, via import); published snapshot only (drafts never appear); day/start/end/room/course rows; ICS reuses export_ics with `?teacher=` via shared row filter (CSV untouched); no-published card, never 500; sidebar link outside can_write.
   - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **123 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
