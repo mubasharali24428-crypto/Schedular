@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P46 done, A3 + A0 audit) — notifications wired.
+  - `/ui/notifications/`: effective toggles display (NOTIFY_ON_* settings, default True) + own-email self-service + test-send (errors as messages, never 500). Call sites (publish/apply/request-create): toggle-on AND EMAIL_HOST-set (localhost = unconfigured, resolves P45 risk) AND non-blank user email; failures audited, primary action never breaks.
+  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **132 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P47** (A5 audit retention job + audit viewer).
 - 2026-10-02 (P45 done, A1 + A0 audit) — notify send-side lands.
   - `scheduler/notify.py`: publish/request-waiting/repair-applied via send_mail + DEFAULT_FROM_EMAIL, zero try/except (fail-loud), call-time `enabled()` (excl. console/dummy). Send-side only — NOT wired to views (P46 hooks: publish_version, reschedule_apply, request_decide/create).
   - Carried risk: `enabled()` True on default SMTP-with-no-server → P46 must treat no-SMTP-env as disabled; single-address `to` only.
