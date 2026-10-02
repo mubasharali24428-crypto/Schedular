@@ -150,7 +150,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P73 | A5 | Load test at pilot scale (3 depts, hundreds of requests) | report |
+| P73 | A5 | Load test at pilot scale (3 depts, hundreds of requests) — ✅ DONE 2026-10-02 (**Phase 8 opens**; 300 GETs, 0×500s, p95<4ms) | report |
 | P74 | A1 | DB index review + query-plan pass | explain output |
 | P75 | A3 | N+1 audit via query-count tests | query-count tests |
 | P76 | A1 | Caching layer (trigger-gated: written latency threshold first) | flag-gated tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P72 ✅ (**Phase 7 exits**, P58⏸️ gated) — 2026-10-02. **Next: Phase 8, P73 (Performance & capacity).**
+**Progress:** P01–P73 ✅ (**Phase 8 opens**, P58⏸️ gated) — 2026-10-02. **Next: P74 (DB index review, A1).**
 
 

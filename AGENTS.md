@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P73 done, A5 + A0 audit) — load test opens Phase 8.
+  - 300 mixed GETs (publish/csv/api/my/healthz) through in-process Client, prod profile, 3-dept fixture (ECE added via ORM). p95 0.7–3.6ms, 0×500s, wall 0.61s. Honest limit: in-process ≠ network/WSGI; durable gate = no 500s.
+  - Named verify (A0 re-ran): new → 2 passed (deterministic ×2); check clean. Commit above.
+  - Next: **P74** (A1 DB index review + query-plan pass).
 - 2026-10-02 (P72 done, A5 + A0 audit) — **Phase 7 exits.**
   - `docs/dr_runbook.md` (38 lines): RPO 0 (deploy-path hot-copy) / RTO 15min targets, 4-scenario table, quarterly drill, escalation-by-role. Measured rollback core 0.0094s (~95,000x under RTO). Off-box backup = human action (carried, stated).
   - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
