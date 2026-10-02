@@ -67,12 +67,25 @@ def test_htmx_partials_resolve(client):
         assert response.status_code == 200, partial
 
 
-def test_mutating_forms_carry_csrf(client):
+@pytest.fixture()
+def admin_client(client):
+    from django.contrib.auth.models import User
+
+    User.objects.filter(username="dom-admin").delete()
+    user = User.objects.create_superuser("dom-admin", password="Dom-Admin-2026!")
+    client.force_login(user)
+    yield client
+    client.logout()
+    User.objects.filter(username="dom-admin").delete()
+
+
+def test_mutating_forms_carry_csrf(admin_client):
     # HTMX pattern: CSRF rides hx-headers on <body>, not per-form tokens.
-    body = client.get("/sessions/").content.decode()
+    # Forms render only for writers (P43 hides them from anonymous).
+    body = admin_client.get("/sessions/").content.decode()
     assert "X-CSRFToken" in body
     for page in ("/sessions/", "/rooms/", "/windows/"):
-        response = client.get(page)
+        response = admin_client.get(page)
         assert response.status_code == 200, page
         assert "hx-post" in response.content.decode(), page
 
