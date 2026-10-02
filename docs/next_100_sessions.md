@@ -161,7 +161,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P79 | A5 | Property-based solver invariants (hypothesis — A0 sign; fallback: seeded fuzz loop) | `pytest solver/ -q` |
+| P79 | A5 | Property-based solver invariants (hypothesis — A0 sign; fallback: seeded fuzz loop) — ✅ DONE 2026-10-02 (hypothesis declined; 55 fuzz cases green) | `pytest solver/ -q` |
 | P80 | A5 | Generated-matrix expansion (incl. dual-engine when active) | `pytest tests_e2e/ -q` |
 | P81 | A5 | Browser-level e2e (Playwright — A0 sign; fallback: DOM smoke) | e2e green |
 | P82 | A3+A5 | Accessibility pass (labels, contrast, keyboard) | checklist |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P78 ✅ (**Phase 8 exits**, P58⏸️ gated) — 2026-10-02. **Next: Phase 9, P79 (property-based invariants, A5 — hypothesis needs A0 sign).**
+**Progress:** P01–P79 ✅ (**Phase 9 opens**, P58⏸️ gated) — 2026-10-02. **Next: P80 (matrix expansion, A5).**
 
 

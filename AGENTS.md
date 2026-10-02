@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P79 done, A5 + A0 audit) — property invariants land, Phase 9 opens.
+  - 55 fuzz cases (50 small + 5 medium): placed-always-legal (independent scan), conflicts honest (known session + code), shape, byte-determinism incl. conflicts. Seed 128 caught mid-run asserting full placement — corrected to the true invariant (full placement is a gen property, not solver's).
+  - A0 sign (logged): `hypothesis` DECLINED — gen.py mints the space deterministically, stdlib suffices, zero new deps.
+  - Named verify: new → 55 passed (~29s). Commit above.
+  - Next: **P80** (A5 generated-matrix expansion).
 - 2026-10-02 (P78 done, A0) — **Phase 8 exits.**
   - `docs/capacity_sizing.md`: measured solve scaling (20→0.05s, 100→2.2s, 300→23s, superlinear past 100); rulings (pilot interactive, college publish ~23s tolerable, >300 unmeasured — measure first); DB rows trivial for SQLite. A0 stamp inline.
   - Named verify: doc reviewed against fresh measurements; check clean. Commit above.
