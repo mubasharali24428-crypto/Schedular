@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P39 done, A5 + A0 audit) — **Phase 3 exits.**
+  - `export/repair_analytics.py::trend(events)` (pure, no ORM): rows (created_at, event_type, affected, substitutes) + summary (repairs, total_affected, total_substitutes, escalated_count; missing changes → 0). Test builds rows via the real apply path. `docs/repair_analytics_report.md`: number meanings + worked reading + regen steps.
+  - Named verify (A0 re-ran): new → 2 passed; full e2e **90 passed, 2 skipped**; check clean. Commit above.
+  - Next: **Phase 4** P40 (A3 first-run setup wizard).
 - 2026-10-02 (P38 done, A1 + A0 audit) — bulk teacher-absent lands.
   - One preview/apply call accepts N `instructor_absent` singles (solver already loops a list — zero solver touch) and collapses to ONE `teacher_absent_bulk` row with sorted teacher_ids scope; single-teacher path byte-identical (`teacher_absent`). Explicit bulk-dict form NOT accepted (gate rejects loudly — UI sends N singles).
   - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **98 passed, 1 skipped**; `solver/` **133 passed**; e2e **88 passed, 2 skipped**; check + migrations clean. Commit above.
