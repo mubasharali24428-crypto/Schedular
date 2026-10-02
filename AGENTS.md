@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P75 done, A3 + A0 audit) — N+1 audit lands.
+  - One real N+1 found + fixed: `sections_context` ran `.exists()` per unmapped code → single `values_list` set (budget now constant 6 queries). Rest already bulk (teacher_rows ≤3, _versions ≤2, published-counts ≤4) — pinned so regressions fail loudly.
+  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **178 passed + same 2 pre-existing bulk_events failures** (clean-tree red, seed drift, not P75); check clean. Commit above.
+  - Next: **P76** (A1 caching layer — trigger-gated, needs written latency threshold first).
 - 2026-10-02 (P74 done, A1 + A0 audit) — index review lands.
   - Migration 0012: 5 indexes (section dept+sem, room home_dept, auditlog entity-at DESC, changerequest status, appuser role); prior scans now index seeks, audit ORDER BY loses its TEMP B-TREE. Tests: Meta pins + EXPLAIN name asserts (sqlite-only skips) + row-count behavior.
   - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **174 passed + 2 pre-existing bulk_events failures** (fail identically on clean tree — dev-DB seed drift, not P74); makemigrations/migrate/check clean. Commit above.
