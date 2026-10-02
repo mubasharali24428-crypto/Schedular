@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P56 done, A4 + A0 sign+audit) — Excel ingest opens Phase 6.
+  - `extract_xlsx` reads sheet-1 → text grid → untouched `extract_csv` (byte-identical rows/confidence/flags; blank rows skipped so flag line-numbers are grid positions, documented). `extract_file` dispatches .csv/.xlsx, ValueError otherwise. Fixtures built in-test (no binaries).
+  - A0 sign (logged): openpyxl 3.1.5 installed + pinned in requirements.txt (pure-Python, lighter than pandas; no fallback needed).
+  - Named verify (A0 re-ran): new → 5 passed; `ai/` **81 passed**; check clean. Commit above.
+  - Next: **P57** (A4 ERP dump ingest profiles).
 - 2026-10-02 (P55 done, A0) — **Phase 5 exits.**
   - `docs/integration_contract.md` (37 lines): frozen surfaces (API v1, ICS subscription, webhook, weekly email) + shapes + versioning/deprecation (new major + one-term overlap; additive = no bump) + explicitly-not-contracted list.
   - Named verify: doc reviewed against api.py/webhooks.py/ics_tokens.py/weekly_email.py (shapes match code); `manage.py check` clean. Commit above.

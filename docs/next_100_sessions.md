@@ -123,7 +123,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P56 | A4 | Excel (.xlsx) ingest — new lib (openpyxl) needs A0 sign; fallback: guided CSV-export path | `pytest ai/ -q` |
+| P56 | A4 | Excel (.xlsx) ingest — ✅ DONE 2026-10-02 (**Phase 6 opens**; openpyxl signed+pinned, bridge byte-identical, ai/ 81) | `pytest ai/ -q` |
 | P57 | A4 | ERP dump ingest profiles (column mappings saved per source) | `pytest ai/ -q` |
 | P58 | A4 | Confidence calibration against pilot corrections | `pytest ai/ -q` |
 | P59 | A4 | Assistant tools: `query_timetable`, `explain_placement`, `find_free_slot` (tools-only invariant kept) | tool tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P55 ✅ (**Phase 5 exits**) — 2026-10-02. **Next: Phase 6, P56 (AI lane v2).**
+**Progress:** P01–P56 ✅ (**Phase 6 opens**) — 2026-10-02; ai/ **81 passed**. **Next: P57 (ERP ingest profiles, A4).**
 
 
