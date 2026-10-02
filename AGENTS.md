@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P57 done, A4 + A0 audit) — ingest profiles land.
+  - `ai/profiles.py`: default (=COLUMN_ALIASES, imported) + erp_generic (10-entry starter); resolve() ValueError/None contract; extract_with_profile rewrites headers to canonical then delegates to untouched extract_csv (row logic never forked). P58 needs human-marked corrections before calibration means anything (carried).
+  - Named verify (A0 re-ran): new → 4 passed; `ai/` **85 passed**. Commit above.
+  - Next: **P58** (A4 confidence calibration — needs pilot corrections first; A0 gate-check if none exist).
 - 2026-10-02 (P56 done, A4 + A0 sign+audit) — Excel ingest opens Phase 6.
   - `extract_xlsx` reads sheet-1 → text grid → untouched `extract_csv` (byte-identical rows/confidence/flags; blank rows skipped so flag line-numbers are grid positions, documented). `extract_file` dispatches .csv/.xlsx, ValueError otherwise. Fixtures built in-test (no binaries).
   - A0 sign (logged): openpyxl 3.1.5 installed + pinned in requirements.txt (pure-Python, lighter than pandas; no fallback needed).
