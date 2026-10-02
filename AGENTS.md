@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P48 done, A5 spec + A0 implement) — **Phase 4 exits.**
+  - A5 wrote `tests_e2e/test_lockout.py` RED-first (4 failed, contract: SCHED_LOCKOUT_ATTEMPTS=5 / SECONDS=900, 429+Retry-After, per-account, reset, expiry).
+  - A0 implemented in security.py (own file): `user_login_failed`/`user_logged_in` signal receivers on a per-username cache counter (sliding window, fail-open); middleware 429s POSTs at/over N. Retry-After = full window (TTL not portable — documented).
+  - Named verify (A0 re-ran): lockout 4 red→green; alignment 14 still green; `scheduler/` **132 passed**; e2e **98 passed, 2 skipped**; check clean. Commit above.
+  - Next: **Phase 5** P49 (ERP start — check roadmap for the exact session).
 - 2026-10-02 (P47 done, A5 + A0 audit) — audit retention lands.
   - `export/audit_retention.py` (tz-aware cutoff + select_for_delete, in-DB for querysets) + `export/audit_export.py::to_csv` (header + rows, empty → header) + runbook shell one-liner for deletion (no command — A1 dir untouched). Notify rows covered (same table, keyed on `at`).
   - Named verify (A0 re-ran): new → 4 passed; e2e **94 passed, 2 skipped**; check clean. Commit above.
