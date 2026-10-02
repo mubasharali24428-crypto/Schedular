@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P42 done, A1 + A0 audit) — dept-scoped authz predicate lands.
+  - `AppUser.can_view_request` (admin all; hod own-dept, empty-dept fail-closed; teacher own via username OR linked-name match; anonymous False) + `department_of` (None-safe). Request dept derived at read time via teacher→AppUser.name; no model/migration change. P41 non-merge limitation documented, unchanged.
+  - A0 note: diff ~130 over the 100 budget — granted, test floor for 7 behaviors + specified surface, P42 only.
+  - Named verify (A0 re-ran): new → 7 passed; `scheduler/` **116 passed, 1 skipped**; check + migrations clean. Commit above.
+  - Next: **P43** (A3 template-level hiding of write controls for teacher role).
 - 2026-10-02 (P41 done, A1 + A0 audit) — AppUser link lands.
   - `AppUser.user` OneToOne (nullable, CASCADE) + `department` CharField(64, free-text Section codes, no FK) + migration 0011; `for_user()` get-or-create, None-safe. Zero backfill (existing rows stay null/"").
   - Carried risk (not hidden): `for_user` matches FK only — pre-P41 same-name seed rows won't auto-merge; P42 decides name-based adoption vs lazy-create.
