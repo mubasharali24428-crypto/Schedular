@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P65 done, A1+A5 + A0 touchup) — postgres trigger doc lands.
+  - `docs/postgres_trigger.md` (52 lines, §7 NO-FLIP pattern): SQLite-stays rationale, 3-condition ANY-ONE trigger each with exact measure, post-trigger-only rehearsal (rollback = SQLite file untouched), explicit NON-triggers. Trigger UNFIRED — no migration work.
+  - A0 touchup (logged): "WAL-mode" phrasing implied current config — corrected to stock SQLite + WAL-available-later.
+  - Named verify: doc self-reviewed vs settings.py DATABASES (byte-match); check clean. Commit above.
+  - Next: **P66** (A5 backups + restore drill).
 - 2026-10-02 (P64 done, A5 + A0 audit+docfix) — staging recipe lands.
   - `docs/deploy_staging.md` (52 lines): single-box recipe, exact env vars (EXAMPLE values), HSTS opt-out, blank-token/webhook disabled table. Smoke (5 tests): prod-profile serves + gates (healthz/readyz/login/publish-302/api-401).
   - A0 docfix (logged, zero behavior change): EXEMPT comment claimed health probes never gated — false, anonymous probes 302 under the gate. Comment corrected; P69 owns the orchestrator exemption decision.
