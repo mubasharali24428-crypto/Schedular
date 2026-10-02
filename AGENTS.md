@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P96 gate-check, A0, no code) — pilot launch BLOCKED, correctly.
+  - Needs: a real department's rooms/sessions, official timings, an ERP contact, and a signed P95. None exist — only demo fixtures. Launching against mock data would be theater. Unblocks P96–P100 when the human provides them.
+  - No verify needed (nothing changed). Roadmap marks the block.
+  - Next: **P97** (week-1 monitoring procedure — pilot-gated).
 - 2026-10-02 (P95 done, A0) — go/no-go v2 written, deliberately unsigned.
   - 5 gates each with evidence requirements; decision log records NO-GO default (no pilot department exists — signing without evidence would be fabrication).
   - Named verify: doc reviewed; check clean. Commit above.
