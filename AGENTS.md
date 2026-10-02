@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P44 done, A3 + A0 audit) — teacher my-timetable lands.
+  - `/ui/my/` GET: identity mirrors P42 order (linked name → username, via import); published snapshot only (drafts never appear); day/start/end/room/course rows; ICS reuses export_ics with `?teacher=` via shared row filter (CSV untouched); no-published card, never 500; sidebar link outside can_write.
+  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **123 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P45** (A1 email notifications v1, SMTP-configurable, locmem tests).
 - 2026-10-02 (P43 done, A3 + A0 audit+unblock) — write controls hidden from teacher/guest.
   - `can_write` context var (role in WRITE_ROLES) gates all write controls + Reschedule/Import/Publish nav; grids/published/export/role-card stay visible. Middleware 403 stays the boundary (in-code comment). Teacher New-request/Flag links also hidden — zero teacher actions until P44.
   - A0 unblocks (logged): reschedule_ui e2e pinned anonymous "Preview changes" → admin-login fixture (create/delete + logout restore); stray templates/.DS_Store committed by `git add templates/` → removed.
