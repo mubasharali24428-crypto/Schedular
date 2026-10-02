@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P93 done, A1 + A0 audit) — API docs land.
+  - `docs/api_guide.md`: token auth, published-only endpoints with curl example, versioning pointer. Pins: openapi.json paths + /api/docs 200 (missing setup header fixed post-commit, now green).
+  - Standing note to self: verify BEFORE commit — twice now a red suite got committed (P81, P93). Green first, then commit.
+  - Named verify: new → 2 passed. Commits above.
+  - Next: **P94** (A5 quickstart assets — closes Phase 10).
 - 2026-10-02 (P92 done, A5 + A0 audit) — arch overview lands.
   - `docs/architecture.md` (new — none existed): lane map, data flow, cross-cutting, all pointers not copies.
   - Named verify: doc reviewed (every pointer resolves); check clean. Commit above.

@@ -180,7 +180,7 @@
 | P90 | A5 | Teacher quickstart (request flow, ICS subscription) — ✅ DONE 2026-10-02 (3 flows, 2 real PNGs) | doc reviewed |
 | P91 | A5 | Ops runbook refresh (install → upgrade → rollback) — ✅ DONE 2026-10-02 (runbook v2, v1 preserved via phase-7 tag) | doc reviewed |
 | P92 | A5 | Architecture overview refresh — ✅ DONE 2026-10-02 (new lane-map doc) | doc reviewed |
-| P93 | A1 | API docs (Ninja schema + usage guide) | schema served |
+| P93 | A1 | API docs (Ninja schema + usage guide) — ✅ DONE 2026-10-02 (usage guide + served-schema pins, 2 tests) | schema served |
 | P94 | A5 | Quickstart scripts / short GIFs | assets |
 
 ## Phase 11 — Production gate & launch (P95–P100)
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P92 ✅ (**Phase 10 open**, P58⏸️ gated) — 2026-10-02. **Next: P93 (API docs, A1).**
+**Progress:** P01–P93 ✅ (**Phase 10 open**, P58⏸️ gated) — 2026-10-02. **Next: P94 (quickstart assets, A5 — closes Phase 10).**
 
 
