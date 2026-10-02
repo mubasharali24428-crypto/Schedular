@@ -43,8 +43,8 @@ except Exception:
   echo "${code} ${url}"
   [ "$code" = "200" ] || { echo "FAIL: ${url} returned ${code}"; exit 1; }
 }
-probe http://127.0.0.1:8001/healthz
-probe http://127.0.0.1:8001/readyz
+probe http://127.0.0.1:8001/healthz/
+probe http://127.0.0.1:8001/readyz/
 
 echo "== done =="
 echo "rolled back to ${LATEST} — probe URLs:"

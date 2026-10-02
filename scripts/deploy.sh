@@ -63,10 +63,10 @@ except Exception:
   echo "${code} ${url}"
   [ "$code" = "200" ] || { echo "FAIL: ${url} returned ${code}"; exit 1; }
 }
-probe http://127.0.0.1:8001/healthz
-probe http://127.0.0.1:8001/readyz
+probe http://127.0.0.1:8001/healthz/
+probe http://127.0.0.1:8001/readyz/
 
 echo "== done =="
 echo "deploy complete — probe URLs:"
-echo "  http://127.0.0.1:8001/healthz"
-echo "  http://127.0.0.1:8001/readyz"
+echo "  http://127.0.0.1:8001/healthz/"
+echo "  http://127.0.0.1:8001/readyz/"
