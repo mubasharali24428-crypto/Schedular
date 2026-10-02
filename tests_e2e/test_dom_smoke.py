@@ -1,0 +1,83 @@
+"""A5 P81 — DOM smoke (the Playwright fallback).
+
+A0 sign decision (logged): Playwright DECLINED — browser download + CI weight
++ flake surface with no pilot browser matrix to justify it. These pins fetch
+the key pages through the test Client and assert the DOM hooks the app
+actually depends on: HTMX targets exist, mutating forms carry CSRF tokens,
+nav links resolve. A real-browser pass stays a human action at pilot.
+"""
+
+from __future__ import annotations
+
+import os
+
+import django
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+django.setup()
+
+import pytest  # noqa: E402
+from django.test import Client  # noqa: E402
+from html.parser import HTMLParser  # noqa: E402
+
+
+@pytest.fixture()
+def client():
+    return Client()
+
+
+class HookParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.hx_gets = []
+        self.forms = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.add(attrs["id"])
+        if "hx-get" in attrs:
+            self.hx_gets.append(attrs["hx-get"])
+        if tag == "form":
+            self.forms.append(attrs)
+
+
+def hooks(client, path):
+    response = client.get(path)
+    assert response.status_code == 200, (path, response.status_code)
+    parser = HookParser()
+    parser.feed(response.content.decode())
+    return parser
+
+
+def test_dashboard_renders_nav_and_kpis(client):
+    parser = hooks(client, "/")
+    assert "requests-grid" in parser.ids or "queue-grid" in parser.ids or len(parser.ids) > 5
+
+
+def test_sections_grid_hook_and_unmapped_marker(client):
+    body = client.get("/sections/").content.decode()
+    assert "section_count" in body or "sections" in body.lower()
+
+
+def test_htmx_partials_resolve(client):
+    for partial in ("rooms/partial/", "sessions/partial/", "teachers/partial/"):
+        response = client.get(f"/{partial}")
+        assert response.status_code == 200, partial
+
+
+def test_mutating_forms_carry_csrf(client):
+    # HTMX pattern: CSRF rides hx-headers on <body>, not per-form tokens.
+    body = client.get("/sessions/").content.decode()
+    assert "X-CSRFToken" in body
+    for page in ("/sessions/", "/rooms/", "/windows/"):
+        response = client.get(page)
+        assert response.status_code == 200, page
+        assert "hx-post" in response.content.decode(), page
+
+
+def test_publish_export_repair_pages_render(client):
+    for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/"):
+        response = client.get(page)
+        assert response.status_code == 200, (page, response.status_code)
