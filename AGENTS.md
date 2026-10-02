@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P59 done, A4 + A0 audit) — assistant tools land.
+  - `ai/tools.py` +3 pure helpers (no ORM/files): query_timetable (AND facets, copies out), explain_placement (deterministic template: room-type + window/label + home-dept; never raises), find_free_slot (grid constants mirrored from solver/grid.py, no import). Registry untouched (bulk-row tools aren't LLM-scalar surface).
+  - Carried: free-slot needs a result cap before LLM exposure (P60 owns it).
+  - Named verify (A0 re-ran): new → 5 passed; `ai/` **90 passed**. Commit `9c9b641`.
+  - Next: **P60** (A4 limits hardening + 50-prompt eval set).
 - 2026-10-02 (P58 gate-check, A0, no code) — confidence calibration NOT built: needs human-marked pilot corrections, none exist (only demo fixtures in ai/samples/). Calibrating against zero data would be fabrication. Restated: build after the pilot produces marked ingest mistakes. No verify needed (nothing changed).
   - Next: **P59** (A4 assistant tools: query_timetable, explain_placement, find_free_slot).
 - 2026-10-02 (P57 done, A4 + A0 audit) — ingest profiles land.
