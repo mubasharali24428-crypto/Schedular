@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P53 done, A1 + A0 audit) — webhook sender lands (unwired).
+  - `scheduler/webhooks.py`: sign + fire_publish (HMAC sha256, 5s timeout, blank URL → False, blank secret → ValueError, network/non-2xx → False fail-safe). Wiring deferred (P45→P46 precedent); hook: publish_version after audit/notify; caller supplies `total`.
+  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **156 passed, 1 skipped**; check clean. Commit above.
+  - Next: **P54** (A5 weekly export email).
 - 2026-10-02 (P52 done, A1 + A0 audit) — erp sync checker lands.
   - `erp_sync_check` (same CSV shape as backfill): MISSING/MISMATCH (both values)/ORPHAN + summary; `--confirm` refused (checker never writes); unknown-entity/dup lines rejected, first-wins. Read-only by construction (no AuditLog either).
   - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **151 passed, 1 skipped**; check clean. Commit above.
