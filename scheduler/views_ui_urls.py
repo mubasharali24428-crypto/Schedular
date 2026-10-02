@@ -28,6 +28,7 @@ urlpatterns = [
     path("requests/create/", views.request_create, name="request_create"),
     path("requests/<int:pk>/approve/", views.request_decide, {"status": "approved"}, name="request_approve"),
     path("requests/<int:pk>/reject/", views.request_decide, {"status": "rejected"}, name="request_reject"),
+    path("my/", views.my_timetable, name="my_timetable"),
     path("publish/", views.publish_page, name="publish_page"),
     path("publish/<int:pk>/", views.publish_version, name="publish"),
     path("publish/<int:pk>/archive/", views.archive_version, name="archive"),

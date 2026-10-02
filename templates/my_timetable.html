@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}My timetable — Scheduler{% endblock %}
+{% block content %}
+<h2 class="text-2xl font-bold text-gray-900 mb-6">My timetable</h2>
+{% if not version %}
+<div class="card">
+  <p class="text-gray-600">no published timetable yet — once an admin publishes a draft, your blocks appear here.</p>
+</div>
+{% else %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">Your blocks ({{ rows|length }})</h3>
+    {% if teacher_name %}<a class="btn btn-outline text-sm" href="{% url 'ui:export_ics' %}?teacher={{ teacher_name|urlencode }}">Download ICS</a>{% endif %}
+  </div>
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Room</th><th>Course</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td>{{ r.day }}</td><td>{{ r.start }}</td><td>{{ r.end }}</td><td>{{ r.room }}</td><td>{{ r.course }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-gray-500 text-sm">No blocks assigned to you in the published timetable.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

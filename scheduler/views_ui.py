@@ -38,7 +38,7 @@ from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
-from scheduler.reschedule_api import RescheduleError, apply, preview  # S11-R4 repair flow
+from scheduler.reschedule_api import RescheduleError, apply, preview, published_version  # S11-R4 repair flow
 from scheduler.rules_api import validate_session, validate_window
 from scheduler.security import WRITE_ROLES, audit_context, role_of  # actor+IP for the request (FaceScope audit pattern)
 from solver.types import ContractError  # plan-gate errors surface as admin messages, not 500s
@@ -518,6 +518,7 @@ def export_ics(request):
             "format": "ICS", "rows": 0, "version": "draft",
             "note": "nothing published yet — publish a draft first, then export",
         })
+    saved = _only_teacher(saved, request.GET.get("teacher"))
     audit("export", "TimetableVersion", label, f"{len(saved)} rows as ICS")
     response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
@@ -861,6 +862,47 @@ def disruptions_page(request):
     events = list(version.disruption_events.all())
     return render(request, "disruptions.html", {"version": version, "events": events,
                                                "can_write": _can_write(request)})
+
+
+# --- P44: teacher "my timetable" (/ui/my/) -----------------------------------
+
+def _teacher_names(user) -> list:
+    """Caller-owned teacher names in P42 match order: linked AppUser.name, then auth username."""
+    try:
+        linked = (AppUser.for_user(user).name or "").strip()  # None-safe: anonymous raises, caught below
+    except Exception:
+        linked = ""
+    try:
+        username = (user.get_username() if hasattr(user, "get_username") else "") or ""
+    except Exception:
+        username = ""
+    return list(dict.fromkeys(name for name in (linked, username) if name))
+
+
+def my_timetable(request):
+    """GET-only: the caller's own blocks from the published snapshot (never drafts)."""
+    try:
+        version = published_version(request.GET.get("semester") or None, request.GET.get("department") or None)
+    except RescheduleError:
+        version = None
+    names, rows = _teacher_names(getattr(request, "user", None)), []
+    if version is not None and names:
+        owned, sessions = set(names), {s.code: s for s in Session.objects.all()}
+        for a in version.assignments.all():
+            session = sessions.get(a.session_id)
+            if session is not None and (session.teacher or "") in owned:
+                rows.append({"day": DAY_NAMES[a.day] if 0 <= a.day <= 6 else a.day, "start": a.start,
+                             "end": a.end, "room": a.room_id, "course": session.course})
+    return render(request, "my_timetable.html", {"can_write": _can_write(request), "version": version,
+                                                "rows": rows, "teacher_name": names[0] if names else ""})
+
+
+def _only_teacher(rows: list, teacher) -> list:
+    """Per-teacher slice of published rows (?teacher=); empty teacher = whole term."""
+    if not (teacher or "").strip():
+        return rows
+    owners = {s.code: (s.teacher or "") for s in Session.objects.all()}
+    return [row for row in rows if owners.get(row.get("session_id", row.get("session", ""))) == teacher.strip()]
 
 
 # --- P40: first-run setup wizard (/setup/) -----------------------------------
