@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P54 done, A5 + A0 audit) — weekly export email lands.
+  - `export/weekly_email.py::send_weekly(rows, label, recipients)` (pure, P39 style — zero export/→scheduler imports): one message, CSV+ICS attachments, {sent,label,rows,to}; disabled (no recipients/localhost host/no rows) → sent False; fail-safe False on send error (P53 posture). Operator-run via docstring shell line (no cron).
+  - Named verify (A0 re-ran): new → 5 passed; e2e **103 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P55** (A0 integration contract freeze doc — closes Phase 5).
 - 2026-10-02 (P53 done, A1 + A0 audit) — webhook sender lands (unwired).
   - `scheduler/webhooks.py`: sign + fire_publish (HMAC sha256, 5s timeout, blank URL → False, blank secret → ValueError, network/non-2xx → False fail-safe). Wiring deferred (P45→P46 precedent); hook: publish_version after audit/notify; caller supplies `total`.
   - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **156 passed, 1 skipped**; check clean. Commit above.
