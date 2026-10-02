@@ -91,6 +91,14 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P98 gate-check, A0, no code) — feedback triage GATED, correctly.
+  - Zero pilot feedback exists (only demo fixtures); triaging nothing would be fabrication — same precedent as P58. Unblocks when week-1 log has entries.
+  - No verify needed (nothing changed).
+  - Next: **P99** (week-2 review template — no data yet).
+- 2026-10-02 (P97 done, A5 + A0 audit) — monitoring procedure ready, log empty.
+  - 5 daily checks + triage loop + empty log table that starts at P96. Nothing to operate yet — stated, not hidden.
+  - Named verify: doc reviewed (all pointers resolve); check clean. Commit above.
+  - Next: **P98** (feedback triage — no feedback exists; gate-check).
 - 2026-10-02 (P96 gate-check, A0, no code) — pilot launch BLOCKED, correctly.
   - Needs: a real department's rooms/sessions, official timings, an ERP contact, and a signed P95. None exist — only demo fixtures. Launching against mock data would be theater. Unblocks P96–P100 when the human provides them.
   - No verify needed (nothing changed). Roadmap marks the block.
