@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P60 done, A4 + A0 audit) — caps + eval set land.
+  - `ai/limits.py`: MAX_FREE_SLOTS=50 + cap_free_slots + cap_rows(100) + check_budget(20) — pure, non-mutating. `ai/eval_prompts.py`: 50 static rows (tt-15/pe-10/fs-10/oos-8/amb-7); integrity tests only (no LLM router — documented).
+  - Carried (P61 must enforce): cap lives at the limits boundary, NOT inside find_free_slot — direct-LLM exposure must route through cap_free_slots.
+  - Named verify (A0 re-ran): new → 9 passed; `ai/` **99 passed**. Commit above.
+  - Next: **P61** (A4 prompt versioning + golden demo refresh — must enforce the cap boundary).
 - 2026-10-02 (P59 done, A4 + A0 audit) — assistant tools land.
   - `ai/tools.py` +3 pure helpers (no ORM/files): query_timetable (AND facets, copies out), explain_placement (deterministic template: room-type + window/label + home-dept; never raises), find_free_slot (grid constants mirrored from solver/grid.py, no import). Registry untouched (bulk-row tools aren't LLM-scalar surface).
   - Carried: free-slot needs a result cap before LLM exposure (P60 owns it).

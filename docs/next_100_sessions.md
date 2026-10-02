@@ -127,7 +127,7 @@
 | P57 | A4 | ERP dump ingest profiles (column mappings saved per source) — ✅ DONE 2026-10-02 (default + erp_generic, ai/ 85) | `pytest ai/ -q` |
 | P58 | A4 | Confidence calibration against pilot corrections — ⏸️ GATED 2026-10-02 (no pilot corrections exist; build after marked mistakes arrive) | gate-check, no code |
 | P59 | A4 | Assistant tools: `query_timetable`, `explain_placement`, `find_free_slot` (tools-only invariant kept) — ✅ DONE 2026-10-02 (pure helpers, ai/ 90) | tool tests |
-| P60 | A4 | Assistant limits hardening + 50-prompt eval set | eval report |
+| P60 | A4 | Assistant limits hardening + 50-prompt eval set — ✅ DONE 2026-10-02 (caps + static set, ai/ 99) | eval report |
 | P61 | A4 | Prompt versioning + golden demo refresh | demo green |
 | P62 | A5 | MOCK-label disclaimer audit across every surface (UI, exports, assistant) | checklist |
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P59 + P58⏸️(gated, no pilot data) — 2026-10-02; ai/ **90 passed**. **Next: P60 (limits + eval set, A4).**
+**Progress:** P01–P60 + P58⏸️(gated) — 2026-10-02; ai/ **99 passed**. **Next: P61 (prompt versioning, A4).**
 
 
