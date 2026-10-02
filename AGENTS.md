@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P63 done, A1 + A0 audit) — hardening pass 2 opens Phase 7.
+  - No pilot running → zero pilot findings used (not fabricated): audited via `check --deploy` (1 warning W004 → 0). Fixes: HSTS default 1yr (opt-out 0), SESSION_COOKIE_AGE, UPLOAD_FIELDS cap, CSRF origins from ALLOWED_HOSTS, ADMINS/MANAGERS env, console-INFO LOGGING. All env-overridable, dev identical.
+  - Carried risk: HSTS=1yr prod-default — plain-HTTP hosts must opt out or browsers force HTTPS.
+  - Named verify (A0 re-ran): new → 3 passed; `scheduler/` **159 passed**; `--deploy` clean; check clean. Commit above.
+  - Next: **P64** (A5 staging env + deploy doc).
 - 2026-10-02 (P62 done, A5 audit + A0 repairs) — **Phase 6 exits.**
   - A5 audit found 4 gaps (import preview, export page, export bytes, P55 contract) as red assertions.
   - A0 repairs (logged): one-line MOCK notes on import + export pages; provenance note in P55 contract (stamped); export BYTES stay machine-clean BY DESIGN (frozen shapes; CSV comments break parsers) — pinned by test, not weakened.

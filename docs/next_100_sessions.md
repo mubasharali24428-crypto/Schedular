@@ -135,7 +135,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P63 | A1 | Production settings hardening pass 2 (driven by pilot findings) | `manage.py check` + tests |
+| P63 | A1 | Production settings hardening pass 2 (no pilot findings — --deploy audit) — ✅ DONE 2026-10-02 (**Phase 7 opens**; W004→0, scheduler 159) | `manage.py check` + tests |
 | P64 | A5 | Staging environment (single box) + deploy doc | staging smoke green |
 | P65 | A1+A5 | Postgres migration (trigger-gated): trigger doc first, then rehearsal on a copy | rehearsal log |
 | P66 | A5 | Backups + restore drill (hot-copy / pg_dump path) | restore verified |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P62 ✅ (**Phase 6 exits**, P58⏸️ gated) — 2026-10-02; e2e **111 passed, 2 skipped**. **Next: Phase 7, P63 (Deployment & ops).**
+**Progress:** P01–P63 ✅ (**Phase 7 opens**, P58⏸️ gated) — 2026-10-02; scheduler **159 passed**. **Next: P64 (staging env, A5).**
 
 
