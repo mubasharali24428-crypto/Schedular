@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P89 done, A5 + A0 audit) — admin guide lands, Phase 10 opens.
+  - 5 real screenshots (headless Chrome, scratch server, dev seed) + per-page workflows; regen steps in the doc. Server stopped after capture.
+  - Named verify: PNGs valid 1280×800; check clean. Commit above.
+  - Next: **P90** (A5 teacher quickstart).
 - 2026-10-02 (P88 done, A0) — **Phase 9 exits.**
   - `docs/release_checklist_v2.md`: ordered pre-release gates (deploy-check, 4 suites, bench, migration rehearsal, rollback drill, backups, secrets, probes) + deploy/rollback commands + tag process (phase tags on log commits, semver from pilot launch, never move a tag). Tags created: phase-7 → 41b3252, phase-8 → 50f5520, phase-9 → P88 commit.
   - Named verify: tags resolve to the three phase-exit log commits; check clean. Commit above.

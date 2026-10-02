@@ -176,7 +176,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P89 | A5 | Admin training guide (real screenshots) | doc reviewed |
+| P89 | A5 | Admin training guide (real screenshots) — ✅ DONE 2026-10-02 (5 real PNGs + workflows) | doc reviewed |
 | P90 | A5 | Teacher quickstart (request flow, ICS subscription) | doc reviewed |
 | P91 | A5 | Ops runbook refresh (install → upgrade → rollback) | doc reviewed |
 | P92 | A5 | Architecture overview refresh | doc reviewed |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P88 ✅ (**Phase 9 exits**, P58⏸️ gated) — 2026-10-02. **Next: Phase 10, P89 (admin training guide, A5).**
+**Progress:** P01–P89 ✅ (**Phase 10 opens**, P58⏸️ gated) — 2026-10-02. **Next: P90 (teacher quickstart, A5).**
 
 
