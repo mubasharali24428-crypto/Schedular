@@ -33,6 +33,7 @@ from export.build import to_csv as export_to_csv  # A5's; UI never implements ex
 from export.formats import build_ics as export_to_ics  # A5's; UI never implements export
 from export.formats import build_pdf_html as export_to_pdf  # A5's; UI never implements export
 from scheduler.assignments_api import solve_and_store, solver_request_from_db
+from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
@@ -597,6 +598,19 @@ def export_ics(request):
         })
     saved = _only_teacher(saved, request.GET.get("teacher"))
     audit("export", "TimetableVersion", label, f"{len(saved)} rows as ICS")
+    response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
+    return response
+
+
+def export_ics_subscribed(request, token):
+    """P51 A0 wiring: sessionless per-teacher ICS via signed token (calendar apps can't log in)."""
+    teacher = teacher_from(token)
+    label, saved = _saved_assignments()
+    if not teacher or label is None:
+        return HttpResponse(status=404)
+    saved = _only_teacher(saved, teacher)
+    audit("export", "TimetableVersion", label, f"subscribed ICS for {teacher}: {len(saved)} rows")
     response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
     return response

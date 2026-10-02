@@ -37,6 +37,8 @@ urlpatterns = [
     path("export/csv/", views.export_csv, name="export_csv"),
     path("export/pdf/", views.export_pdf, name="export_pdf"),
     path("export/ics/", views.export_ics, name="export_ics"),
+    # P51: signed per-teacher subscription (sessionless; token is the auth).
+    path("my/ics/<str:token>/", views.export_ics_subscribed, name="my_ics_subscribed"),
     path("reschedule/", views.reschedule_page, name="reschedule_page"),
     path("reschedule/preview/", views.reschedule_preview, name="reschedule_preview"),
     path("reschedule/apply/", views.reschedule_apply, name="reschedule_apply"),
