@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P74 done, A1 + A0 audit) — index review lands.
+  - Migration 0012: 5 indexes (section dept+sem, room home_dept, auditlog entity-at DESC, changerequest status, appuser role); prior scans now index seeks, audit ORDER BY loses its TEMP B-TREE. Tests: Meta pins + EXPLAIN name asserts (sqlite-only skips) + row-count behavior.
+  - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **174 passed + 2 pre-existing bulk_events failures** (fail identically on clean tree — dev-DB seed drift, not P74); makemigrations/migrate/check clean. Commit above.
+  - Next: **P75** (A3 N+1 audit via query-count tests).
 - 2026-10-02 (P73 done, A5 + A0 audit) — load test opens Phase 8.
   - 300 mixed GETs (publish/csv/api/my/healthz) through in-process Client, prod profile, 3-dept fixture (ECE added via ORM). p95 0.7–3.6ms, 0×500s, wall 0.61s. Honest limit: in-process ≠ network/WSGI; durable gate = no 500s.
   - Named verify (A0 re-ran): new → 2 passed (deterministic ×2); check clean. Commit above.
