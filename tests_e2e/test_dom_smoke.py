@@ -56,6 +56,13 @@ def test_dashboard_renders_nav_and_kpis(client):
     assert "requests-grid" in parser.ids or "queue-grid" in parser.ids or len(parser.ids) > 5
 
 
+def test_dashboard_shows_all_five_kpis(client):
+    html = client.get("/").content.decode()
+    for kpi in ("kpi-sections", "kpi-rooms", "kpi-sessions", "kpi-windows", "kpi-requests"):
+        assert kpi in html, kpi
+    assert "Upcoming Sessions" not in html
+
+
 def test_sections_grid_hook_and_unmapped_marker(client):
     body = client.get("/sections/").content.decode()
     assert "section_count" in body or "sections" in body.lower()

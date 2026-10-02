@@ -22,10 +22,18 @@
     <div class="text-sm text-gray-500">Sessions</div>
     <div class="text-3xl font-semibold" id="kpi-sessions">{{ kpi.sessions }}</div>
   </div>
+  <div class="card">
+    <div class="text-sm text-gray-500">Room windows</div>
+    <div class="text-3xl font-semibold" id="kpi-windows">{{ kpi.windows }}</div>
+  </div>
+  <div class="card">
+    <div class="text-sm text-gray-500">Pending requests</div>
+    <div class="text-3xl font-semibold" id="kpi-requests">{{ kpi.requests }}</div>
+  </div>
 </div>
 
 <div class="card">
-  <h3 class="text-lg font-medium mb-4">Upcoming Sessions</h3>
+  <h3 class="text-lg font-medium mb-4">Sessions at a glance</h3>
   <div id="sessions-list" hx-get="{% url 'ui:sessions_partial' %}" hx-trigger="load" hx-swap="innerHTML">
     <p class="text-gray-500 text-sm">Loading…</p>
   </div>
