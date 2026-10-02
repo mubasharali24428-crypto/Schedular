@@ -580,6 +580,7 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict) -> dict:
         session_id = row.get("session_id", row.get("session", ""))
         blocks.append({
             "day": day, "row": slot + 2, "span": span,
+            "session_id": session_id,
             "title": courses.get(session_id, session_id),
             "subtitle": f"{row.get('start')}-{row.get('end')} · {room_id}",
             "kind": room_types.get(room_id, "theory"),
@@ -764,6 +765,18 @@ def reschedule_preview(request):
     context["display_changes"] = _display_changes(plan)
     total = plan["stats"]["total"]
     context["change_rate"] = round(100 * plan["stats"]["changed"] / total) if total else 0
+    # Phase B: before/after mini-grids (same component as /grid/); moved
+    # blocks outlined via wg-changed. Two bulk lookups, no per-row queries.
+    _, saved = _saved_assignments()
+    courses = {s.code: s.course for s in Session.objects.all()}
+    room_types = {r.code: r.type for r in Room.objects.all()}
+    changed_ids = {c["session_id"] for c in plan["changes"]}
+    context["grid_before"] = build_weekgrid(saved or [], courses, room_types)
+    grid_after = build_weekgrid(plan["assignments"], courses, room_types)
+    for block in grid_after["blocks"]:
+        if block["session_id"] in changed_ids:
+            block["changed"] = True
+    context["grid_after"] = grid_after
     audit(
         "reschedule_preview",
         "TimetableVersion",

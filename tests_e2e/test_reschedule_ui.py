@@ -65,6 +65,16 @@ def test_preview_post_returns_kpi_partial(client):
     assert "blocks changed" in body
 
 
+def test_preview_shows_before_after_grids(client):
+    room, day = _snapshot_room_day()
+    body = client.post(
+        reverse("ui:reschedule_preview"), {"kind": "room_unavailable", "room": room, "day": day}
+    ).content.decode()
+    assert "Before" in body and "After" in body
+    assert body.count("wg-block") >= 2
+    assert "wg-changed" in body
+
+
 def test_preview_with_unknown_room_shows_error_not_500(client):
     response = client.post(
         reverse("ui:reschedule_preview"), {"kind": "room_unavailable", "room": "GHOST", "day": 0}

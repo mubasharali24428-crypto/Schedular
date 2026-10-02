@@ -8,7 +8,7 @@
   {% for day in grid.days %}<div class="wg-dayhead">{{ day.name }}</div>{% endfor %}
   {% for slot in grid.slots %}<div class="wg-slot">{{ slot }}</div>{% endfor %}
   {% for block in grid.blocks %}
-  <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}"
+  <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}{% if block.changed %} wg-changed{% endif %}"
      style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
      {% if block.url %}href="{{ block.url }}"{% else %}href="#" onclick="return false"{% endif %}
      title="{{ block.title }} — {{ block.subtitle }}">

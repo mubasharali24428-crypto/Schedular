@@ -431,3 +431,6 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .wg-title { font-weight: 600; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wg-sub { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wg-sub-badge { font-size: 0.68rem; color: var(--primary-600); font-weight: 600; }
+
+/* Phase B: moved blocks outlined in the repair after-grid. */
+.wg-block.wg-changed { outline: 2px solid var(--primary-600); outline-offset: 1px; }

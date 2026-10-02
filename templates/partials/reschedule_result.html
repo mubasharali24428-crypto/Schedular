@@ -9,6 +9,19 @@
     <span class="badge reschedule-kpi">{{ plan.stats.changed }} of {{ plan.stats.total }} blocks changed ({{ change_rate }}%)</span>
   </div>
 
+  {% if grid_before and grid_after %}
+  <div class="grid grid-cols-2 gap-4 mb-4">
+    <div>
+      <h4 class="text-sm font-medium mb-2">Before</h4>
+      {% include "partials/weekgrid.html" with grid=grid_before %}
+    </div>
+    <div>
+      <h4 class="text-sm font-medium mb-2">After</h4>
+      {% include "partials/weekgrid.html" with grid=grid_after %}
+    </div>
+  </div>
+  {% endif %}
+
   {% if display_changes %}
   <div class="table-scroll">
 <table class="table text-sm mb-4">
