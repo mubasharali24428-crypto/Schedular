@@ -168,7 +168,7 @@
 | P83 | A3 | 360px + tablet pass round 2 — ✅ DONE 2026-10-02 (table-scroll on 13 tables, 3 pins; devices = pilot human check) | checklist |
 | P84 | A5 | Contract harness v2 (reschedule + substitute shapes) — ✅ DONE 2026-10-02 (event/plan/change/event-row shapes, 3 tests) | contract tests |
 | P85 | A5 | Security checklist v2 + dependency audit — ✅ DONE 2026-10-02 (pip-audit clean, 13 controls mapped, 2 pins) | report |
-| P86 | A5 | Migration rehearsal on a prod-like DB copy | rehearsal log |
+| P86 | A5 | Migration rehearsal on a prod-like DB copy — ✅ DONE 2026-10-02 (fresh + parity drills, 2 tests) | rehearsal log |
 | P87 | A5 | Rollback drill (publish rollback + code rollback) | drill log |
 | P88 | A0 | Release checklist v2 + versioning/tag process | stamped |
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P85 ✅ (**Phase 9 open**, P58⏸️ gated) — 2026-10-02. **Next: P86 (migration rehearsal, A5).**
+**Progress:** P01–P86 ✅ (**Phase 9 open**, P58⏸️ gated) — 2026-10-02. **Next: P87 (rollback drill, A5).**
 
 

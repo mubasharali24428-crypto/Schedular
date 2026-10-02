@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P86 done, A5 + A0 audit) — migration rehearsal lands.
+  - Two drills on scratch copies (live DB untouched): fresh tree migrates from zero + `--check` clean; prod-copy migrates with row parity across all 10 tables. Rehearsal log lives in the test docstring.
+  - Named verify: new → 2 passed. Commit above.
+  - Next: **P87** (A5 rollback drill — publish + code rollback).
 - 2026-10-02 (P85 done, A5 + A0 audit) — security checklist v2 lands.
   - `pip-audit -r requirements.txt`: no known vulnerabilities. `docs/security_checklist_v2.md`: 13 controls each naming its enforcing test + human-owned opens. Pins: always-on flags + `--deploy` clean under prod env.
   - Named verify: new → 2 passed. Commit above.
