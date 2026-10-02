@@ -7,6 +7,8 @@ here structurally rather than by asking the model nicely: every spec carries
 
 Conflict codes are deliberately *not* enumerated here — they arrive as data in the
 solver result, so A4 cannot drift out of sync with the lane that mints them.
+Tools-only invariant (P59): the helpers below are pure functions over passed-in
+dicts/lists — no ORM, no file writes, inputs never mutated.
 """
 
 from __future__ import annotations
@@ -131,3 +133,88 @@ def validate_tool_call(name: str, args: dict) -> dict:
         if hour < 8 or hour > 17:
             problems.append("start must fall between 08:00 and 17:59")
     return {"ok": not problems, "problems": problems, "tool": tool}
+
+
+# P59 read/explain helpers — pure functions over passed-in rows/requests (no ORM, no writes).
+# Grid constants mirrored from solver/grid.py (A4 must not import cross-lane: duplicate, don't depend).
+_DAY_START_MIN, _DAY_END_MIN, _SLOT_MIN, _FREE_DAYS = 8 * 60, 18 * 60, 30, (0, 1, 2, 3, 4)
+
+
+def query_timetable(rows, teacher=None, day=None, room=None) -> list:
+    """READ-only facet filter over published Assignment-shaped rows (AND-combined)."""
+    found = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        if teacher is not None and row.get("teacher", row.get("teacher_id")) != teacher:
+            continue
+        if day is not None and row.get("day") != day:
+            continue
+        if room is not None and row.get("room_id", row.get("room")) != room:
+            continue
+        found.append(dict(row))
+    return found
+
+
+def explain_placement(row, request) -> str:
+    """Deterministic WHY sentence (template, never an LLM call); bad input -> message, never raises."""
+    if not isinstance(row, dict) or not isinstance(request, dict):
+        return "I cannot explain this placement: missing placement or timetable context."
+    session_id, room_id, day, start, end = (row.get(k) for k in ("session_id", "room_id", "day", "start", "end"))
+    if not session_id or not room_id or day is None or not start or not end:
+        return "I cannot explain this placement: the row is missing session, room, day, or time."
+    session = next((s for s in request.get("sessions") or [] if isinstance(s, dict) and s.get("id") == session_id), None)
+    room = next((r for r in request.get("rooms") or [] if isinstance(r, dict) and r.get("id") == room_id), None)
+    if session is None or room is None:
+        missing = "session %r" % (session_id,) if session is None else "room %r" % (room_id,)
+        return "I cannot explain this placement: unknown %s." % missing
+    need, got = session.get("required_room_type", session.get("room_type")), room.get("type")
+    type_bit = ("room %s is %s, matching the %s requirement" % (room_id, got, need) if need and got == need else
+                "room %s is %s but the session needs %s" % (room_id, got, need) if need and got else
+                "no room-type requirement recorded (room %s is %s)" % (room_id, got or "unknown type"))
+    group = session.get("windows_group")
+    window = next((w for w in room.get("windows") or [] if isinstance(w, dict)
+                   and (group is None or str(w.get("applies_to", "")).split(":")[-1] == str(group).split(":")[-1])
+                   and day in (w.get("days") or ()) and start >= w.get("start", "") and end <= w.get("end", "")), None)
+    window_bit = ("no window group recorded for this session" if group is None else
+                  "fits the %s window (%s-%s on day %s)" % (group, window["start"], window["end"], day) if window else
+                  "no %s window covers day %s %s-%s here" % (group, day, start, end))
+    home, dept = room.get("home_dept"), session.get("dept", session.get("department"))
+    home_bit = ("in its home department (%s)" % dept if home and dept and home == dept else
+                "outside its home department (session %s, room home %s; preference only, never a block)" % (dept, home)
+                if home and dept else "no home-department preference recorded")
+    return "%s sits on day %s %s-%s in %s: %s; %s; %s." % (session.get("course", session_id), day, start, end,
+                                                              room_id, type_bit, window_bit, home_bit)
+
+
+def _to_minutes(hhmm):
+    try:
+        hours, minutes = str(hhmm).split(":")
+        return int(hours) * 60 + int(minutes)
+    except (ValueError, AttributeError): return None
+
+
+def find_free_slot(rows, rooms, duration_min, day=None, room_type=None) -> list:
+    """READ-only free grid cells fitting duration_min on the 08:00-18:00 30-min grid."""
+    bad_duration = not isinstance(duration_min, int) or isinstance(duration_min, bool) or duration_min <= 0
+    if bad_duration or duration_min % _SLOT_MIN or duration_min > _DAY_END_MIN - _DAY_START_MIN:
+        return []
+    days = (day,) if day is not None else _FREE_DAYS
+    if any(d not in range(7) for d in days):
+        return []
+    free = []
+    candidates = [r for r in rooms or [] if isinstance(r, dict) and (room_type is None or r.get("type") == room_type)]
+    for d in days:
+        for r in candidates:
+            busy = []
+            for row in rows or []:
+                if not isinstance(row, dict) or row.get("day") != d or row.get("room_id", row.get("room")) != r.get("id"):
+                    continue
+                s, e = _to_minutes(row.get("start")), _to_minutes(row.get("end"))
+                if s is not None and e is not None and e > s:
+                    busy.append((s, e))
+            for s in range(_DAY_START_MIN, _DAY_END_MIN - duration_min + 1, _SLOT_MIN):
+                if not any(s < e and b < s + duration_min for b, e in busy):
+                    free.append({"day": d, "room_id": r.get("id"), "start": "%02d:%02d" % (s // 60, s % 60),
+                                 "end": "%02d:%02d" % ((s + duration_min) // 60, (s + duration_min) % 60)})
+    return free
