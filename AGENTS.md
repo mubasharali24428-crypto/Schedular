@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P52 done, A1 + A0 audit) — erp sync checker lands.
+  - `erp_sync_check` (same CSV shape as backfill): MISSING/MISMATCH (both values)/ORPHAN + summary; `--confirm` refused (checker never writes); unknown-entity/dup lines rejected, first-wins. Read-only by construction (no AuditLog either).
+  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **151 passed, 1 skipped**; check clean. Commit above.
+  - Next: **P53** (A1 publish webhook, HMAC-signed).
 - 2026-10-02 (P51 done, A1 + A0 wiring+audit) — signed ICS subscriptions land.
   - `scheduler/ics_tokens.py`: TimestampSigner salt teacher-ics, TTL 365d default, BadSignature/expired/blank → None.
   - A0 wiring (logged): `export_ics_subscribed` view + `my/ics/<token>/` route + `/my/ics/` gate exemption (calendar apps can't log in; token is the auth). Signing ≠ encryption noted in module docstring.
