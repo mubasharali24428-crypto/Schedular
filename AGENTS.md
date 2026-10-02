@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P78 done, A0) — **Phase 8 exits.**
+  - `docs/capacity_sizing.md`: measured solve scaling (20→0.05s, 100→2.2s, 300→23s, superlinear past 100); rulings (pilot interactive, college publish ~23s tolerable, >300 unmeasured — measure first); DB rows trivial for SQLite. A0 stamp inline.
+  - Named verify: doc reviewed against fresh measurements; check clean. Commit above.
+  - Next: **Phase 9** P79 (property-based solver invariants — needs A0 lib sign for hypothesis, else seeded fuzz fallback).
 - 2026-10-02 (P77 done, A5 + A0 audit) — bench gets teeth + its own CI job.
   - `bench/baseline.json` committed (6 cases, deterministic placed/conflicts/score verified ×2 runs); new guard test fails on quality drift (wall_s recorded, never asserted — CI runners are noisy). CI: separate `bench` job, artifact per push, 30d retention; main suite `--ignore`s the harness (was double-running).
   - A0 note (logged): narrowed `.gitignore` `bench/` → the two generated artifacts so the baseline tracks; history/latest stay ignored.
