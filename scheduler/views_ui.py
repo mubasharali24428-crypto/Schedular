@@ -162,8 +162,10 @@ def sections_context(semester: str | None = None) -> list:
                       "department": section.department, "section_count": counts.get(section.code, 0),
                       "published_blocks": published.get(section.code, 0)})
     # Section codes that only exist inside sessions are shown too, marked as unmapped.
+    # P75: one query for all known codes — the old per-code .exists() was an N+1.
+    known = set(Section.objects.values_list("code", flat=True))
     for code, count in sorted(counts.items()):
-        if not Section.objects.filter(code=code).exists():
+        if code not in known:
             rows.append({"id": None, "name": code, "semester": "—", "department": "—", "section_count": count})
     return rows
 
