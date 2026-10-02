@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P85 done, A5 + A0 audit) — security checklist v2 lands.
+  - `pip-audit -r requirements.txt`: no known vulnerabilities. `docs/security_checklist_v2.md`: 13 controls each naming its enforcing test + human-owned opens. Pins: always-on flags + `--deploy` clean under prod env.
+  - Named verify: new → 2 passed. Commit above.
+  - Next: **P86** (A5 migration rehearsal on a prod-like DB copy).
 - 2026-10-02 (P84 done, A5 + A0 audit) — contract harness v2 lands.
   - Pins repair surface: per-kind event dicts, plan rows (base keys + always-present substitute_teacher; part_index split-only — corrected mid-run), change entries, DisruptionEvent JSON columns.
   - Named verify: new → 3 passed. Commit above.
