@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (UI Phase F, A3 + A0 audit) — overhaul plan complete (A–F).
+  - Bottom nav gains Grid + horizontal scroll (6 links overflowed 360px — caught on screenshot). Bonus audit catch: `test_disruption_history` wiped versions without restore (dev-DB time bomb) → hermetic snapshot/restore guard; DB verified intact after.
+  - Named verify: 23 tests green; 360px grid screenshot (scroll + sticky gutter + bottom nav). Commit above.
+  - UI work ends here until pilot taste validation.
 - 2026-10-02 (UI polish U1–U4, A3 + A0 audit) — pre-pilot UI pass done.
   - U1: stroke SVG icon set (sidebar/bottom-nav/theme toggle, CSS sun/moon swap, JS emoji gone). U2: global HTMX spinner + double-submit guard + reduced-motion. U3: joined section lists, sticky thead, tabular nums, `•` cleanup (4 templates). U4: all 5 KPIs on dashboard, "Sessions at a glance" honesty fix.
   - Each chunk screenshot-verified (1280×800) + DOM/route tests green. 4 commits above.
