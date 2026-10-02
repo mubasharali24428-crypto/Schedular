@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P91 done, A0 — own file, logged) — ops runbook v2 lands.
+  - Restructured pilot runbook → install/configure/deploy/operate/upgrade/rollback with pointers (one-source-of-truth); v1 pilot steps preserved via phase-7 tag, referenced not copied.
+  - Named verify: doc reviewed (all pointers resolve); check clean. Commit above.
+  - Next: **P92** (A5 architecture overview refresh).
 - 2026-10-02 (P90 done, A5 + A0 audit) — teacher quickstart lands.
   - 3 flows (my-timetable, request queue, signed ICS subscription) + 2 real screenshots; rotation noted. Server stopped after capture.
   - Named verify: PNGs valid; request flow covered by existing e2e (P21). Commit above.

@@ -178,7 +178,7 @@
 |----|------|---------|--------------|
 | P89 | A5 | Admin training guide (real screenshots) — ✅ DONE 2026-10-02 (5 real PNGs + workflows) | doc reviewed |
 | P90 | A5 | Teacher quickstart (request flow, ICS subscription) — ✅ DONE 2026-10-02 (3 flows, 2 real PNGs) | doc reviewed |
-| P91 | A5 | Ops runbook refresh (install → upgrade → rollback) | doc reviewed |
+| P91 | A5 | Ops runbook refresh (install → upgrade → rollback) — ✅ DONE 2026-10-02 (runbook v2, v1 preserved via phase-7 tag) | doc reviewed |
 | P92 | A5 | Architecture overview refresh | doc reviewed |
 | P93 | A1 | API docs (Ninja schema + usage guide) | schema served |
 | P94 | A5 | Quickstart scripts / short GIFs | assets |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P90 ✅ (**Phase 10 open**, P58⏸️ gated) — 2026-10-02. **Next: P91 (ops runbook refresh, A5).**
+**Progress:** P01–P91 ✅ (**Phase 10 open**, P58⏸️ gated) — 2026-10-02. **Next: P92 (arch overview refresh, A5).**
 
 
