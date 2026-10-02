@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P47 done, A5 + A0 audit) — audit retention lands.
+  - `export/audit_retention.py` (tz-aware cutoff + select_for_delete, in-DB for querysets) + `export/audit_export.py::to_csv` (header + rows, empty → header) + runbook shell one-liner for deletion (no command — A1 dir untouched). Notify rows covered (same table, keyed on `at`).
+  - Named verify (A0 re-ran): new → 4 passed; e2e **94 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P48** (A5 lockout-after-N failed logins — closes Phase 4).
 - 2026-10-02 (P46 done, A3 + A0 audit) — notifications wired.
   - `/ui/notifications/`: effective toggles display (NOTIFY_ON_* settings, default True) + own-email self-service + test-send (errors as messages, never 500). Call sites (publish/apply/request-create): toggle-on AND EMAIL_HOST-set (localhost = unconfigured, resolves P45 risk) AND non-blank user email; failures audited, primary action never breaks.
   - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **132 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.

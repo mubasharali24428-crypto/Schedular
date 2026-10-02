@@ -104,7 +104,7 @@
 | P44 | A3 | Teacher "my timetable" view (published only, ICS link) — ✅ DONE 2026-10-02 (4 tests, scheduler 123) | route tests |
 | P45 | A1 | Email notifications v1 (publish done / request waiting / repair applied), SMTP-configurable — ✅ DONE 2026-10-02 (send-side only, scheduler 127; wiring is P46) | tests (locmem backend) |
 | P46 | A3 | Notification preferences page — ✅ DONE 2026-10-02 (toggles + self email + test-send; 3 call sites wired fail-safe) | route tests |
-| P47 | A5 | Audit retention job + audit viewer (filter by actor/entity/date) | e2e |
+| P47 | A5 | Audit retention job + audit viewer (filter by actor/entity/date) — ✅ DONE 2026-10-02 (pure helpers + CSV + runbook snippet, e2e 94) | e2e |
 | P48 | A5 | Lockout-after-N failed logins (closes the FaceScope backlog item) | security tests |
 
 ## Phase 5 — ERP & integrations (P49–P55)
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P46 ✅ — 2026-10-02; e2e **90 passed, 2 skipped**. **Next: P47 (audit retention + viewer, A5).**
+**Progress:** P01–P47 ✅ — 2026-10-02; e2e **94 passed, 2 skipped**. **Next: P48 (lockout, A5 — closes Phase 4).**
 
 
