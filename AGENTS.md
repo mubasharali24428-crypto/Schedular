@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P64 done, A5 + A0 audit+docfix) — staging recipe lands.
+  - `docs/deploy_staging.md` (52 lines): single-box recipe, exact env vars (EXAMPLE values), HSTS opt-out, blank-token/webhook disabled table. Smoke (5 tests): prod-profile serves + gates (healthz/readyz/login/publish-302/api-401).
+  - A0 docfix (logged, zero behavior change): EXEMPT comment claimed health probes never gated — false, anonymous probes 302 under the gate. Comment corrected; P69 owns the orchestrator exemption decision.
+  - Named verify (A0 re-ran): smoke 5 + alignment 14 green; check clean. Commit above.
+  - Next: **P65** (A1+A5 postgres trigger doc first, rehearsal only after trigger).
 - 2026-10-02 (P63 done, A1 + A0 audit) — hardening pass 2 opens Phase 7.
   - No pilot running → zero pilot findings used (not fabricated): audited via `check --deploy` (1 warning W004 → 0). Fixes: HSTS default 1yr (opt-out 0), SESSION_COOKIE_AGE, UPLOAD_FIELDS cap, CSRF origins from ALLOWED_HOSTS, ADMINS/MANAGERS env, console-INFO LOGGING. All env-overridable, dev identical.
   - Carried risk: HSTS=1yr prod-default — plain-HTTP hosts must opt out or browsers force HTTPS.
