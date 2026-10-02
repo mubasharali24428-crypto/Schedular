@@ -37,9 +37,27 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
       - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py
 
-      - name: Solver bench harness
+  bench:
+    name: Solver bench + artifact per push
+    runs-on: ubuntu-24.04
+    env:
+      DJANGO_DEBUG: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Solver bench harness (writes + guards vs baseline)
         run: python -m pytest tests_e2e/test_bench_harness.py -q
 
       - name: Upload bench artifact
@@ -47,4 +65,5 @@ jobs:
         with:
           name: bench-latest
           path: bench/bench-latest.json
+          retention-days: 30
           if-no-files-found: error

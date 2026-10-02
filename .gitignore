@@ -13,5 +13,6 @@ db.sqlite3
 # Env / secrets
 .env
 
-# Bench artifacts (generated per CI run)
-bench/
+# Bench artifacts (generated per CI run; baseline.json is the committed reference)
+bench/bench-latest.json
+bench/bench-history.jsonl

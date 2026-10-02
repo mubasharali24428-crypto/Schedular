@@ -23,6 +23,7 @@ from solver.samples import SAMPLES, load_request
 BENCH_DIR = Path(__file__).resolve().parents[1] / "bench"
 LATEST = BENCH_DIR / "bench-latest.json"
 HISTORY = BENCH_DIR / "bench-history.jsonl"
+BASELINE = BENCH_DIR / "baseline.json"
 ROW_KEYS = {"case", "sessions", "rooms", "placed", "conflicts", "score", "wall_s"}
 
 
@@ -64,3 +65,24 @@ def test_bench_artifact():
     assert all(ROW_KEYS <= set(row) for row in written)
     last_history = json.loads(HISTORY.read_text().splitlines()[-1])
     assert ROW_KEYS <= set(last_history["rows"][0])
+
+
+def test_bench_matches_baseline():
+    """P77 regression guard: solution quality vs the committed baseline.
+
+    Compares only deterministic keys (placed/conflicts/score) — wall_s is
+    recorded, never asserted (CI runners are noisy). A red test names the
+    case and the delta; re-baseline only with an A0 stamp.
+    """
+    assert BASELINE.is_file(), "bench/baseline.json missing — regenerate from a green run"
+    baseline = {row["case"]: row for row in json.loads(BASELINE.read_text())}
+    cases = [(f"gen-{size}-41", instance(41, size)) for size in ("small", "medium")]
+    cases += [(f"sample-{name}", load_request(name)) for name in SAMPLES]
+    for case, payload in cases:
+        assert case in baseline, f"{case} missing from baseline — re-baseline with an A0 stamp"
+        result = _run(case, payload)
+        expected = baseline[case]
+        for key in ("placed", "conflicts", "score"):
+            assert result[key] == expected[key], (
+                f"{case}: {key} {expected[key]} -> {result[key]} (baseline drift)"
+            )

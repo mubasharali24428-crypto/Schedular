@@ -1,0 +1,56 @@
+[
+  {
+    "case": "gen-small-41",
+    "sessions": 20,
+    "rooms": 5,
+    "placed": 20,
+    "conflicts": 0,
+    "score": 5,
+    "wall_s": 0.058
+  },
+  {
+    "case": "gen-medium-41",
+    "sessions": 100,
+    "rooms": 25,
+    "placed": 100,
+    "conflicts": 0,
+    "score": 25,
+    "wall_s": 2.259
+  },
+  {
+    "case": "sample-pilot-week",
+    "sessions": 6,
+    "rooms": 4,
+    "placed": 7,
+    "conflicts": 1,
+    "score": 10,
+    "wall_s": 0.009
+  },
+  {
+    "case": "sample-mock-lab-windows",
+    "sessions": 4,
+    "rooms": 3,
+    "placed": 5,
+    "conflicts": 1,
+    "score": 0,
+    "wall_s": 0.004
+  },
+  {
+    "case": "sample-change-request",
+    "sessions": 2,
+    "rooms": 3,
+    "placed": 2,
+    "conflicts": 2,
+    "score": 0,
+    "wall_s": 0.005
+  },
+  {
+    "case": "sample-cse-dept",
+    "sessions": 35,
+    "rooms": 6,
+    "placed": 35,
+    "conflicts": 0,
+    "score": 0,
+    "wall_s": 0.118
+  }
+]
