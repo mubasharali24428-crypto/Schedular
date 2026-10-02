@@ -47,6 +47,9 @@ def _event_sort_key(event):
     if not isinstance(event, dict):
         return ("~", "", "", -1, "")  # sorts last; the plan gate rejects it next
     day = event.get("day")
+    if day is None:
+        week = event.get("days") or []
+        day = week[0] if week else None
     session = event.get("session")
     return (
         str(event.get("kind") or ""),
@@ -114,7 +117,8 @@ def _record_disruption_events(draft: TimetableVersion, events: list, plan: dict,
             scope = {"teacher_ids": [event["teacher"]]}
         elif kind in ("room_unavailable", "equipment_failure"):
             event_type = "room_closed"
-            scope = {"room_ids": [event["room"]]}
+            week = event.get("days") if isinstance(event.get("days"), list) else [event.get("day")]
+            scope = {"room_ids": [event["room"]], "days": sorted(week)}
         else:  # extra_class
             event_type = "teacher_absent"  # extra_class is a new session, not a disruption type
             scope = {"teacher_ids": [event["session"].get("teacher_id", "")]}

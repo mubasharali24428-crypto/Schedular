@@ -20,7 +20,7 @@
         <td>{{ change.session_id }}</td>
         <td>{{ change.was }}</td>
         <td>{{ change.now }}</td>
-        <td><span class="badge {% if change.action == 'moved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ change.action }}</span></td>
+        <td><span class="badge {% if change.action == 'moved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ change.action }}</span>{% if change.escalated %} <span class="badge badge-conflict">escalated</span>{% endif %}</td>
         <td style="color: var(--text-muted)">{{ change.reason }}</td>
       </tr>
       {% endfor %}
@@ -46,6 +46,7 @@
     <input type="hidden" name="day" value="{{ form.day }}">
     <input type="hidden" name="room" value="{{ form.room }}">
     <input type="hidden" name="teacher" value="{{ form.teacher }}">
+    {% if form.whole_week %}<input type="hidden" name="whole_week" value="on">{% endif %}
     {% if form.allow_day_move %}
     <input type="hidden" name="allow_day_move" value="on">
     {% endif %}

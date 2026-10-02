@@ -13,7 +13,10 @@ from solver.types import ContractError
 
 def _solved(size="small", seed=41):
     payload = instance(seed, size)
-    return payload, solve(payload)["assignments"]
+    rows = solve(payload)["assignments"]
+    for row in rows:
+        row.setdefault("substitute_teacher", None)  # P34 shape: plan rows always carry the key
+    return payload, rows
 
 
 def _sessions(payload):
@@ -281,8 +284,41 @@ def test_disruption_event_validation():
         {"kind": "extra_class", "session": {"id": "gen-s-1", "course": "c", "duration_min": 60,
                                             "is_merged": False, "section_ids": ["A"], "combined_strength": 30}},
         {"kind": "extra_class", "session": {"id": "x9", "course": "c", "duration_min": 120,
-                                            "is_merged": False, "section_ids": ["A"], "combined_strength": 30,
-                                            "parts": [{"duration_min": 60}, {"duration_min": 60}]}},
+                                             "is_merged": False, "section_ids": ["A"], "combined_strength": 30,
+                                             "parts": [{"duration_min": 60}, {"duration_min": 60}]}},
+        {"kind": "room_unavailable", "room": "gen-r-2", "days": []},
+        {"kind": "room_unavailable", "room": "gen-r-2", "days": [0, 9]},
     ):
         with pytest.raises(ContractError):
             plan_reschedule(payload, placements, [event])
+
+
+def test_week_closure_moves_every_affected_block():
+    payload, placements = _solved()
+    theory_room = next(r["id"] for r in payload["rooms"] if r["type"] == "theory")
+    affected = [r for r in placements if r["room_id"] == theory_room]
+    assert len({r["day"] for r in affected}) >= 2, "week test needs blocks on 2+ days"
+    event = {"kind": "room_unavailable", "room": theory_room, "days": [0, 1, 2, 3, 4]}
+    result = plan_reschedule(payload, placements, [event])
+    assert result["stats"] == {"changed": len(result["changes"]), "total": len(placements)}
+    assert [c["action"] for c in result["changes"]] == ["moved"] * len(affected)
+    for change in result["changes"]:
+        assert change["from"]["room_id"] == theory_room
+        assert change["to"]["day"] == change["from"]["day"]  # same-day only (v1)
+        assert "escalated" not in change
+    for row in placements:
+        if row["room_id"] != theory_room:
+            assert row in result["assignments"], "untouched blocks must come back identical"
+    assert not [a for a in result["assignments"] if a["room_id"] == theory_room]
+    assert _overlap_hits(result["assignments"], payload) == []
+
+
+def test_week_closure_without_same_week_slot_escalates():
+    payload, placements = _solved()
+    lab_row = _lab_block(payload, placements)
+    event = {"kind": "room_unavailable", "room": lab_row["room_id"], "days": [0, 1, 2, 3, 4]}
+    result = plan_reschedule(payload, placements, [event])
+    lab_changes = [c for c in result["changes"] if c["session_id"] == lab_row["session_id"]]
+    assert lab_changes and all(c["action"] == "unplaced" for c in lab_changes)
+    assert all(c.get("escalated") is True and "escalate" in c["reason"] for c in lab_changes)
+    assert plan_reschedule(payload, placements, [event]) == result

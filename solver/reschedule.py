@@ -92,13 +92,14 @@ def _validate(request: dict, placements, events) -> dict:
             continue
         kind = event["kind"]
         if kind in ROOM_EVENT_KINDS:
+            days = _room_days(event)
             if not (
                 isinstance(event.get("room"), str)
-                and isinstance(event.get("day"), int)
-                and not isinstance(event.get("day"), bool)
-                and 0 <= event["day"] <= 6
+                and isinstance(days, list)
+                and days
+                and all(isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6 for d in days)
             ):
-                problems.append(f"room event needs room:str and day:0-6, got {event!r}")
+                problems.append(f"room event needs room:str and day:0-6 or days:[0-6], got {event!r}")
             elif event["room"] not in rooms:
                 problems.append(f"room event targets unknown room {event['room']!r}")
         elif kind == "instructor_absent":
@@ -140,6 +141,18 @@ def _part(row: dict):
     return -1 if value is None else value
 
 
+def _room_days(event) -> list:
+    # Choice: one room event carries a `days` array (smaller diff than N per-day events).
+    days = event.get("days", event.get("day"))
+    if isinstance(days, bool):
+        return []
+    if isinstance(days, int):
+        return [days]
+    if isinstance(days, list):
+        return list(days)
+    return []
+
+
 def _best(state: _State, session: dict, days, duration: int, blocked: set):
     """Cheapest legal slot over `days`, outside every `(room, day)` closed by the events."""
     best = None
@@ -159,7 +172,7 @@ def _best(state: _State, session: dict, days, duration: int, blocked: set):
     return {"day": best[1], "start": to_hhmm(best[2]), "end": to_hhmm(best[3]), "room_id": best[4]}
 
 
-def _record(changes: dict, row: dict, action: str, origin: dict, target, reason: str) -> None:
+def _record(changes: dict, row: dict, action: str, origin: dict, target, reason: str, escalated: bool = False) -> None:
     """One entry per touched block; a second touch updates it (never duplicates)."""
     key = (row["session_id"], row.get("part_index"))
     entry = changes.get(key)
@@ -167,22 +180,30 @@ def _record(changes: dict, row: dict, action: str, origin: dict, target, reason:
         entry = {"session_id": key[0], "action": action, "from": origin, "to": target, "reason": reason}
         if key[1] is not None:
             entry["part_index"] = key[1]
+        if escalated:
+            entry["escalated"] = True
         changes[key] = entry
         return
     entry["action"] = action
     entry["to"] = target
     entry["reason"] = reason
+    if escalated:
+        entry["escalated"] = True
+    elif "escalated" in entry:
+        del entry["escalated"]
 
 
 def _apply_room_event(event, state, sessions, rows, changes, conflicts, blocked) -> None:
     kind = event["kind"]
+    days = _room_days(event)
+    span = ", ".join(DAY_NAMES[d] for d in sorted(days))
     label = (
-        f"room {event['room']} unavailable on {DAY_NAMES[event['day']]}"
+        f"room {event['room']} unavailable on {span}"
         if kind == "room_unavailable"
-        else f"equipment failure in {event['room']} on {DAY_NAMES[event['day']]}"
+        else f"equipment failure in {event['room']} on {span}"
     )
     affected = sorted(
-        (row for row in rows if (row["room_id"], row["day"]) == (event["room"], event["day"])),
+        (row for row in rows if row["room_id"] == event["room"] and row["day"] in days),
         key=lambda row: (row["session_id"], _part(row), row["start"]),
     )
     for row in affected:
@@ -198,7 +219,8 @@ def _apply_room_event(event, state, sessions, rows, changes, conflicts, blocked)
                 "session_id": row["session_id"],
                 "detail": f"{label}; no same-day alternative",
             })
-            _record(changes, row, "unplaced", origin, None, f"{label}; no same-day alternative")
+            _record(changes, row, "unplaced", origin, None,
+                    f"{label}; no same-week slot — escalate: cancel or allow day move", escalated=True)
             continue
         row.update({"start": target["start"], "end": target["end"], "room_id": target["room_id"]})
         state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
@@ -283,7 +305,7 @@ def plan_reschedule(request: dict, placements: list, events: list) -> dict:
         session = sessions[row["session_id"]]
         state.add(session, row["day"], to_minutes(row["start"]), to_minutes(row["end"]), row["room_id"])
 
-    blocked = {(event["room"], event["day"]) for event in events if event["kind"] in ROOM_EVENT_KINDS}
+    blocked = {(event["room"], day) for event in events if event["kind"] in ROOM_EVENT_KINDS for day in _room_days(event)}
     changes: dict = {}
     conflicts: list = []
     for event in events:

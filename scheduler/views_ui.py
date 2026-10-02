@@ -549,6 +549,8 @@ def _events_from_form(form) -> list:
     except (TypeError, ValueError):
         day = -1  # the plan gate rejects it with a clean ContractError
     if kind in ("room_unavailable", "equipment_failure"):
+        if form.get("whole_week") == "on":
+            return [{"kind": kind, "room": form.get("room", ""), "days": [0, 1, 2, 3, 4]}]
         return [{"kind": kind, "room": form.get("room", ""), "day": day}]
     if kind == "instructor_absent":
         return [{
@@ -575,6 +577,7 @@ def _display_changes(plan: dict) -> list:
             "now": slot(change["to"]),
             "action": change["action"],
             "reason": change["reason"],
+            "escalated": change.get("escalated", False),
         }
         for change in plan["changes"]
     ]

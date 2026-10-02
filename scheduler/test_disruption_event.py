@@ -143,7 +143,7 @@ class TestApplyRescheduleCreatesEvents:
 
         de = disruption_events[0]
         assert de.event_type == "room_closed"
-        assert de.scope == {"room_ids": [pair[0]]}
+        assert de.scope == {"room_ids": [pair[0]], "days": [pair[1]]}
 
     def test_apply_creates_disruption_event_equipment_failure(self, seeded):
         """apply() creates a DisruptionEvent row for equipment_failure."""
@@ -156,7 +156,7 @@ class TestApplyRescheduleCreatesEvents:
 
         de = disruption_events[0]
         assert de.event_type == "room_closed"
-        assert de.scope == {"room_ids": [pair[0]]}
+        assert de.scope == {"room_ids": [pair[0]], "days": [pair[1]]}
 
     def test_substitute_map_roundtrips(self, seeded):
         """substitute_map JSON round-trips correctly when solver emits substitutes."""

@@ -14,6 +14,7 @@ from django.core.management import call_command  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
+from scheduler.models_assignments import DisruptionEvent  # noqa: E402
 from scheduler.models_version import TimetableVersion  # noqa: E402
 from scheduler.reschedule_api import published_version  # noqa: E402
 
@@ -80,3 +81,19 @@ def test_apply_post_creates_draft_and_redirects_to_publish(client):
 
 def test_get_on_apply_is_405(client):
     assert client.get(reverse("ui:reschedule_apply")).status_code == 405
+
+
+def test_week_closure_preview_apply_escalates_and_records_days(client):
+    lab = published_version().assignments.filter(room_id="L201").order_by("day", "start").first()
+    assert lab is not None, "seeded snapshot must hold a lab block"
+    form = {"kind": "room_unavailable", "room": "L201", "whole_week": "on"}
+    preview = client.post(reverse("ui:reschedule_preview"), form)
+    assert preview.status_code == 200
+    assert "escalated" in preview.content.decode()
+    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
+    response = client.post(reverse("ui:reschedule_apply"), form)
+    assert response.status_code == 302
+    created = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True)) - drafts_before
+    assert len(created) == 1
+    event = DisruptionEvent.objects.filter(version_id=created.pop()).get()
+    assert event.scope == {"room_ids": ["L201"], "days": [0, 1, 2, 3, 4]}
