@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (UI polish U1–U4, A3 + A0 audit) — pre-pilot UI pass done.
+  - U1: stroke SVG icon set (sidebar/bottom-nav/theme toggle, CSS sun/moon swap, JS emoji gone). U2: global HTMX spinner + double-submit guard + reduced-motion. U3: joined section lists, sticky thead, tabular nums, `•` cleanup (4 templates). U4: all 5 KPIs on dashboard, "Sessions at a glance" honesty fix.
+  - Each chunk screenshot-verified (1280×800) + DOM/route tests green. 4 commits above.
+  - Next: U5+ only on user taste (dark-mode screenshot review, timetable grid view?) or stop here.
 - 2026-10-02 (pre-UI audit, A0) — whole-project audit clean, 3 issues fixed.
   - Full suite: **651 passed, 2 skipped, 0 failed** (+ bench 2). Found: 2 stale `test_bulk_events` (seed drift — rewrote seed-proof) + 1 rollback-drill sandbox bug (corrupt file kills runserver boot; valid-empty bad-state instead). Secrets scan clean, no TODOs, migrations/check clean, docs pointers resolve, risk log holds nothing new.
   - Audit-fix commits above. Next: **UI polish phase** (`ui-ux-pro-max` skill — exists on machine, no install).
