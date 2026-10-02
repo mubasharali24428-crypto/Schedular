@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P50 done, A3 + A0 audit) — section timelines land.
+  - Published-only per-section timeline (section_ids match, Mon–Fri grouped/ordered, empty → card, unknown → 404); existing sections grid gains a Published-count column + timeline links (no new list route — URL already owned). Sidebar link already outside can_write.
+  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **142 passed, 1 skipped**; e2e **98 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P51** (A1 per-teacher ICS subscription URL, signed token).
 - 2026-10-02 (P49 done, A1 + A0 wiring+audit) — published-read API opens Phase 5.
   - `scheduler/api.py`: NinjaAPI v1, HttpBearer vs SCHED_API_TOKEN (fail-closed), GET versions + GET version assignments (published-only via reuse, 404 otherwise).
   - A0 wiring (logged): installed django-ninja 1.7.1 (was in requirements, missing from env); urls mount `/api/`; `SCHED_API_TOKEN` env (default "" = 401 everything); `/api/` exempted from session gate (token guards it).
