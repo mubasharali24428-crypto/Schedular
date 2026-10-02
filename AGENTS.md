@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P40 done, A3 + A0 audit+unblock) — setup wizard lands, Phase 4 opens.
+  - `/ui/setup/` (A3): Step 1 secret-posture red/green list (value never shown), Step 2 admin create via UserCreationForm (built-in validators), Step 3 done → login; superuser-exists → GET redirects to login; POST-only; audited.
+  - A0 unblock (logged): wizard sat behind SCHED_REQUIRE_LOGIN on fresh prod DBs (chicken-and-egg) → `SecurityMiddleware` exempts the setup path ONLY while zero superusers exist; view's own guard still refuses post-setup. +2 tests (gate-on fresh 200, gate-on post-setup 302).
+  - Named verify (A0 re-ran): wizard → 6 passed; `scheduler/` **104 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P41** (A1 AppUser ↔ auth-user link + department field).
 - 2026-10-02 (P39 done, A5 + A0 audit) — **Phase 3 exits.**
   - `export/repair_analytics.py::trend(events)` (pure, no ORM): rows (created_at, event_type, affected, substitutes) + summary (repairs, total_affected, total_substitutes, escalated_count; missing changes → 0). Test builds rows via the real apply path. `docs/repair_analytics_report.md`: number meanings + worked reading + regen steps.
   - Named verify (A0 re-ran): new → 2 passed; full e2e **90 passed, 2 skipped**; check clean. Commit above.
