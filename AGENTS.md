@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P43 done, A3 + A0 audit+unblock) — write controls hidden from teacher/guest.
+  - `can_write` context var (role in WRITE_ROLES) gates all write controls + Reschedule/Import/Publish nav; grids/published/export/role-card stay visible. Middleware 403 stays the boundary (in-code comment). Teacher New-request/Flag links also hidden — zero teacher actions until P44.
+  - A0 unblocks (logged): reschedule_ui e2e pinned anonymous "Preview changes" → admin-login fixture (create/delete + logout restore); stray templates/.DS_Store committed by `git add templates/` → removed.
+  - Named verify (A0 re-ran): new → 3 passed; `scheduler/` **119 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commits above.
+  - Next: **P44** (A3 teacher "my timetable" view, published only + ICS link).
 - 2026-10-02 (P42 done, A1 + A0 audit) — dept-scoped authz predicate lands.
   - `AppUser.can_view_request` (admin all; hod own-dept, empty-dept fail-closed; teacher own via username OR linked-name match; anonymous False) + `department_of` (None-safe). Request dept derived at read time via teacher→AppUser.name; no model/migration change. P41 non-merge limitation documented, unchanged.
   - A0 note: diff ~130 over the 100 budget — granted, test floor for 7 behaviors + specified surface, P42 only.

@@ -100,7 +100,7 @@
 | P40 | A3 | First-run setup wizard (create admin, verify secret posture) — ✅ DONE 2026-10-02 (wizard 6 tests, scheduler 104; A0 gate exemption while no superuser) | route tests |
 | P41 | A1 | `AppUser` ↔ auth-user link + department field — ✅ DONE 2026-10-02 (migration 0011, for_user helper, scheduler 109) | migration + tests |
 | P42 | A1 | Department-scoped authorization (teacher: own dept; HOD: dept queue) — ✅ DONE 2026-10-02 (fail-closed predicate, scheduler 116) | security tests |
-| P43 | A3 | Template-level hiding of write controls for the teacher role | route tests |
+| P43 | A3 | Template-level hiding of write controls for the teacher role — ✅ DONE 2026-10-02 (can_write, scheduler 119, e2e 90) | route tests |
 | P44 | A3 | Teacher "my timetable" view (published only, ICS link) | route tests |
 | P45 | A1 | Email notifications v1 (publish done / request waiting / repair applied), SMTP-configurable | tests (locmem backend) |
 | P46 | A3 | Notification preferences page | route tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P42 ✅ — 2026-10-02; scheduler **116 passed**. **Next: P43 (template hiding, A3).**
+**Progress:** P01–P43 ✅ — 2026-10-02; e2e **90 passed, 2 skipped**. **Next: P44 (teacher my-timetable, A3).**
 
 
