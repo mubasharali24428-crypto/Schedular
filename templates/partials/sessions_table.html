@@ -15,7 +15,7 @@
     <tr>
       <td>{{ s.course }}</td>
       <td>{{ s.duration_min }}min</td>
-      <td>{{ s.section_ids|default:"—" }}</td>
+      <td>{{ s.section_ids|join:", "|default:"—" }}</td>
       <td>{{ s.room_id|default:"—" }}</td>
       <td>{{ s.is_merged|yesno:"yes,no" }}</td>
       <td>

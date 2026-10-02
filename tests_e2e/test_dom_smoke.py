@@ -100,3 +100,8 @@ def test_global_loading_feedback_present(client):
     html = client.get("/sessions/").content.decode()
     assert 'id="hx-spinner"' in html
     assert "htmx:configRequest" in html and "htmx:afterRequest" in html
+
+
+def test_section_lists_render_joined(client):
+    html = client.get("/sessions/").content.decode()
+    assert "['" not in html, "raw Python list repr leaked into the sessions table"
