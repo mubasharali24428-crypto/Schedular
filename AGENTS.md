@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P94 done, A5 + A0 audit) — quickstart lands, **Phase 10 exits.**
+  - `scripts/quickstart.sh` (executable): install → migrate → seed → check → fast smoke; ran end-to-end green (26 passed). GIFs declined (no recorder; P89/P90 PNGs cover it).
+  - Named verify: script run green; bash -n OK. Commit above.
+  - Next: **Phase 11** P95 (go/no-go v2 — unsigned without a pilot).
 - 2026-10-02 (P93 done, A1 + A0 audit) — API docs land.
   - `docs/api_guide.md`: token auth, published-only endpoints with curl example, versioning pointer. Pins: openapi.json paths + /api/docs 200 (missing setup header fixed post-commit, now green).
   - Standing note to self: verify BEFORE commit — twice now a red suite got committed (P81, P93). Green first, then commit.
