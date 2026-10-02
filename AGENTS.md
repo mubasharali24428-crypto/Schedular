@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P71 done, A5 + A0 audit) — deploy/rollback scripts land.
+  - `scripts/deploy.sh` (72 lines, fail-fast): preflight → hot-copy backup → git pull → migrate → collectstatic-if-configured → seed-only-if-empty → smoke probes. `scripts/rollback.sh` (52): backup-current-first → restore latest → smoke. Tests: bash -n + exec-bit + ordered-step presence + rollback core dry-run on tmp copies.
+  - Carried: backups stay on-box (gitignored; off-box = human action); probes assume 127.0.0.1:8001 (P64 port); .env absent → preflight fails fast by design.
+  - Named verify (A0 re-ran): new → 6 passed; bash -n OK; check clean. Commit above.
+  - Next: **P72** (A5 DR runbook with RPO/RTO — closes Phase 7).
 - 2026-10-02 (P70 done, A5 + A0 audit) — secrets guide lands.
   - `docs/secrets.md` (45 lines): inventory (3 secret vars + blank behavior), .env workflow (gitignored, never commit), systemd EnvironmentFile 0600 single-box rec + vault scale-up, rotation + leak response. Tests cross-check .env.example keys vs doc + scaffold-key confinement.
   - Carried (not hidden): scaffold key string also in views_ui.py:1005 + test_setup_wizard.py:33 (pre-existing, outside A5 lane); SCHED_WEBHOOK_SECRET missing from .env.example (root-file touch, owner's call).
