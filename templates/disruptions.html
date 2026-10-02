@@ -39,7 +39,8 @@
   <h3 class="font-medium mb-4">Disruption Events (oldest first)</h3>
   {% if events %}
   <div id="disruptions-table">
-    <table class="table">
+    <div class="table-scroll">
+<table class="table">
       <thead>
         <tr>
           <th>#</th>
@@ -97,6 +98,7 @@
         {% endfor %}
       </tbody>
     </table>
+</div>
   </div>
   {% else %}
   <p class="text-gray-500 text-sm">No disruption events recorded for this version.</p>

@@ -13,12 +13,14 @@
     {% if teacher_name %}<a class="btn btn-outline text-sm" href="{% url 'ui:export_ics' %}?teacher={{ teacher_name|urlencode }}">Download ICS</a>{% endif %}
   </div>
   {% if rows %}
-  <table class="table">
+  <div class="table-scroll">
+<table class="table">
     <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Room</th><th>Course</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr><td>{{ r.day }}</td><td>{{ r.start }}</td><td>{{ r.end }}</td><td>{{ r.room }}</td><td>{{ r.course }}</td></tr>{% endfor %}
     </tbody>
   </table>
+</div>
   {% else %}
   <p class="text-gray-500 text-sm">No blocks assigned to you in the published timetable.</p>
   {% endif %}

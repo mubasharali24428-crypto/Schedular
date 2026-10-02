@@ -10,7 +10,8 @@
   </div>
 
   {% if display_changes %}
-  <table class="table text-sm mb-4">
+  <div class="table-scroll">
+<table class="table text-sm mb-4">
     <thead>
       <tr><th>Session</th><th>Was</th><th>Now</th><th>Action</th><th>Why</th></tr>
     </thead>
@@ -26,6 +27,7 @@
       {% endfor %}
     </tbody>
   </table>
+</div>
   {% endif %}
 
   {% if plan.conflicts %}

@@ -10,12 +10,14 @@
 {% for day, day_rows in grouped %}
 <div class="card">
   <h3 class="font-medium mb-2">{{ day }} ({{ day_rows|length }})</h3>
-  <table class="table">
+  <div class="table-scroll">
+<table class="table">
     <thead><tr><th>Start</th><th>End</th><th>Room</th><th>Course</th></tr></thead>
     <tbody>{% for r in day_rows %}
       <tr><td>{{ r.start }}</td><td>{{ r.end }}</td><td>{{ r.room }}</td><td>{{ r.course }}</td></tr>{% endfor %}
     </tbody>
   </table>
+</div>
 </div>
 {% endfor %}
 {% endif %}
