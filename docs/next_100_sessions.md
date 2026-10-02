@@ -142,7 +142,7 @@
 | P67 | A1 | Structured logging (request id, actor, entity) — ✅ DONE 2026-10-02 (payload builders, wiring is P68; scheduler 165) | log sample |
 | P68 | A5 | Error-reporting pipeline decision + wiring (log-based or service) — ✅ DONE 2026-10-02 (log-based decided, service gated, wiring spec'd) | doc + test |
 | P69 | A1 | Health/readiness probes wired to the orchestrator + degraded-mode behavior — ✅ DONE 2026-10-02 (ready contract + probe exemption, e2e 123) | tests |
-| P70 | A5 | Secrets management guide (.env → secret store) | doc reviewed |
+| P70 | A5 | Secrets management guide (.env → secret store) — ✅ DONE 2026-10-02 (inventory + rotation + leak response, 6 pins) | doc reviewed |
 | P71 | A5 | One-command deploy + one-command rollback scripts | staging drill |
 | P72 | A5 | DR runbook with RPO/RTO targets | stamped |
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P69 ✅ (P58⏸️ gated) — 2026-10-02; e2e **123 passed, 2 skipped**. **Next: P70 (secrets guide, A5).**
+**Progress:** P01–P70 ✅ (P58⏸️ gated) — 2026-10-02. **Next: P71 (deploy/rollback scripts, A5).**
 
 

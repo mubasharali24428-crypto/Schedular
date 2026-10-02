@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P70 done, A5 + A0 audit) — secrets guide lands.
+  - `docs/secrets.md` (45 lines): inventory (3 secret vars + blank behavior), .env workflow (gitignored, never commit), systemd EnvironmentFile 0600 single-box rec + vault scale-up, rotation + leak response. Tests cross-check .env.example keys vs doc + scaffold-key confinement.
+  - Carried (not hidden): scaffold key string also in views_ui.py:1005 + test_setup_wizard.py:33 (pre-existing, outside A5 lane); SCHED_WEBHOOK_SECRET missing from .env.example (root-file touch, owner's call).
+  - Named verify (A0 re-ran): new → 6 passed; check clean. Commit above.
+  - Next: **P71** (A5 one-command deploy + rollback scripts, staging drill).
 - 2026-10-02 (P69 done, A1 + A0 exemption+audit) — probes get their orchestrator contract.
   - ready {status ok|degraded, database ok|down, checks{}} (healthz untouched liveness); broad-except → 503 never 500; degraded = pull-from-rotation documented.
   - A0 (logged): applied /healthz/+/readyz/ gate exemption (anonymous probes 302'd = healthy pods delisted); updated 2 A5 shape pins + added anonymous-probe smoke test. Live-verified: anon probes 200, /publish/ still 302.
