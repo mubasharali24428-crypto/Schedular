@@ -227,8 +227,9 @@ class SecurityMiddleware:
     """Request-scoped audit context + login/role gate + login throttle + per-account lockout."""
 
     # Never access-gated: static, Django admin (has its own auth), auth pages,
-    # health probes. Everything else falls under SCHED_REQUIRE_LOGIN.
-    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/")
+    # health probes, published-read API (P49: token auth, not the session gate).
+    # Everything else falls under SCHED_REQUIRE_LOGIN.
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/")
 
     def __init__(self, get_response):
         self.get_response = get_response

@@ -131,6 +131,9 @@ LOGOUT_REDIRECT_URL = "login"
 # Access gate: enforced in production, off while DEBUG so the pilot/dev loop
 # and the existing suite behave exactly as before. Env can force either way.
 SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
+# Published-read API v1 (P49 A0 wiring): bearer token for ERP callers.
+# Empty default = fail-closed (every API request 401s until configured).
+SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
 
