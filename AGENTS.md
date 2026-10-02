@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P61 done, A4 + A0 audit) — prompt versioning lands.
+  - `PROMPT_VERSION="v3"` + `prompt_pack(version=)` (unknown → ValueError; text unchanged — baseline stamp, goldens byte-identical). Boundary audit: no raw find_free_slot/query callers in demo path (tests only); cap-at-boundary pinned in-test. Future registry edits must bump version (unenforced, documented).
+  - Named verify (A0 re-ran): new → 7 passed; `ai/` **106 passed**. Commit above.
+  - Next: **P62** (A5 MOCK-label disclaimer audit — closes Phase 6).
 - 2026-10-02 (P60 done, A4 + A0 audit) — caps + eval set land.
   - `ai/limits.py`: MAX_FREE_SLOTS=50 + cap_free_slots + cap_rows(100) + check_budget(20) — pure, non-mutating. `ai/eval_prompts.py`: 50 static rows (tt-15/pe-10/fs-10/oos-8/amb-7); integrity tests only (no LLM router — documented).
   - Carried (P61 must enforce): cap lives at the limits boundary, NOT inside find_free_slot — direct-LLM exposure must route through cap_free_slots.
