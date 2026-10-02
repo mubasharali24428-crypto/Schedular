@@ -91,6 +91,8 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P58 gate-check, A0, no code) — confidence calibration NOT built: needs human-marked pilot corrections, none exist (only demo fixtures in ai/samples/). Calibrating against zero data would be fabrication. Restated: build after the pilot produces marked ingest mistakes. No verify needed (nothing changed).
+  - Next: **P59** (A4 assistant tools: query_timetable, explain_placement, find_free_slot).
 - 2026-10-02 (P57 done, A4 + A0 audit) — ingest profiles land.
   - `ai/profiles.py`: default (=COLUMN_ALIASES, imported) + erp_generic (10-entry starter); resolve() ValueError/None contract; extract_with_profile rewrites headers to canonical then delegates to untouched extract_csv (row logic never forked). P58 needs human-marked corrections before calibration means anything (carried).
   - Named verify (A0 re-ran): new → 4 passed; `ai/` **85 passed**. Commit above.

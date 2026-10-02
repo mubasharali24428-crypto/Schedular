@@ -125,7 +125,7 @@
 |----|------|---------|--------------|
 | P56 | A4 | Excel (.xlsx) ingest — ✅ DONE 2026-10-02 (**Phase 6 opens**; openpyxl signed+pinned, bridge byte-identical, ai/ 81) | `pytest ai/ -q` |
 | P57 | A4 | ERP dump ingest profiles (column mappings saved per source) — ✅ DONE 2026-10-02 (default + erp_generic, ai/ 85) | `pytest ai/ -q` |
-| P58 | A4 | Confidence calibration against pilot corrections | `pytest ai/ -q` |
+| P58 | A4 | Confidence calibration against pilot corrections — ⏸️ GATED 2026-10-02 (no pilot corrections exist; build after marked mistakes arrive) | gate-check, no code |
 | P59 | A4 | Assistant tools: `query_timetable`, `explain_placement`, `find_free_slot` (tools-only invariant kept) | tool tests |
 | P60 | A4 | Assistant limits hardening + 50-prompt eval set | eval report |
 | P61 | A4 | Prompt versioning + golden demo refresh | demo green |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P57 ✅ — 2026-10-02; ai/ **85 passed**. **Next: P58 (confidence calibration, A4 — gate-check: needs pilot corrections).**
+**Progress:** P01–P57 + P58⏸️(gated, no pilot data) — 2026-10-02. **Next: P59 (assistant tools, A4).**
 
 
