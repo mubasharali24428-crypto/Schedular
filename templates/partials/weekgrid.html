@@ -1,0 +1,21 @@
+{# Phase A1 — reusable week-grid partial. Expects `grid` dict: #}
+{# days: [{index, name}], slots: ["08:00", ...], blocks: [{day, row, span, #}
+{#   title, subtitle, kind(theory|lab), merged, substitute, url}] #}
+{# row/span are 1-based CSS grid lines over the slot rows (30-min each). #}
+<div class="weekgrid-scroll">
+<div class="weekgrid" style="--wg-rows: {{ grid.slots|length }};">
+  <div class="wg-corner"></div>
+  {% for day in grid.days %}<div class="wg-dayhead">{{ day.name }}</div>{% endfor %}
+  {% for slot in grid.slots %}<div class="wg-slot">{{ slot }}</div>{% endfor %}
+  {% for block in grid.blocks %}
+  <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}"
+     style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
+     {% if block.url %}href="{{ block.url }}"{% else %}href="#" onclick="return false"{% endif %}
+     title="{{ block.title }} — {{ block.subtitle }}">
+    <span class="wg-title">{{ block.title }}</span>
+    <span class="wg-sub">{{ block.subtitle }}</span>
+    {% if block.substitute %}<span class="wg-sub-badge">sub: {{ block.substitute }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+</div>
