@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P55 done, A0) — **Phase 5 exits.**
+  - `docs/integration_contract.md` (37 lines): frozen surfaces (API v1, ICS subscription, webhook, weekly email) + shapes + versioning/deprecation (new major + one-term overlap; additive = no bump) + explicitly-not-contracted list.
+  - Named verify: doc reviewed against api.py/webhooks.py/ics_tokens.py/weekly_email.py (shapes match code); `manage.py check` clean. Commit above.
+  - Next: **Phase 6** P56 (AI lane v2 — check roadmap for the exact session).
 - 2026-10-02 (P54 done, A5 + A0 audit) — weekly export email lands.
   - `export/weekly_email.py::send_weekly(rows, label, recipients)` (pure, P39 style — zero export/→scheduler imports): one message, CSV+ICS attachments, {sent,label,rows,to}; disabled (no recipients/localhost host/no rows) → sent False; fail-safe False on send error (P53 posture). Operator-run via docstring shell line (no cron).
   - Named verify (A0 re-ran): new → 5 passed; e2e **103 passed, 2 skipped**; check clean. Commit above.

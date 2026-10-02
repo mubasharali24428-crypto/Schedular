@@ -117,7 +117,7 @@
 | P52 | A1 | ERP id sync checker (missing / mismatched `erp_id` report) — ✅ DONE 2026-10-02 (read-only MISSING/MISMATCH/ORPHAN, scheduler 151) | `pytest tests_e2e/ -q` |
 | P53 | A1 | Publish webhook (configurable URL, HMAC-signed payload) — ✅ DONE 2026-10-02 (sender + 5 tests, unwired; hook noted for wiring) | tests |
 | P54 | A5 | Weekly export email (CSV + ICS to configured recipients) — ✅ DONE 2026-10-02 (pure send_weekly + 5 tests, e2e 103) | e2e |
-| P55 | A0 | Integration contract freeze doc (shapes + versioning + deprecation policy) | doc stamped |
+| P55 | A0 | Integration contract freeze doc (shapes + versioning + deprecation policy) — ✅ DONE 2026-10-02 (**Phase 5 exits**) | doc stamped |
 
 ## Phase 6 — AI lane v2 (P56–P62)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P54 ✅ — 2026-10-02; e2e **103 passed, 2 skipped**. **Next: P55 (contract freeze doc, A0 — closes Phase 5).**
+**Progress:** P01–P55 ✅ (**Phase 5 exits**) — 2026-10-02. **Next: Phase 6, P56 (AI lane v2).**
 
 
