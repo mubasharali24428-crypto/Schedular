@@ -111,7 +111,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P49 | A1 | Published-read API v1 (django-ninja): versions + assignments, token auth, published-only | contract tests |
+| P49 | A1 | Published-read API v1 (django-ninja): versions + assignments, token auth, published-only — ✅ DONE 2026-10-02 (**Phase 5 opens**; live 401/200/404, scheduler 137) | contract tests |
 | P50 | A3 | Section / student timeline views (published data only) | route tests |
 | P51 | A1 | Per-teacher ICS subscription URL (signed token, weekly recurring) | e2e |
 | P52 | A1 | ERP id sync checker (missing / mismatched `erp_id` report) | `pytest tests_e2e/ -q` |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P48 ✅ (**Phase 4 exits**) — 2026-10-02; e2e **98 passed, 2 skipped**. **Next: Phase 5, P49 (ERP start).**
+**Progress:** P01–P49 ✅ (**Phase 5 opens**) — 2026-10-02; scheduler **137 passed**. **Next: P50 (section/student views, A3).**
 
 

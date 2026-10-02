@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P49 done, A1 + A0 wiring+audit) — published-read API opens Phase 5.
+  - `scheduler/api.py`: NinjaAPI v1, HttpBearer vs SCHED_API_TOKEN (fail-closed), GET versions + GET version assignments (published-only via reuse, 404 otherwise).
+  - A0 wiring (logged): installed django-ninja 1.7.1 (was in requirements, missing from env); urls mount `/api/`; `SCHED_API_TOKEN` env (default "" = 401 everything); `/api/` exempted from session gate (token guards it).
+  - Named verify (A0 re-ran): new → 5 passed; live mount 401/200/404 with real payload; `scheduler/` **137 passed**; e2e+solver **231 passed**; check + migrations clean. Commit above.
+  - Next: **P50** (A3 section/student timeline views, published only).
 - 2026-10-02 (P48 done, A5 spec + A0 implement) — **Phase 4 exits.**
   - A5 wrote `tests_e2e/test_lockout.py` RED-first (4 failed, contract: SCHED_LOCKOUT_ATTEMPTS=5 / SECONDS=900, 429+Retry-After, per-account, reset, expiry).
   - A0 implemented in security.py (own file): `user_login_failed`/`user_logged_in` signal receivers on a per-username cache counter (sliding window, fail-open); middleware 429s POSTs at/over N. Retry-After = full window (TTL not portable — documented).
