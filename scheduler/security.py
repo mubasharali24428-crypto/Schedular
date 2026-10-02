@@ -89,6 +89,9 @@ _audit_ctx: ContextVar[tuple[str, str]] = ContextVar("scheduler_audit_ctx", defa
 WRITE_ROLES = ("admin", "hod")
 # Login throttle tier — FaceScope `auth` tier: 10 requests/minute per IP.
 AUTH_TIER = {"limit": 10, "window": 60}
+# Per-account lockout (P48 — closes the FaceScope backlog item): N consecutive
+# failed logins for one username block the next attempt for a window.
+# Tunables: SCHED_LOCKOUT_ATTEMPTS (default 5), SCHED_LOCKOUT_SECONDS (900).
 
 
 def audit_context() -> tuple[str, str]:
@@ -172,8 +175,56 @@ def _forbidden_response(request) -> HttpResponse:
     )
 
 
+def _lockout_key(username: str) -> str:
+    return f"login-lockout:{(username or '')[:150]}"
+
+
+def _lockout_failures(username: str) -> int:
+    """Consecutive failures for this username. Fail-open on cache errors."""
+    try:
+        from django.core.cache import cache
+
+        return int(cache.get(_lockout_key(username)) or 0)
+    except Exception:  # noqa: BLE001 — same fail-open contract as _take_token
+        return 0
+
+
+def _record_login_failure(sender, credentials, request=None, **kwargs):
+    """user_login_failed receiver: bump the per-username counter (sliding window)."""
+    username = (credentials or {}).get("username", "")
+    if not username:
+        return
+    seconds = getattr(settings, "SCHED_LOCKOUT_SECONDS", 900)
+    try:
+        from django.core.cache import cache
+
+        key = _lockout_key(username)
+        cache.set(key, int(cache.get(key) or 0) + 1, seconds)
+    except Exception:  # noqa: BLE001 — fail open, never break login on cache outage
+        pass
+
+
+def _clear_login_failures(sender, user, request=None, **kwargs):
+    """user_logged_in receiver: success resets the counter."""
+    try:
+        from django.core.cache import cache
+
+        cache.delete(_lockout_key(user.get_username()))
+    except Exception:  # noqa: BLE001 — fail open
+        pass
+
+
+from django.contrib.auth.signals import (  # noqa: E402 — receivers wire at import; this module loads as middleware
+    user_logged_in,
+    user_login_failed,
+)
+
+user_login_failed.connect(_record_login_failure, dispatch_uid="sched-lockout-fail")
+user_logged_in.connect(_clear_login_failures, dispatch_uid="sched-lockout-clear")
+
+
 class SecurityMiddleware:
-    """Request-scoped audit context + login/role gate + login throttle."""
+    """Request-scoped audit context + login/role gate + login throttle + per-account lockout."""
 
     # Never access-gated: static, Django admin (has its own auth), auth pages,
     # health probes. Everything else falls under SCHED_REQUIRE_LOGIN.
@@ -204,6 +255,18 @@ class SecurityMiddleware:
                     {"detail": "Rate limit exceeded. Try again later."}, status=429
                 )
                 response["Retry-After"] = str(retry_after)
+                return response
+            # P48 lockout: N consecutive failures for this username -> 429.
+            # Retry-After is the full window (remaining TTL isn't portable
+            # across cache backends); the counter itself expires correctly.
+            attempts = getattr(settings, "SCHED_LOCKOUT_ATTEMPTS", 5)
+            seconds = getattr(settings, "SCHED_LOCKOUT_SECONDS", 900)
+            if _lockout_failures(request.POST.get("username", "")) >= attempts:
+                response = JsonResponse(
+                    {"detail": "Account locked after too many failed logins. Try again later."},
+                    status=429,
+                )
+                response["Retry-After"] = str(seconds)
                 return response
 
         if not getattr(settings, "SCHED_REQUIRE_LOGIN", False):
