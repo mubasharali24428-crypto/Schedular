@@ -6,17 +6,27 @@ The extractor never guesses and never silently drops a row: anything it cannot
 read becomes a flag, and `confidence` is the share of data rows that came through
 with no flag at all — a count, not a vibe. A wrong-but-confident ingest is worse
 than a flagged one, because the teacher only sees the preview.
+
+`.xlsx` rides this exact path: first sheet only → plain-text grid → `extract_csv`,
+so mapping, validation, confidence and flags are shared by construction, not by twin code.
+Multi-sheet workbooks are a stated v2 non-goal: sheets after the first are ignored.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+from pathlib import Path
+
+from openpyxl import load_workbook
 
 REQUIRED_COLUMNS = ("course", "section")
 MIN_DURATION_MIN = 60
 MAX_DURATION_MIN = 180
 ROOM_TYPES = ("theory", "lab")
+# Hard reject: absurd files never reach the preview. S9's 500-row cap still
+# truncates normal payloads downstream; this one refuses instead of parsing.
+MAX_INGEST_ROWS = 10_000
 
 COLUMN_ALIASES = {
     "course": "course",
@@ -129,6 +139,12 @@ def extract_csv(text: str) -> dict:
         return {"rows": [], "confidence": 0.0, "flags": [_flag("empty_document", None, "no usable lines")]}
 
     reader = list(csv.reader(io.StringIO("\n".join(lines))))
+    if len(reader) - 1 > MAX_INGEST_ROWS:
+        return {
+            "rows": [],
+            "confidence": 0.0,
+            "flags": flags + [_flag("too_many_rows", None, f"{len(reader) - 1} data rows exceed the {MAX_INGEST_ROWS} limit; split the upload")],
+        }
     header_line = 1
     mapping = header_map(reader[0], flags, header_line)
     if any(flag["code"] == "missing_column" for flag in flags):
@@ -205,3 +221,39 @@ def extract(text: str, source: str = "csv") -> dict:
 
         return extract_document(text)
     return {"rows": [], "confidence": 0.0, "flags": [_flag("unsupported_source", None, f"cannot read {source!r}")]}
+
+
+def _xlsx_cell(value) -> str:
+    """One Excel cell as stripped text. Integral floats collapse so 100.0 reads as 100."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+
+def extract_xlsx(path) -> dict:
+    """First worksheet only → text grid → `extract_csv`. Blank rows never become rows."""
+    sheet = load_workbook(path, read_only=True, data_only=True).worksheets[0]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    usable = False
+    for excel_row in sheet.iter_rows(values_only=True):
+        cells = [_xlsx_cell(value) for value in excel_row]
+        if not any(cells):
+            continue
+        usable = True
+        writer.writerow(cells)
+    if not usable:
+        return {"rows": [], "confidence": 0.0, "flags": [_flag("empty_document", None, "no usable lines")]}
+    return extract_csv(buf.getvalue())
+
+
+def extract_file(path) -> dict:
+    """Extension-dispatched file entry: .csv → existing path, .xlsx → first-sheet path."""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".csv":
+        return extract_csv(Path(path).read_text(encoding="utf-8-sig"))
+    if suffix == ".xlsx":
+        return extract_xlsx(path)
+    raise ValueError(f"unsupported extension {suffix or str(path)!r}: expected .csv or .xlsx")
