@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P69 done, A1 + A0 exemption+audit) — probes get their orchestrator contract.
+  - ready {status ok|degraded, database ok|down, checks{}} (healthz untouched liveness); broad-except → 503 never 500; degraded = pull-from-rotation documented.
+  - A0 (logged): applied /healthz/+/readyz/ gate exemption (anonymous probes 302'd = healthy pods delisted); updated 2 A5 shape pins + added anonymous-probe smoke test. Live-verified: anon probes 200, /publish/ still 302.
+  - Named verify (A0 re-ran): health 4 + smoke 6 + alignment 14 green; `scheduler/` **169 passed**; e2e **123 passed, 2 skipped**; check clean. Commit above.
+  - Next: **P70** (A5 secrets management guide).
 - 2026-10-02 (P68 done, A5 + A0 audit) — error-reporting decided.
   - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. Emitters still unwired (honest, not hidden).
   - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
