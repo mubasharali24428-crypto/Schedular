@@ -347,12 +347,14 @@ h1, h2, h3, h4 { color: var(--text-primary); }
     border-top: 1px solid var(--border-color);
     justify-content: space-around;
     align-items: center;
+    overflow-x: auto;
     padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
   }
   .bottom-link {
     display: flex;
     flex-direction: column;
     align-items: center;
+    flex-shrink: 0;
     gap: 0.1rem;
     min-width: 0;
     padding: 0.25rem 0.25rem;

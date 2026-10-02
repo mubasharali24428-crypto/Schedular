@@ -43,3 +43,11 @@ def test_tables_scroll_instead_of_overflowing(client):
         tables = len(re.findall(r"<table", html))
         wrappers = len(re.findall(r"table-scroll", html))
         assert wrappers >= tables, (page, tables, wrappers)
+
+
+def test_bottom_nav_contains_grid_and_scrolls(client):
+    html = client.get("/").content.decode()
+    assert "mobile-bottom-nav" in html
+    assert 'href="/grid/"' in html
+    css = (Path("static") / "css" / "base.css").read_text()
+    assert re.search(r"\.mobile-bottom-nav \{[^}]*overflow-x: auto", css)

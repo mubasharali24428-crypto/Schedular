@@ -93,6 +93,7 @@
     <nav class="mobile-bottom-nav">
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="ico">{% include "partials/icon.html" with name="dashboard" %}</span><span class="lbl">Dashboard</span></a>
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="ico">{% include "partials/icon.html" with name="sessions" %}</span><span class="lbl">Sessions</span></a>
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:timetable_grid' %} active{% endif %}" href="{% url 'ui:timetable_grid' %}"><span class="ico">{% include "partials/icon.html" with name="grid" %}</span><span class="lbl">Grid</span></a>
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="ico">{% include "partials/icon.html" with name="requests" %}</span><span class="lbl">Requests</span></a>
       {% if can_write %}
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="ico">{% include "partials/icon.html" with name="publish" %}</span><span class="lbl">Publish</span></a>

@@ -14,8 +14,35 @@ from django.core.management import call_command  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
-from scheduler.models_assignments import DisruptionEvent  # noqa: E402
+from scheduler.models_assignments import Assignment, DisruptionEvent  # noqa: E402
 from scheduler.models_version import TimetableVersion  # noqa: E402
+
+
+def _snapshot_tables():
+    """Full row dicts (explicit pks) for the three version-scoped tables."""
+    return {
+        TimetableVersion: list(TimetableVersion.objects.values()),
+        DisruptionEvent: list(DisruptionEvent.objects.values()),
+        Assignment: list(Assignment.objects.values()),
+    }
+
+
+def _restore_tables(snapshot):
+    TimetableVersion.objects.all().delete()  # cascades events + assignments
+    for version in snapshot[TimetableVersion]:
+        TimetableVersion.objects.create(**version)
+    for event in snapshot[DisruptionEvent]:
+        DisruptionEvent.objects.create(**event)
+    for row in snapshot[Assignment]:
+        Assignment.objects.create(**row)
+
+
+@pytest.fixture()
+def destructive_guard():
+    """These empty-state tests delete rows to arrange their world; restore after."""
+    snapshot = _snapshot_tables()
+    yield
+    _restore_tables(snapshot)
 
 
 @pytest.fixture(scope="module")
@@ -89,7 +116,7 @@ def test_expand_reveals_full_json(client, published_version):
     assert "S3" in body
 
 
-def test_page_handles_no_versions_gracefully(client):
+def test_page_handles_no_versions_gracefully(client, destructive_guard):
     # Delete all versions to test empty state
     TimetableVersion.objects.all().delete()
     DisruptionEvent.objects.all().delete()
@@ -101,7 +128,7 @@ def test_page_handles_no_versions_gracefully(client):
     assert "Go to Publish" in body
 
 
-def test_falls_back_to_latest_draft_when_no_published(client):
+def test_falls_back_to_latest_draft_when_no_published(client, destructive_guard):
     TimetableVersion.objects.filter(state="published").delete()
     # Create a draft version for this test
     draft = TimetableVersion.objects.create(semester="FALL2026", department="TEST", state="draft")
