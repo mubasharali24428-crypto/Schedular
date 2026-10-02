@@ -94,3 +94,9 @@ def test_publish_export_repair_pages_render(client):
     for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/"):
         response = client.get(page)
         assert response.status_code == 200, (page, response.status_code)
+
+
+def test_global_loading_feedback_present(client):
+    html = client.get("/sessions/").content.decode()
+    assert 'id="hx-spinner"' in html
+    assert "htmx:configRequest" in html and "htmx:afterRequest" in html

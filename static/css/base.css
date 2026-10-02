@@ -401,3 +401,14 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .dark .icon-sun { display: inline-flex; }
 .dark .icon-moon { display: none; }
 .icon-moon { display: inline-flex; }
+
+/* U2: async feedback — fixed spinner while any HTMX request flies; requesting
+   controls dim and ignore pointer input (double-submit guard). */
+.hx-spinner { position: fixed; top: 1rem; right: 1rem; z-index: 200; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 999px; padding: 0.4rem 0.7rem; font-size: 0.75rem; color: var(--text-secondary); }
+.hx-spinner-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--primary-500); border-top-color: transparent; animation: hx-spin 0.7s linear infinite; vertical-align: -2px; margin-right: 0.35rem; }
+@keyframes hx-spin { to { transform: rotate(360deg); } }
+.htmx-request.btn, .htmx-request button { opacity: 0.65; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hx-spinner-dot { animation: none; border-top-color: var(--primary-500); }
+  * { transition-duration: 0.01ms !important; }
+}

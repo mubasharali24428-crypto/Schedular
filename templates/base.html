@@ -16,6 +16,7 @@
 <body class="min-h-screen" hx-headers='{\"X-CSRFToken\": \"{{ csrf_token }}\"}'>
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
+    <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span>Working…</div>
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-name">Faculty Scheduler</div>
@@ -125,6 +126,13 @@
         });
       });
       paintThemeButtons();
+      /* U2: global async feedback — one spinner for any HTMX flight. */
+      (function () {
+        var pending = 0, spinner = document.getElementById('hx-spinner');
+        function paint() { if (spinner) spinner.hidden = pending <= 0; }
+        document.body.addEventListener('htmx:configRequest', function () { pending += 1; paint(); });
+        document.body.addEventListener('htmx:afterRequest', function () { pending = Math.max(0, pending - 1); paint(); });
+      })();
     })();
   </script>
   {% block extra_scripts %}{% endblock %}
