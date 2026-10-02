@@ -13,6 +13,7 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("sections/", views.sections, name="sections"),
     path("sections/<int:pk>/delete/", views.section_delete, name="section_delete"),
+    path("sections/<str:code>/", views.section_timeline, name="section_timeline"),
     path("rooms/", views.rooms, name="rooms"),
     path("rooms/partial/", views.rooms_partial, name="rooms_partial"),
     path("rooms/<int:pk>/delete/", views.room_delete, name="room_delete"),

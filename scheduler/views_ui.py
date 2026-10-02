@@ -135,15 +135,31 @@ def labelled(applies_to: str) -> str:
     return f"MOCK:{text or 'all'}"
 
 
-def sections_context() -> list:
+def _section_published_counts(semester: str | None = None) -> dict:
+    """Published-block count per section code (P50: draft rows never counted)."""
+    try:
+        version = published_version(semester)
+    except RescheduleError:
+        return {}
+    sessions = {s.code: (s.section_ids or []) for s in Session.objects.all()}
+    counts: dict = {}
+    for a in version.assignments.all():
+        for code in sessions.get(a.session_id, []):
+            counts[code] = counts.get(code, 0) + 1
+    return counts
+
+
+def sections_context(semester: str | None = None) -> list:
     counts: dict = {}
     for payload in Session.objects.values_list("section_ids", flat=True):
         for code in payload or []:
             counts[code] = counts.get(code, 0) + 1
+    published = _section_published_counts(semester)
     rows = []
     for section in Section.objects.all():
         rows.append({"id": section.pk, "name": section.code, "semester": section.semester,
-                     "department": section.department, "section_count": counts.get(section.code, 0)})
+                      "department": section.department, "section_count": counts.get(section.code, 0),
+                      "published_blocks": published.get(section.code, 0)})
     # Section codes that only exist inside sessions are shown too, marked as unmapped.
     for code, count in sorted(counts.items()):
         if not Section.objects.filter(code=code).exists():
@@ -285,7 +301,7 @@ def sections(request):
             audit("create" if created else "noop", "Section", section.pk, section.code)
             messages.success(request, f"Section {section.code} {'created' if created else 'already exists'}.")
         return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
-    return render(request, "sections.html", {"sections": sections_context(), "can_write": _can_write(request)})
+    return render(request, "sections.html", {"sections": sections_context(request.GET.get("semester") or None), "can_write": _can_write(request)})
 
 
 def section_delete(request, pk: int):
@@ -295,6 +311,32 @@ def section_delete(request, pk: int):
     audit("delete", "Section", section.pk, section.code)
     section.delete()
     return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
+
+
+def section_timeline(request, code: str):
+    """GET-only: one section's week from the published snapshot only (P50).
+
+    Matches Assignment rows whose Session DB row's section_ids contain the code;
+    unknown codes 404, missing/empty snapshots render a card (never a 500)."""
+    section = get_object_or_404(Section, code=code)
+    try:
+        version = published_version(request.GET.get("semester") or None)
+    except RescheduleError:
+        version = None
+    rows = []
+    if version is not None:
+        sessions = {s.code: s for s in Session.objects.all()}
+        for a in version.assignments.all().order_by("day", "start"):
+            session = sessions.get(a.session_id)
+            if session is not None and code in (session.section_ids or []) and 0 <= a.day <= 4:
+                rows.append({"day": DAY_NAMES[a.day], "start": a.start,
+                             "end": a.end, "room": a.room_id, "course": session.course})
+    grouped = [(name, [r for r in rows if r["day"] == name])
+               for name in (DAY_NAMES[d] for d in range(5))]
+    return render(request, "section_timeline.html", {"can_write": _can_write(request),
+                "section": section, "version": version,
+                "grouped": [(name, day_rows) for name, day_rows in grouped if day_rows],
+                "total": len(rows)})
 
 
 def _minutes(hhmm: str):
