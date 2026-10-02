@@ -91,6 +91,9 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (pre-UI audit, A0) — whole-project audit clean, 3 issues fixed.
+  - Full suite: **651 passed, 2 skipped, 0 failed** (+ bench 2). Found: 2 stale `test_bulk_events` (seed drift — rewrote seed-proof) + 1 rollback-drill sandbox bug (corrupt file kills runserver boot; valid-empty bad-state instead). Secrets scan clean, no TODOs, migrations/check clean, docs pointers resolve, risk log holds nothing new.
+  - Audit-fix commits above. Next: **UI polish phase** (`ui-ux-pro-max` skill — exists on machine, no install).
 - 2026-10-02 (P100 decision, A0) — GA: **DEFERRED**, logged.
   - Rationale: P95 unsigned, P96 blocked, P99 empty — shipping GA on demo fixtures would be malpractice. System is release-ready (P88 gates green); it waits for a pilot, never the reverse.
   - Next-quarter plan: (1) human provides department + timings + ERP contact → P95 sign → P96 launch; (2) P97 log → P98 fixes → P99 verdict; (3) then GA re-vote. Research track (RL/GA/ACO) stays in its separate repo per spec §0.
