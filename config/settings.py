@@ -28,6 +28,49 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw in ("1", "true", "yes", "on")
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _csrf_trusted_origins(hosts: list) -> list:
+    """https origins derived from ALLOWED_HOSTS (local/test names skipped)."""
+    origins = []
+    for host in (h.strip() for h in hosts):
+        if not host or "://" in host or host in ("localhost", "127.0.0.1", "testserver", "*"):
+            continue
+        if host.startswith("."):
+            origins.append("https://*" + host)
+        else:
+            origins.append("https://" + host)
+    return origins
+
+
+def _admin_list(raw: str) -> list:
+    """Parse 'a@x.edu, Name <b@x.edu>' into [(name, email)] (ADMINS shape)."""
+    out = []
+    for chunk in (c.strip() for c in raw.split(",")):
+        if "<" in chunk and chunk.endswith(">"):
+            name, email = chunk.rsplit("<", 1)
+            email = email[:-1].strip()
+            if "@" in email:
+                out.append((name.strip() or email, email))
+        elif "@" in chunk:
+            out.append((chunk, chunk))
+    return out
+
+
+def _hsts_flags(seconds: int) -> tuple:
+    """Subdomains+preload follow HSTS on/off (never half-enabled)."""
+    on = seconds > 0
+    return (on, on)
+
+
 # --- Core ------------------------------------------------------------------
 DEBUG = _env_bool("DJANGO_DEBUG", True)
 SECRET_KEY = _env(
@@ -101,15 +144,40 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 
-# TLS flags only in production (DEBUG=0); opt out with DJANGO_SSL_REDIRECT=0
-# for a plain-HTTP internal pilot.
+# TLS flags only in production (DEBUG=0). HSTS defaults to 1yr (W004-clean);
+# DJANGO_HSTS_SECONDS=0 opts out (subdomains/preload follow automatically).
 if not DEBUG:
     SECURE_SSL_REDIRECT = _env_bool("DJANGO_SSL_REDIRECT", True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(_env("DJANGO_HSTS_SECONDS", "0"))
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
-    SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0
+    SECURE_HSTS_SECONDS = _env_int("DJANGO_HSTS_SECONDS", 31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS, SECURE_HSTS_PRELOAD = _hsts_flags(SECURE_HSTS_SECONDS)
+
+# Explicit env wins, else https per host (dev hosts derive to [] = default).
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in _env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+] or _csrf_trusted_origins(ALLOWED_HOSTS)
+
+# Explicit pins of Django defaults (dev-effective behavior unchanged).
+SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 1209600)
+DATA_UPLOAD_MAX_NUMBER_OF_FIELDS = _env_int("DJANGO_DATA_UPLOAD_MAX_NUMBER_OF_FIELDS", 1000)
+
+# Error-mail recipients ("a@x.edu, Name <b@x.edu>"); empty = unset (default).
+ADMINS = _admin_list(_env("DJANGO_ADMINS", ""))
+MANAGERS = _admin_list(_env("DJANGO_MANAGERS", ""))
+
+# Minimal logging (P67 owns structured): console at INFO, level env-tunable.
+_LOG_LEVEL = _env("DJANGO_LOG_LEVEL", "INFO").strip().upper()
+if _LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+    _LOG_LEVEL = "INFO"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": _LOG_LEVEL},
+}
 
 # NIST SP 800-63B style policy — ported from FaceScope
 # services/password_policy.py: length is primary; denylist + no-runs +
