@@ -384,3 +384,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 }
 
 
+
+/* P82: skip link — visually hidden until keyboard focus. */
+.skip-link { position: absolute; left: -9999px; top: 0; background: var(--primary-600); color: #fff; padding: 0.5rem 1rem; z-index: 100; border-radius: 0 0 4px 0; }
+.skip-link:focus { left: 0; }

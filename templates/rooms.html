@@ -16,22 +16,22 @@
     <div class="grid grid-cols-4 gap-4 mb-4">
       <div>
         <label class="form-label">Code</label>
-        <input name="code" class="form-input" required>
+        <input aria-label="Room code" class="form-input" required>
       </div>
       <div>
         <label class="form-label">Capacity</label>
-        <input name="capacity" type="number" class="form-input" required>
+        <input aria-label="Capacity" type="number" class="form-input" required>
       </div>
       <div>
         <label class="form-label">Type</label>
-        <select name="type" class="form-input">
+        <select aria-label="Room type" class="form-input">
           <option value="theory">Theory</option>
           <option value="lab">Lab</option>
         </select>
       </div>
       <div>
         <label class="form-label">Home Dept</label>
-        <input name="home_dept" class="form-input" required>
+        <input aria-label="Home department" class="form-input" required>
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Add Room</button>

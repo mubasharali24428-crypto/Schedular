@@ -25,7 +25,7 @@
     <h3 class="font-medium mb-4">{{ kind|title }} CSV</h3>
     <form hx-post="{% url 'ui:import_preview' kind %}" hx-target="#import-{{ kind }}-result" hx-swap="innerHTML" hx-encoding="multipart/form-data">
       {% csrf_token %}
-      <input type="file" name="csv" accept=".csv" class="form-input mb-4">
+      <input aria-label="CSV file to import" type="file" name="csv" accept=".csv" class="form-input mb-4">
       <button class="btn btn-primary" type="submit">Preview {{ kind }}</button>
     </form>
     <div id="import-{{ kind }}-result"></div>

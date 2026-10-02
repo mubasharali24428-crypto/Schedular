@@ -16,23 +16,23 @@
     <div class="grid grid-cols-5 gap-4 mb-4">
       <div>
         <label class="form-label">Room ID</label>
-        <input name="room_id" class="form-input" required>
+        <input aria-label="Room ID" class="form-input" required>
       </div>
       <div>
         <label class="form-label">Days (e.g. MWF)</label>
-        <input name="days" class="form-input" required>
+        <input aria-label="Days, for example MWF" class="form-input" required>
       </div>
       <div>
         <label class="form-label">Start</label>
-        <input name="start" type="time" class="form-input" required>
+        <input aria-label="Window start time" type="time" class="form-input" required>
       </div>
       <div>
         <label class="form-label">End</label>
-        <input name="end" type="time" class="form-input" required>
+        <input aria-label="Window end time" type="time" class="form-input" required>
       </div>
       <div>
         <label class="form-label">Applies To</label>
-        <input name="applies_to" class="form-input" placeholder="freshers|seniors|all">
+        <input aria-label="Applies to group" class="form-input" placeholder="freshers|seniors|all">
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Add Window</button>
