@@ -15,3 +15,6 @@
 13. Hermeticity: rehearse under a throwaway TERM + prefixed codes — publish supersedes per-term only (unique_published_per_term), so the live published version is never archived.
 14. Automated proof: `pytest tests_e2e/test_rehearsal_week.py -q` (run twice for re-runnability); cleanup deletes only rehearsal rows and re-asserts the seed published version still published.
 15. Solver bench (measure-only): `pytest tests_e2e/test_bench_harness.py -q` solves each gen size + frozen sample once and overwrites `bench/bench-latest.json` (one row per case: sessions/rooms/placed/conflicts/score/wall_s), appending one line per run to `bench/bench-history.jsonl`; CI uploads the latest as the `bench-latest` artifact. Read it as deltas between runs — no thresholds are asserted; large needs `SCHED_MATRIX_LARGE=1` (~25s).
+16. Audit retention (operator, Django shell — no command ships; deletion is manual, boundary inclusive `at <= cutoff`):
+    `python manage.py shell -c "from export.audit_retention import retention_cutoff, select_for_delete; from scheduler.models_audit import AuditLog; select_for_delete(AuditLog.objects.all(), retention_cutoff(365)).delete()"`
+    Audit viewer: Django admin lists AuditLog (filter by actor/entity/date there); portable view is `export.audit_export.to_csv(rows)` → actor,action,entity,entity_id,ip,created_at (accepts ORM or dict rows).
