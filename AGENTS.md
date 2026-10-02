@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P90 done, A5 + A0 audit) — teacher quickstart lands.
+  - 3 flows (my-timetable, request queue, signed ICS subscription) + 2 real screenshots; rotation noted. Server stopped after capture.
+  - Named verify: PNGs valid; request flow covered by existing e2e (P21). Commit above.
+  - Next: **P91** (A5 ops runbook refresh).
 - 2026-10-02 (P89 done, A5 + A0 audit) — admin guide lands, Phase 10 opens.
   - 5 real screenshots (headless Chrome, scratch server, dev seed) + per-page workflows; regen steps in the doc. Server stopped after capture.
   - Named verify: PNGs valid 1280×800; check clean. Commit above.
