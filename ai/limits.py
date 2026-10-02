@@ -15,6 +15,40 @@ from ai import ingest, prompts
 MAX_INPUT_CHARS = 200_000
 MAX_ROWS = 500
 DEFAULT_ATTEMPTS = 2
+# P60: LLM-exposure caps. find_free_slot on an empty week returns hundreds of
+# cells, so its output must pass through cap_free_slots (first 50, documented
+# below) before reaching a model. Callers needing more narrow with day/room
+# filters instead of raising the cap. Generic per-tool row lists use cap_rows.
+MAX_FREE_SLOTS = 50
+MAX_TOOL_ROWS = 100
+
+
+def cap_rows(rows: list, n: int = MAX_TOOL_ROWS) -> list:
+    """Keep the first n rows (default 100). Pure: never mutates the input.
+
+    Apply at the ai/ tool boundary before handing rows to the model; callers
+    needing more narrow with teacher/day/room filters instead of raising n.
+    """
+    return list(rows or [])[:n]
+
+
+def cap_free_slots(slots: list) -> list:
+    """Keep the first MAX_FREE_SLOTS free cells. Pure: never mutates the input.
+
+    No truncated flag by design (P60): the tool signature is frozen, so this
+    returns the first 50 and documents it. Callers needing more pass day or
+    room_type filters to find_free_slot instead of raising the cap.
+    """
+    return list(slots or [])[:MAX_FREE_SLOTS]
+
+
+def check_budget(calls_made: int, max_calls: int = 20) -> bool:
+    """True while another tool call fits the budget. Pure predicate, no state.
+
+    The future assistant loop guard calls this before each tool call; reaching
+    max_calls (default 20) returns False so the loop stops instead of spinning.
+    """
+    return calls_made < max_calls
 
 
 def guard_input(text: str, source: str = "csv") -> dict:
