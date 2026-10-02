@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P92 done, A5 + A0 audit) — arch overview lands.
+  - `docs/architecture.md` (new — none existed): lane map, data flow, cross-cutting, all pointers not copies.
+  - Named verify: doc reviewed (every pointer resolves); check clean. Commit above.
+  - Next: **P93** (A1 API docs — Ninja schema + usage guide).
 - 2026-10-02 (P91 done, A0 — own file, logged) — ops runbook v2 lands.
   - Restructured pilot runbook → install/configure/deploy/operate/upgrade/rollback with pointers (one-source-of-truth); v1 pilot steps preserved via phase-7 tag, referenced not copied.
   - Named verify: doc reviewed (all pointers resolve); check clean. Commit above.
