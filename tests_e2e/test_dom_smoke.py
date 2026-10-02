@@ -98,9 +98,16 @@ def test_mutating_forms_carry_csrf(admin_client):
 
 
 def test_publish_export_repair_pages_render(client):
-    for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/"):
+    for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/", "/grid/"):
         response = client.get(page)
         assert response.status_code == 200, (page, response.status_code)
+
+
+def test_week_grid_has_five_days_and_blocks(client):
+    html = client.get("/grid/").content.decode()
+    for day in ("Mon", "Tue", "Wed", "Thu", "Fri"):
+        assert day in html, day
+    assert "wg-block" in html
 
 
 def test_global_loading_feedback_present(client):

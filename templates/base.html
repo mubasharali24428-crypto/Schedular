@@ -33,6 +33,7 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">{% include "partials/icon.html" with name="windows" %}</span>Windows</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">{% include "partials/icon.html" with name="requests" %}</span>Requests</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>My timetable</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:timetable_grid' %} active{% endif %}" href="{% url 'ui:timetable_grid' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Week grid</a>
         {% if can_write %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Reschedule</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>

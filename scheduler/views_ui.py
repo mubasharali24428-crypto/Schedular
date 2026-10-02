@@ -550,6 +550,61 @@ def _saved_assignments(semester: str | None = None, department: str | None = Non
     return label, rows
 
 
+GRID_DAY_START_MIN = 8 * 60  # mirrors solver/grid.py DAY_START_MIN (data, not import)
+GRID_SLOT_MIN = 30
+
+
+def build_weekgrid(rows: list, courses: dict, room_types: dict) -> dict:
+    """Solver-shaped assignment rows -> weekgrid partial dict (pure, Mon-Fri).
+
+    `courses`: session_id -> course name; `room_types`: room_id -> theory/lab.
+    Lookups are caller-owned bulk dicts (P75: no per-row queries in here).
+    Rows outside Mon-Fri or the 08:00-18:00 grid are dropped (solver never
+    emits them; the drop is fail-safe, never silent-moved).
+    """
+    slots = [f"{(GRID_DAY_START_MIN + i * GRID_SLOT_MIN) // 60:02d}:"
+             f"{(GRID_DAY_START_MIN + i * GRID_SLOT_MIN) % 60:02d}"
+             for i in range(20)]
+    blocks = []
+    for row in rows:
+        day = row.get("day")
+        start = _minutes(row.get("start"))
+        end = _minutes(row.get("end"))
+        if not isinstance(day, int) or day < 0 or day > 4 or start is None or end is None:
+            continue
+        slot = (start - GRID_DAY_START_MIN) // GRID_SLOT_MIN
+        if slot < 0 or start >= 18 * 60:
+            continue
+        span = max(1, round((end - start) / GRID_SLOT_MIN))
+        room_id = row.get("room_id", row.get("room", ""))
+        session_id = row.get("session_id", row.get("session", ""))
+        blocks.append({
+            "day": day, "row": slot + 2, "span": span,
+            "title": courses.get(session_id, session_id),
+            "subtitle": f"{row.get('start')}-{row.get('end')} · {room_id}",
+            "kind": room_types.get(room_id, "theory"),
+            "merged": False, "substitute": row.get("substitute_teacher"),
+            "url": None,
+        })
+    return {
+        "days": [{"index": d, "name": name} for d, name in enumerate(DAY_NAMES[:5])],
+        "slots": slots, "blocks": blocks,
+    }
+
+
+def timetable_grid(request):
+    """Week-grid page for the published snapshot (Phase A2)."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return render(request, "grid.html", {"can_write": _can_write(request),
+                                             "grid": None, "label": "draft"})
+    courses = {s.code: s.course for s in Session.objects.all()}
+    room_types = {r.code: r.type for r in Room.objects.all()}
+    return render(request, "grid.html", {"can_write": _can_write(request),
+                                         "grid": build_weekgrid(saved, courses, room_types),
+                                         "label": label})
+
+
 def export_csv(request):
     """Real CSV download: the published version's saved rows when one exists,
     otherwise a fresh solve of the current DB state (labelled draft)."""
