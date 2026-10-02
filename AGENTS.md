@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P87 done, A5 + A0 audit) — rollback drill lands, catches a real bug.
+  - Publish rollback: re-publishing an archived version restores byte-identical rows (supersede never mutates). Code rollback: rollback.sh on a scratch tree + live scratch server, byte-identical restore.
+  - BUG FOUND (fixed): both scripts probed `/healthz` (no slash) → 301 under APPEND_SLASH; smoke would fail every real deploy. Now trailing-slash URLs. deploy.sh had the same bug.
+  - Named verify: new → 2 passed; bash -n OK. Commit above.
+  - Next: **P88** (A0 release checklist v2 — closes Phase 9).
 - 2026-10-02 (P86 done, A5 + A0 audit) — migration rehearsal lands.
   - Two drills on scratch copies (live DB untouched): fresh tree migrates from zero + `--check` clean; prod-copy migrates with row parity across all 10 tables. Rehearsal log lives in the test docstring.
   - Named verify: new → 2 passed. Commit above.
