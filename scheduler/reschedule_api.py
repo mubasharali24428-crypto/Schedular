@@ -105,30 +105,42 @@ def _record_disruption_events(draft: TimetableVersion, events: list, plan: dict,
     for change in plan.get("changes", []):
         changes_by_session.setdefault(change["session_id"], []).append(change)
 
+    affected_sessions = list(changes_by_session.keys())
+    substitute_map = {}
+    for row in plan.get("assignments", []):
+        sub = row.get("substitute_teacher")
+        if sub:
+            substitute_map[row["session_id"]] = sub
+
+    absent_ids = sorted({  # P38: N absent teachers collapse to ONE bulk row
+        event["teacher"] for event in events
+        if isinstance(event, dict) and event.get("kind") == "instructor_absent" and event.get("teacher")
+    })
+    if absent_ids:
+        DisruptionEvent.objects.create(
+            version=draft,
+            event_type="teacher_absent_bulk" if len(absent_ids) > 1 else "teacher_absent",
+            scope={"teacher_ids": absent_ids},
+            affected_sessions=affected_sessions,
+            substitute_map=substitute_map,
+            created_by=created_by[:64],
+        )
+
     for event in events:
         if not isinstance(event, dict):
             continue
         kind = event.get("kind")
-        if kind not in ("instructor_absent", "room_unavailable", "equipment_failure", "extra_class"):
-            continue
-
         if kind == "instructor_absent":
-            event_type = "teacher_absent"
-            scope = {"teacher_ids": [event["teacher"]]}
-        elif kind in ("room_unavailable", "equipment_failure"):
+            continue  # collapsed into the single row above
+        if kind not in ("room_unavailable", "equipment_failure", "extra_class"):
+            continue
+        if kind in ("room_unavailable", "equipment_failure"):
             event_type = "room_closed"
             week = event.get("days") if isinstance(event.get("days"), list) else [event.get("day")]
             scope = {"room_ids": [event["room"]], "days": sorted(week)}
         else:  # extra_class
             event_type = "teacher_absent"  # extra_class is a new session, not a disruption type
             scope = {"teacher_ids": [event["session"].get("teacher_id", "")]}
-
-        affected_sessions = list(changes_by_session.keys())
-        substitute_map = {}
-        for row in plan.get("assignments", []):
-            sub = row.get("substitute_teacher")
-            if sub:
-                substitute_map[row["session_id"]] = sub
 
         DisruptionEvent.objects.create(
             version=draft,
