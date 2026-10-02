@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P62 done, A5 audit + A0 repairs) — **Phase 6 exits.**
+  - A5 audit found 4 gaps (import preview, export page, export bytes, P55 contract) as red assertions.
+  - A0 repairs (logged): one-line MOCK notes on import + export pages; provenance note in P55 contract (stamped); export BYTES stay machine-clean BY DESIGN (frozen shapes; CSV comments break parsers) — pinned by test, not weakened.
+  - Named verify (A0 re-ran): audit → 8 passed; e2e **111 passed, 2 skipped**; check clean. Commit above.
+  - Next: **Phase 7** P63 (Deployment & ops — check roadmap).
 - 2026-10-02 (P61 done, A4 + A0 audit) — prompt versioning lands.
   - `PROMPT_VERSION="v3"` + `prompt_pack(version=)` (unknown → ValueError; text unchanged — baseline stamp, goldens byte-identical). Boundary audit: no raw find_free_slot/query callers in demo path (tests only); cap-at-boundary pinned in-test. Future registry edits must bump version (unenforced, documented).
   - Named verify (A0 re-ran): new → 7 passed; `ai/` **106 passed**. Commit above.

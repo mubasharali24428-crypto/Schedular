@@ -129,7 +129,7 @@
 | P59 | A4 | Assistant tools: `query_timetable`, `explain_placement`, `find_free_slot` (tools-only invariant kept) — ✅ DONE 2026-10-02 (pure helpers, ai/ 90) | tool tests |
 | P60 | A4 | Assistant limits hardening + 50-prompt eval set — ✅ DONE 2026-10-02 (caps + static set, ai/ 99) | eval report |
 | P61 | A4 | Prompt versioning + golden demo refresh — ✅ DONE 2026-10-02 (v3 pack, boundary pinned, goldens identical, ai/ 106) | demo green |
-| P62 | A5 | MOCK-label disclaimer audit across every surface (UI, exports, assistant) | checklist |
+| P62 | A5 | MOCK-label disclaimer audit across every surface (UI, exports, assistant) — ✅ DONE 2026-10-02 (**Phase 6 exits**; 4 gaps found + A0-repaired, 8 green, e2e 111) | checklist |
 
 ## Phase 7 — Deployment & ops (P63–P72)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P61 + P58⏸️(gated) — 2026-10-02; ai/ **106 passed**. **Next: P62 (MOCK audit, A5 — closes Phase 6).**
+**Progress:** P01–P62 ✅ (**Phase 6 exits**, P58⏸️ gated) — 2026-10-02; e2e **111 passed, 2 skipped**. **Next: Phase 7, P63 (Deployment & ops).**
 
 
