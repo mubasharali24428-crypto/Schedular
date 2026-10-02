@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P67 done, A1 + A0 audit) — log payloads land (build-only).
+  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. P63 LOGGING untouched (shape-pinned); zero emitters yet — wiring (handler + middleware hook) is P68's job.
+  - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **165 passed**; check clean. Commit above.
+  - Next: **P68** (A5 error-reporting decision + wiring).
 - 2026-10-02 (P66 done, A5 + A0 audit) — backup drill lands.
   - Drill on a COPY (live DB read-only; quiesce documented): per-table counts + published/assignments parity across backup→restore; skips on fresh checkout, fails on flushed DB (= re-seed signal, by design). `docs/backups.md`: hot-copy/restore/keep-7 + pg_dump post-trigger-only.
   - Named verify (A0 re-ran): drill → 1 passed; check clean. Commit above.
