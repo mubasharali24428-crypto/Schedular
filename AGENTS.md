@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P84 done, A5 + A0 audit) — contract harness v2 lands.
+  - Pins repair surface: per-kind event dicts, plan rows (base keys + always-present substitute_teacher; part_index split-only — corrected mid-run), change entries, DisruptionEvent JSON columns.
+  - Named verify: new → 3 passed. Commit above.
+  - Next: **P85** (A5 security checklist v2 + dependency audit).
 - 2026-10-02 (P83 done, A3 + A0 audit) — responsive round 2 lands.
   - Audit: shell already solid (off-canvas sidebar ≤1023, topbar, bottom nav, 375px type/padding rules). Gap: 13 data tables could overflow 360px → `.table-scroll` wrappers (mechanical, 1 table/file, balanced) + CSS. Touch targets + real devices = pilot human checks.
   - Named verify: new → 3 passed; check clean. Commit above.
