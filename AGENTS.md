@@ -91,6 +91,14 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P100 decision, A0) — GA: **DEFERRED**, logged.
+  - Rationale: P95 unsigned, P96 blocked, P99 empty — shipping GA on demo fixtures would be malpractice. System is release-ready (P88 gates green); it waits for a pilot, never the reverse.
+  - Next-quarter plan: (1) human provides department + timings + ERP contact → P95 sign → P96 launch; (2) P97 log → P98 fixes → P99 verdict; (3) then GA re-vote. Research track (RL/GA/ACO) stays in its separate repo per spec §0.
+  - Unblocks: everything P96–P100 except this decision record.
+- 2026-10-02 (P99 done, A0) — review template lands, verdict empty.
+  - Targets set now (change-rate <15%, 0 unexplained conflicts, >50% adoption, publish <60s, 0 incident days) with methods pointing at existing tools; verdict section fills post-launch.
+  - Named verify: doc reviewed; check clean. Commit above.
+  - Next: **P100** (GA decision — deferred without pilot data).
 - 2026-10-02 (P98 gate-check, A0, no code) — feedback triage GATED, correctly.
   - Zero pilot feedback exists (only demo fixtures); triaging nothing would be fabrication — same precedent as P58. Unblocks when week-1 log has entries.
   - No verify needed (nothing changed).

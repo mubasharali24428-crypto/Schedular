@@ -191,8 +191,8 @@
 | P96 | A0 | Pilot launch on the real department (live publish, ERP notified) — ⏸️ BLOCKED 2026-10-02 (no department, no timings, no ERP contact — human actions) | live evidence |
 | P97 | A5 | Week-1 monitoring + daily triage loop — ✅ DONE 2026-10-02 (procedure + empty log; starts at P96) | daily log |
 | P98 | A5 | Feedback triage → small fix sessions — ⏸️ GATED 2026-10-02 (zero pilot feedback exists; P58 precedent) | fixes deployed |
-| P99 | A0 | Week-2 review vs targets (change-rate, conflicts, adoption) | review doc |
-| P100 | A0 | GA decision + next-quarter plan (research-track handoff) | decision logged |
+| P99 | A0 | Week-2 review vs targets (change-rate, conflicts, adoption) — ✅ DONE 2026-10-02 (template + targets; verdict empty until post-launch) | review doc |
+| P100 | A0 | GA decision + next-quarter plan (research-track handoff) — ⏸️ DEFERRED 2026-10-02 (no pilot data; decision logged below) | decision logged |
 
 ## Definition of production-grade (exit checklist)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P95 ✅ + P96–P98 ⏸️ (P58⏸️ gated) — 2026-10-02. **Next: P99 (week-2 review template, A0).**
+**Progress:** P01–P95 ✅ + P99 ✅ · P96/P98 ⏸️ · P100 ⏸️ DEFERRED · P58 ⏸️ — 2026-10-02. **Program complete except live-gated items. Next human actions: department + timings + ERP contact → P95 sign → P96 launch.**
 
 
