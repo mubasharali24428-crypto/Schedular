@@ -89,7 +89,7 @@
 | P34 | A2 | Substitute rules in `plan_reschedule` (emit `substitute_teacher` on repair rows) — ✅ DONE 2026-10-01 (additive, back-compat) | `pytest scheduler/ -q` |
 | P35 | A1 | `DisruptionEvent` persistence + history (model, migration 0010, apply wiring) — ✅ DONE 2026-10-01 (7 tests, 94 scheduler passed) | `makemigrations --check` + tests |
 | P36 | A3 | Disruption history page + expandable details (link from publish) — ✅ DONE 2026-10-01 (5 e2e tests, 87 passed) | route tests |
-| P37 | A2+A3 | Whole-week room closure escalation path | `pytest solver/ -q` + routes |
+| P37 | A2+A3 | Whole-week room closure escalation path (days array, escalated flag, week checkbox) — ✅ DONE 2026-10-02 (solver 133, e2e 88) | `pytest solver/ -q` + routes |
 | P38 | A1 | Bulk events: N teachers absent → one preview / one apply | e2e |
 | P39 | A5 | Repair analytics: change-rate trend report across repairs | report doc |
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P36 ✅ — 2026-10-01; e2e **87 passed, 2 skipped**. **Next: P37 (whole-week room closure escalation, A2+A3).**
+**Progress:** P01–P37 ✅ — 2026-10-02; e2e **88 passed, 2 skipped**. **Next: P38 (bulk events, A1).**
 
 

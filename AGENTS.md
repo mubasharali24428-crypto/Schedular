@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P37 done, A2+A3 + A0 audit) — whole-week room closure lands.
+  - Room events accept `days` array (one event + days, not N per-day events); unrepairable blocks get `escalated: true` + guidance reason; scope now `{"room_ids","days"}` uniform; form gains whole-week checkbox (Mon–Fri) passed preview→apply; result partial shows escalated badge (existing class).
+  - A0 note: P34 had shipped red (broke 6 solver asserts, verify ran scheduler/ only) — repaired in P37 with `_solved` helper stamp, no production change. Standing rule restated: solver-touching sessions must run `pytest solver/`.
+  - Named verify (A0 re-ran): `solver/` **133 passed**; `scheduler/` **94 passed, 1 skipped**; e2e **88 passed, 2 skipped**; check + migrations clean. Commit `eafd135`.
+  - Next: **P38** (A1 bulk events: N teachers absent → one preview/apply).
 - 2026-10-01 (P36 done, A3 + A0 audit) — disruption history page lands.
   - `/ui/disruptions/` GET lists DisruptionEvent for published version (draft fallback). Table: created_at, event_type, scope, affected count, substitute count, created_by. Expand row → full JSON (scope, affected_sessions, substitute_map, created_by). Vanilla JS. Link from Publish page.
   - Named verify (A0 re-ran): e2e tests → 5 passed; full e2e → **87 passed, 2 skipped**; check clean. Commit above.
