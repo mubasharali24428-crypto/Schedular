@@ -35,3 +35,4 @@
 ## Explicitly NOT contracted
 
 - Draft/archived reads (published-only everywhere); internal helpers (`_saved_assignments`, `published_version`); email subjects; audit contents.
+- Lab-window provenance: rows circulating here may carry MOCK-prefilled timings (data, never official) — runtimes, not this contract, carry official timings when they arrive.
