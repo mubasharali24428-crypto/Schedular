@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P80 done, A5 + A0 audit) — matrix expands without churning G3/P12.
+  - 3 new seeds (99, 1234, 555) × small/medium: heuristic frozen counts (20/100) + zero violations; explicit-opt-in cpsat hard-clean on the same cases (medium cpsat 0/100 under cap = known P11 behavior, scan trivially clean; small genuinely 20/20).
+  - Named verify: new → 12 passed (~72s). Commit above.
+  - Next: **P81** (browser-level e2e — Playwright needs A0 sign, else DOM-smoke fallback).
 - 2026-10-02 (P79 done, A5 + A0 audit) — property invariants land, Phase 9 opens.
   - 55 fuzz cases (50 small + 5 medium): placed-always-legal (independent scan), conflicts honest (known session + code), shape, byte-determinism incl. conflicts. Seed 128 caught mid-run asserting full placement — corrected to the true invariant (full placement is a gen property, not solver's).
   - A0 sign (logged): `hypothesis` DECLINED — gen.py mints the space deterministically, stdlib suffices, zero new deps.
