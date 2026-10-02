@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P72 done, A5 + A0 audit) — **Phase 7 exits.**
+  - `docs/dr_runbook.md` (38 lines): RPO 0 (deploy-path hot-copy) / RTO 15min targets, 4-scenario table, quarterly drill, escalation-by-role. Measured rollback core 0.0094s (~95,000x under RTO). Off-box backup = human action (carried, stated).
+  - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
+  - Next: **Phase 8** P73 (Performance & capacity — check roadmap).
 - 2026-10-02 (P71 done, A5 + A0 audit) — deploy/rollback scripts land.
   - `scripts/deploy.sh` (72 lines, fail-fast): preflight → hot-copy backup → git pull → migrate → collectstatic-if-configured → seed-only-if-empty → smoke probes. `scripts/rollback.sh` (52): backup-current-first → restore latest → smoke. Tests: bash -n + exec-bit + ordered-step presence + rollback core dry-run on tmp copies.
   - Carried: backups stay on-box (gitignored; off-box = human action); probes assume 127.0.0.1:8001 (P64 port); .env absent → preflight fails fast by design.
