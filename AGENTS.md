@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P38 done, A1 + A0 audit) — bulk teacher-absent lands.
+  - One preview/apply call accepts N `instructor_absent` singles (solver already loops a list — zero solver touch) and collapses to ONE `teacher_absent_bulk` row with sorted teacher_ids scope; single-teacher path byte-identical (`teacher_absent`). Explicit bulk-dict form NOT accepted (gate rejects loudly — UI sends N singles).
+  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **98 passed, 1 skipped**; `solver/` **133 passed**; e2e **88 passed, 2 skipped**; check + migrations clean. Commit above.
+  - Next: **P39** (A5 repair analytics — closes Phase 3).
 - 2026-10-02 (P37 done, A2+A3 + A0 audit) — whole-week room closure lands.
   - Room events accept `days` array (one event + days, not N per-day events); unrepairable blocks get `escalated: true` + guidance reason; scope now `{"room_ids","days"}` uniform; form gains whole-week checkbox (Mon–Fri) passed preview→apply; result partial shows escalated badge (existing class).
   - A0 note: P34 had shipped red (broke 6 solver asserts, verify ran scheduler/ only) — repaired in P37 with `_solved` helper stamp, no production change. Standing rule restated: solver-touching sessions must run `pytest solver/`.
