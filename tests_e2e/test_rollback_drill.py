@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -106,7 +107,21 @@ def test_code_rollback_restores_latest_backup(tmp_path):
     backups = scratch / "backups"
     backups.mkdir()
     shutil.copy2(scratch / "db.sqlite3", backups / "db.good.sqlite3")
-    (scratch / "db.sqlite3").write_bytes(b"corrupted")
+    # "Bad deploy" state: a valid but EMPTY db (zero rows). A corrupted file
+    # would kill runserver at boot (Django 5 opens the DB during startup),
+    # which is a different failure than a bad deploy.
+    empty = scratch / "db.empty.sqlite3"
+    shutil.copy2(scratch / "db.sqlite3", empty)
+    connection = sqlite3.connect(empty)
+    try:
+        tables = [row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        for table in tables:
+            connection.execute(f"DELETE FROM {table}")
+        connection.commit()
+    finally:
+        connection.close()
+    shutil.copy2(empty, scratch / "db.sqlite3")
     server = subprocess.Popen(
         [sys.executable, "manage.py", "runserver", "127.0.0.1:8001", "--noreload"],
         env=env, cwd=scratch, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
