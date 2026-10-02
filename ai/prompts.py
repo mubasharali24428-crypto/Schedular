@@ -58,3 +58,26 @@ def annotate(text: str, mock_used: bool = False, unstamped=()) -> str:
 def preview_disclaimer() -> str:
     """Shown above an import preview; the MOCK warning always rides along."""
     return f"Nothing is imported until you accept or reject every flagged row. {MOCK_DISCLAIMER}"
+
+
+# P61: prompt texts are versioned so the golden demo can pin what it ran under.
+# Text unchanged since S8 — this stamps the baseline, it does not rewrite wording.
+PROMPT_VERSION = "v3"
+
+
+def prompt_pack(version: str = PROMPT_VERSION) -> dict:
+    """Versioned prompt bundle: {version, prompts}. Unknown version -> ValueError.
+
+    Every entry carries the MOCK disclaimer (directly or via the core rules), so
+    a pack can never silently drop the MOCK truth the lane depends on.
+    """
+    if version != PROMPT_VERSION:
+        raise ValueError(f"unknown prompt version {version!r}; available: {PROMPT_VERSION}")
+    return {
+        "version": PROMPT_VERSION,
+        "prompts": {
+            "system": system_prompt(),
+            "mock_disclaimer": MOCK_DISCLAIMER,
+            "preview": preview_disclaimer(),
+        },
+    }
