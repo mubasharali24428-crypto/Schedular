@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P76 gate-check, A0, no cache code) — trigger unfired, nothing built.
+  - Measured 8 heaviest pages in-process: worst p95 = 3.35ms (/publish/) vs 500ms threshold (~150x under). `docs/cache_trigger.md`: ANY-ONE fire conditions + cache_page plan (published exports only, invalidate-on-publish) + explicit non-triggers. Pin tests fail the day a page crosses 500ms = the build signal.
+  - Named verify: new → 2 passed; check clean. Commit above.
+  - Next: **P77** (A5 solver bench CI job).
 - 2026-10-02 (P75 done, A3 + A0 audit) — N+1 audit lands.
   - One real N+1 found + fixed: `sections_context` ran `.exists()` per unmapped code → single `values_list` set (budget now constant 6 queries). Rest already bulk (teacher_rows ≤3, _versions ≤2, published-counts ≤4) — pinned so regressions fail loudly.
   - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **178 passed + same 2 pre-existing bulk_events failures** (clean-tree red, seed drift, not P75); check clean. Commit above.
