@@ -91,6 +91,15 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P82 done, A3+A5 + A0 audit) — a11y pass lands.
+  - Audit: reschedule/request/login/notifications already label-associated; fixed 17 sibling-label inputs (sessions 4, rooms 4, windows 5, sections 3, import 1) with aria-labels + skip-link/target in base + CSS. Keyboard: all actions are real buttons/links; hx-get divs are load-only. Contrast stays a human browser check at pilot (stated).
+  - Named verify: new → 3 passed. Commit above.
+  - Next: **P83** (A3 360px + tablet round 2).
+- 2026-10-02 (P81 done, A5 + A0 audit) — DOM smoke lands, Playwright declined.
+  - 5 pins: page renders, sections hooks, HTMX partials resolve, hx-headers CSRF + hx-post forms (authed — P43 hides write controls from anonymous), publish/export/repair page renders.
+  - A0 sign (logged): Playwright DECLINED — browser download + CI weight + flake surface, no pilot browser matrix; real-browser pass stays a human action.
+  - Named verify: new → 5 passed. Commits above.
+  - Next: **P82** (A3+A5 accessibility pass).
 - 2026-10-02 (P80 done, A5 + A0 audit) — matrix expands without churning G3/P12.
   - 3 new seeds (99, 1234, 555) × small/medium: heuristic frozen counts (20/100) + zero violations; explicit-opt-in cpsat hard-clean on the same cases (medium cpsat 0/100 under cap = known P11 behavior, scan trivially clean; small genuinely 20/20).
   - Named verify: new → 12 passed (~72s). Commit above.
