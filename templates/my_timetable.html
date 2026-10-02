@@ -7,6 +7,11 @@
   <p class="text-gray-600">no published timetable yet — once an admin publishes a draft, your blocks appear here.</p>
 </div>
 {% else %}
+{% if grid and grid.blocks %}
+<div class="card">
+  {% include "partials/weekgrid.html" with grid=grid %}
+</div>
+{% endif %}
 <div class="card">
   <div class="flex items-center justify-between mb-4">
     <h3 class="font-medium">Your blocks ({{ rows|length }})</h3>

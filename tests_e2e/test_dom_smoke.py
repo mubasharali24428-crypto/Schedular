@@ -118,6 +118,36 @@ def test_week_grid_has_five_days_and_blocks(client):
     assert "wg-block" in html
 
 
+def test_my_timetable_shows_personal_grid():
+    from django.contrib.auth.models import User
+    from scheduler.models import Session
+    from scheduler.reschedule_api import published_version
+
+    assignment = published_version().assignments.order_by("day", "start").first()
+    assert assignment is not None
+    session = Session.objects.get(code=assignment.session_id)
+    original = session.teacher
+    client = Client()
+    User.objects.filter(username="grid-teacher").delete()
+    user = User.objects.create_user("grid-teacher", password="Grid-Teacher-2026!")
+    try:
+        Session.objects.filter(pk=session.pk).update(teacher="grid-teacher")
+        client.force_login(user)
+        html = client.get("/my/").content.decode()
+        assert "wg-block" in html
+    finally:
+        client.logout()
+        user.delete()
+        Session.objects.filter(pk=session.pk).update(teacher=original)
+
+
+def test_section_timeline_shows_grid(client):
+    from scheduler.models import Section
+    section = Section.objects.order_by("code").first()
+    html = client.get(f"/sections/{section.code}/").content.decode()
+    assert html and "wg-block" in html
+
+
 def test_global_loading_feedback_present(client):
     html = client.get("/sessions/").content.decode()
     assert 'id="hx-spinner"' in html

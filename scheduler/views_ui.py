@@ -359,6 +359,7 @@ def section_timeline(request, code: str):
     except RescheduleError:
         version = None
     rows = []
+    grid_rows = []
     if version is not None:
         sessions = {s.code: s for s in Session.objects.all()}
         for a in version.assignments.all().order_by("day", "start"):
@@ -366,10 +367,19 @@ def section_timeline(request, code: str):
             if session is not None and code in (session.section_ids or []) and 0 <= a.day <= 4:
                 rows.append({"day": DAY_NAMES[a.day], "start": a.start,
                              "end": a.end, "room": a.room_id, "course": session.course})
+                grid_rows.append({"session_id": a.session_id, "day": a.day, "start": a.start,
+                                  "end": a.end, "room_id": a.room_id,
+                                  "substitute_teacher": a.substitute_teacher})
+    grid = None
+    if grid_rows:
+        room_types = {r.code: r.type for r in Room.objects.all()}
+        grid = build_weekgrid(grid_rows,
+                              {code_: s.course for code_, s in sessions.items()},
+                              room_types)
     grouped = [(name, [r for r in rows if r["day"] == name])
                for name in (DAY_NAMES[d] for d in range(5))]
     return render(request, "section_timeline.html", {"can_write": _can_write(request),
-                "section": section, "version": version,
+                "section": section, "version": version, "grid": grid,
                 "grouped": [(name, day_rows) for name, day_rows in grouped if day_rows],
                 "total": len(rows)})
 
@@ -1083,15 +1093,25 @@ def my_timetable(request):
     except RescheduleError:
         version = None
     names, rows = _teacher_names(getattr(request, "user", None)), []
+    grid_rows, courses = [], {}
     if version is not None and names:
         owned, sessions = set(names), {s.code: s for s in Session.objects.all()}
+        courses = {code: s.course for code, s in sessions.items()}
         for a in version.assignments.all():
             session = sessions.get(a.session_id)
             if session is not None and (session.teacher or "") in owned:
                 rows.append({"day": DAY_NAMES[a.day] if 0 <= a.day <= 6 else a.day, "start": a.start,
                              "end": a.end, "room": a.room_id, "course": session.course})
+                grid_rows.append({"session_id": a.session_id, "day": a.day, "start": a.start,
+                                  "end": a.end, "room_id": a.room_id,
+                                  "substitute_teacher": a.substitute_teacher})
+    grid = None
+    if grid_rows:
+        room_types = {r.code: r.type for r in Room.objects.all()}
+        grid = build_weekgrid(grid_rows, courses, room_types)
     return render(request, "my_timetable.html", {"can_write": _can_write(request), "version": version,
-                                                "rows": rows, "teacher_name": names[0] if names else ""})
+                                                "rows": rows, "grid": grid,
+                                                "teacher_name": names[0] if names else ""})
 
 
 def _only_teacher(rows: list, teacher) -> list:
