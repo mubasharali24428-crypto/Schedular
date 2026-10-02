@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P68 done, A5 + A0 audit) — error-reporting decided.
+  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. Emitters still unwired (honest, not hidden).
+  - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
+  - Next: **P69** (A1 health/readiness probes + degraded mode — owns the P64 probe-exemption decision).
 - 2026-10-02 (P67 done, A1 + A0 audit) — log payloads land (build-only).
   - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. P63 LOGGING untouched (shape-pinned); zero emitters yet — wiring (handler + middleware hook) is P68's job.
   - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **165 passed**; check clean. Commit above.
