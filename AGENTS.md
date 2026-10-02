@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P95 done, A0) — go/no-go v2 written, deliberately unsigned.
+  - 5 gates each with evidence requirements; decision log records NO-GO default (no pilot department exists — signing without evidence would be fabrication).
+  - Named verify: doc reviewed; check clean. Commit above.
+  - Next: **P96** (pilot launch — BLOCKED on human: real department).
 - 2026-10-02 (P94 done, A5 + A0 audit) — quickstart lands, **Phase 10 exits.**
   - `scripts/quickstart.sh` (executable): install → migrate → seed → check → fast smoke; ran end-to-end green (26 passed). GIFs declined (no recorder; P89/P90 PNGs cover it).
   - Named verify: script run green; bash -n OK. Commit above.

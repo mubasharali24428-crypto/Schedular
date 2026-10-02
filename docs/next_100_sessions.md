@@ -187,7 +187,7 @@
 
 | id | lane | session | named verify |
 |----|------|---------|--------------|
-| P95 | A0 | Go/no-go v2 checklist (extends the pilot one) | signed |
+| P95 | A0 | Go/no-go v2 checklist (extends the pilot one) — ✅ DONE 2026-10-02 (written, UNSIGNED — NO-GO default, no pilot) | signed |
 | P96 | A0 | Pilot launch on the real department (live publish, ERP notified) | live evidence |
 | P97 | A5 | Week-1 monitoring + daily triage loop | daily log |
 | P98 | A5 | Feedback triage → small fix sessions | fixes deployed |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P94 ✅ (**Phase 10 exits**, P58⏸️ gated) — 2026-10-02. **Next: Phase 11, P95 (go/no-go v2, A0 — unsigned without pilot).**
+**Progress:** P01–P95 ✅ (**Phase 11 open**, P58⏸️ gated) — 2026-10-02. **Next: P96 (pilot launch — human-blocked).**
 
 
