@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P88 done, A0) — **Phase 9 exits.**
+  - `docs/release_checklist_v2.md`: ordered pre-release gates (deploy-check, 4 suites, bench, migration rehearsal, rollback drill, backups, secrets, probes) + deploy/rollback commands + tag process (phase tags on log commits, semver from pilot launch, never move a tag). Tags created: phase-7 → 41b3252, phase-8 → 50f5520, phase-9 → P88 commit.
+  - Named verify: tags resolve to the three phase-exit log commits; check clean. Commit above.
+  - Next: **Phase 10** P89 (admin training guide).
 - 2026-10-02 (P87 done, A5 + A0 audit) — rollback drill lands, catches a real bug.
   - Publish rollback: re-publishing an archived version restores byte-identical rows (supersede never mutates). Code rollback: rollback.sh on a scratch tree + live scratch server, byte-identical restore.
   - BUG FOUND (fixed): both scripts probed `/healthz` (no slash) → 301 under APPEND_SLASH; smoke would fail every real deploy. Now trailing-slash URLs. deploy.sh had the same bug.

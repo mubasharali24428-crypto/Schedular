@@ -170,7 +170,7 @@
 | P85 | A5 | Security checklist v2 + dependency audit — ✅ DONE 2026-10-02 (pip-audit clean, 13 controls mapped, 2 pins) | report |
 | P86 | A5 | Migration rehearsal on a prod-like DB copy — ✅ DONE 2026-10-02 (fresh + parity drills, 2 tests) | rehearsal log |
 | P87 | A5 | Rollback drill (publish rollback + code rollback) — ✅ DONE 2026-10-02 (re-publish parity + live script run; fixed probe-slash bug) | drill log |
-| P88 | A0 | Release checklist v2 + versioning/tag process | stamped |
+| P88 | A0 | Release checklist v2 + versioning/tag process — ✅ DONE 2026-10-02 (**Phase 9 exits**; phase-7/8/9 tags) | stamped |
 
 ## Phase 10 — Docs & enablement (P89–P94)
 
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P87 ✅ (**Phase 9 open**, P58⏸️ gated) — 2026-10-02. **Next: P88 (release checklist v2, A0 — closes Phase 9).**
+**Progress:** P01–P88 ✅ (**Phase 9 exits**, P58⏸️ gated) — 2026-10-02. **Next: Phase 10, P89 (admin training guide, A5).**
 
 
