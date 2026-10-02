@@ -18,7 +18,10 @@ import io
 import os
 import secrets
 import tempfile
+from django.conf import settings as dj_settings
 from django.contrib import messages
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db import transaction
@@ -843,3 +846,46 @@ def disruptions_page(request):
         return render(request, "disruptions.html", {"version": None, "events": []})
     events = list(version.disruption_events.all())
     return render(request, "disruptions.html", {"version": version, "events": events})
+
+
+# --- P40: first-run setup wizard (/setup/) -----------------------------------
+
+INSECURE_SCAFFOLD_KEY = "django-insecure-scaffold-only-change-me"
+
+
+def _secret_posture() -> list:
+    """Read-only secret posture: booleans + counts only, key VALUE never in context."""
+    key = dj_settings.SECRET_KEY or ""
+    from_env = bool(os.environ.get("DJANGO_SECRET_KEY"))
+    return [
+        {"label": "DEBUG mode", "ok": not dj_settings.DEBUG, "detail":
+         "off (production)" if not dj_settings.DEBUG else "on (development — switch off for pilot)"},
+        {"label": "Secret key source", "ok": from_env and key != INSECURE_SCAFFOLD_KEY, "detail":
+         "environment variable" if from_env else "insecure scaffold default — set DJANGO_SECRET_KEY"},
+        {"label": "Secret key strength", "ok": len(key) >= 32, "detail":
+         f"{len(key)} chars (value never shown)"},
+        {"label": "Allowed hosts", "ok": bool(dj_settings.ALLOWED_HOSTS), "detail":
+         ", ".join(dj_settings.ALLOWED_HOSTS) or "empty — set DJANGO_ALLOWED_HOSTS"},
+    ]
+
+
+def setup_wizard(request):
+    """First-run wizard, one page + plain POST; only while no superuser exists (GET redirects to login once set up)."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+    if User.objects.filter(is_superuser=True).exists():
+        if request.method == "GET":
+            return redirect("login")
+        return render(request, "setup.html", {"posture": _secret_posture(), "already_setup": True})
+    if request.method == "POST":
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            admin = form.save(commit=False)
+            admin.is_superuser = True
+            admin.is_staff = True
+            admin.save()
+            audit("create", "User", admin.pk, f"setup wizard created admin {admin.username}")
+            return render(request, "setup.html", {"posture": _secret_posture(), "created": admin.username})
+    else:
+        form = UserCreationForm()
+    return render(request, "setup.html", {"posture": _secret_posture(), "form": form})

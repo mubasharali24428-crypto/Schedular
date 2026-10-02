@@ -1,0 +1,44 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup — Faculty Scheduler</title>
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <h1>First-run setup</h1>
+        <p>Secret posture, then create the admin</p>
+      </div>
+      <h2>Step 1 — secret posture (read-only)</h2>
+      <ul>
+        {% for row in posture %}
+        <li><span class="badge {% if row.ok %}badge-ok{% else %}badge-conflict{% endif %}">{% if row.ok %}OK{% else %}FIX{% endif %}</span> {{ row.label }} — {{ row.detail }}</li>
+        {% endfor %}
+      </ul>
+
+      {% if already_setup %}
+      <div class="auth-error">Already set up — an admin account exists. <a href="{% url 'login' %}">Sign in</a>.</div>
+      {% elif created %}
+      <h2>Step 2 — admin created</h2>
+      <p>Admin <strong>{{ created }}</strong> created.</p>
+      <h2>Step 3 — done</h2>
+      <p><a href="{% url 'login' %}">Sign in</a>, then follow docs/runbook.md for the first import.</p>
+      {% else %}
+      <h2>Step 2 — create admin</h2>
+      <form method="post" action="{% url 'ui:setup_wizard' %}">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="btn btn-primary btn-block" type="submit">Create admin</button>
+      </form>
+      <h2>Step 3 — done</h2>
+      <p class="auth-hint">After creating the admin, <a href="{% url 'login' %}">sign in</a>, then follow docs/runbook.md.</p>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

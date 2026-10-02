@@ -208,6 +208,13 @@ class SecurityMiddleware:
 
         if not getattr(settings, "SCHED_REQUIRE_LOGIN", False):
             return None
+        # First-run setup (P40 A0 unblock): the wizard is reachable without
+        # login ONLY while no superuser exists (fresh DB). Once an admin
+        # exists the wizard redirects to login itself, so this grants nothing.
+        if request.path_info == reverse("ui:setup_wizard"):
+            from django.contrib.auth import get_user_model
+            if not get_user_model().objects.filter(is_superuser=True).exists():
+                return None
         if request.path_info.startswith(self.EXEMPT_PREFIXES):
             return None
 
