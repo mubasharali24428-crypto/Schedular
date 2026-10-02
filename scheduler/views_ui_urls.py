@@ -43,5 +43,6 @@ urlpatterns = [
     path("import/<str:kind>/preview/", views.import_preview, name="import_preview"),
     path("import/<str:kind>/apply/", views.import_apply, name="import_apply"),
     path("disruptions/", views.disruptions_page, name="disruptions_page"),
+    path("notifications/", views.notifications_page, name="notifications"),
     path("setup/", views.setup_wizard, name="setup_wizard"),
 ]

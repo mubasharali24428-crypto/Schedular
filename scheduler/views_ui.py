@@ -38,6 +38,7 @@ from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
+from scheduler.notify import notify_publish, notify_repair_applied, notify_request_waiting
 from scheduler.reschedule_api import RescheduleError, apply, preview, published_version  # S11-R4 repair flow
 from scheduler.rules_api import validate_session, validate_window
 from scheduler.security import WRITE_ROLES, audit_context, role_of  # actor+IP for the request (FaceScope audit pattern)
@@ -71,6 +72,38 @@ def _can_write(request) -> bool:
     # Display-layer only (defense in depth, not the security boundary):
     # SecurityMiddleware already 403s teacher POSTs; this just hides the buttons.
     return role_of(getattr(request, "user", None)) in WRITE_ROLES
+
+
+# --- P46: notification wiring (site toggles, no new model) ------------------
+# NOTIFY_ON_PUBLISH / NOTIFY_ON_REQUEST / NOTIFY_ON_REPAIR, read at call time,
+# default True. No-SMTP-env (blank or Django's "localhost" default) = disabled.
+NOTIFY_TOGGLES = (
+    ("NOTIFY_ON_PUBLISH", "Publish notifications"),
+    ("NOTIFY_ON_REQUEST", "Request notifications"),
+    ("NOTIFY_ON_REPAIR", "Repair notifications"),
+)
+
+
+def _notify_on(toggle: str) -> bool:
+    return bool(getattr(dj_settings, toggle, True))
+
+
+def _smtp_configured() -> bool:
+    return (getattr(dj_settings, "EMAIL_HOST", "") or "") not in ("", "localhost")
+
+
+def _maybe_notify(request, toggle: str, send) -> None:
+    """Fail-safe at the call site: send failure is audited, primary action
+    continues. Blank recipient = silent skip (nothing to send to)."""
+    if not _notify_on(toggle) or not _smtp_configured():
+        return
+    to = (getattr(getattr(request, "user", None), "email", "") or "").strip()
+    if not to:
+        return
+    try:
+        send(to)
+    except Exception as exc:
+        audit("notify_failed", toggle, to, str(exc)[:200])
 
 
 
@@ -404,6 +437,8 @@ def publish_version(request, pk: int):
         version.state = "published"
         version.save(update_fields=["state"])
     audit("publish", "TimetableVersion", version.pk, f"{placed} assignments persisted, {conflicts} conflicts ({how})")
+    _maybe_notify(request, "NOTIFY_ON_PUBLISH",
+                  lambda to: notify_publish(f"{version.semester}/{version.department}", to))
     messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
@@ -639,6 +674,8 @@ def reschedule_apply(request):
             return response
         return redirect("ui:reschedule_page")
     audit("reschedule_apply", "TimetableVersion", draft.pk, f"{stats['changed']} of {stats['total']} blocks changed")
+    _maybe_notify(request, "NOTIFY_ON_REPAIR",
+                  lambda to: notify_repair_applied(f"{draft.semester}/{draft.department}", stats["changed"], stats["total"], to))
     messages.success(
         request,
         f"Repair draft created ({stats['changed']} of {stats['total']} blocks changed) — review and publish it.",
@@ -839,6 +876,8 @@ def request_create(request):
         reason=reason,
     )
     audit("create", "ChangeRequest", change.pk, f"flag {session or change.pk} by {change.teacher}")
+    _maybe_notify(request, "NOTIFY_ON_REQUEST",
+                  lambda to: notify_request_waiting(change.pk, change.teacher, to))
     messages.success(request, f"Flag recorded — request {change.pk} is in the queue.")
     return redirect("ui:requests")
 
@@ -946,3 +985,40 @@ def setup_wizard(request):
     else:
         form = UserCreationForm()
     return render(request, "setup.html", {"posture": _secret_posture(), "form": form})
+
+
+# --- P46: notification preferences (/ui/notifications/) ----------------------
+
+def notifications_page(request):
+    """Toggles (read-only) + own email edit + test send. No new model: the
+    address is the current User's own email field (self-service)."""
+    if request.method == "POST":
+        if not getattr(request.user, "is_authenticated", False):
+            return redirect("login")
+        if request.POST.get("action") == "test":
+            to = (request.user.email or "").strip()
+            if not to:
+                messages.error(request, "Set your email first — nothing to send to.")
+            else:
+                try:
+                    notify_publish("test-notifications", to)
+                except Exception as exc:  # fail-loud send, never a 500
+                    messages.error(request, f"Test email failed: {exc}")
+                    audit("notify_failed", "test", to, str(exc)[:200])
+                else:
+                    messages.success(request, f"Test email sent to {to}.")
+                    audit("notify_test", "User", request.user.pk, to)
+        else:
+            request.user.email = (request.POST.get("email") or "").strip()
+            request.user.save(update_fields=["email"])
+            audit("update", "User", request.user.pk, "notification email updated")
+            messages.success(request, "Notification email saved.")
+        return redirect("ui:notifications")
+    email = ""
+    if getattr(request.user, "is_authenticated", False):
+        email = getattr(request.user, "email", "") or ""
+    return render(request, "notifications.html", {
+        "can_write": _can_write(request),
+        "toggles": [(name, label, _notify_on(name)) for name, label in NOTIFY_TOGGLES],
+        "email": email, "smtp_configured": _smtp_configured(),
+    })

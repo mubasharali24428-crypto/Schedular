@@ -37,6 +37,7 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">🚀</span>Publish</a>
         {% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">⬇</span>Export</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">✉</span>Notifications</a>
       </nav>
 
       <div class="sidebar-footer">

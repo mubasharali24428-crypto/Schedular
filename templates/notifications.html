@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Notifications — Scheduler{% endblock %}
+{% block content %}
+<h2 class="text-2xl font-bold text-gray-900 mb-6">Notifications</h2>
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Site toggles (read-only — from settings)</h3>
+  <table class="table">
+    <thead><tr><th>Channel</th><th>Setting</th><th>Effective</th></tr></thead>
+    <tbody>{% for name, label, on in toggles %}<tr><td>{{ label }}</td><td>{{ name }}</td><td>{% if on %}on{% else %}off{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="text-sm mt-2" style="color: var(--text-muted)">SMTP: {% if smtp_configured %}configured{% else %}not configured — without SMTP, notifications stay disabled{% endif %}</p>
+</div>
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Notify me at</h3>
+  <form method="post" action="{% url 'ui:notifications' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="email">
+    <label class="text-sm">Email <input name="email" class="form-input" value="{{ email }}"></label>
+    <button class="btn btn-primary mt-2" type="submit">Save email</button>
+  </form>
+</div>
+<div class="card">
+  <h3 class="font-medium mb-2">Test send</h3>
+  <form method="post" action="{% url 'ui:notifications' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="test">
+    <button class="btn btn-outline" type="submit">Send test email</button>
+  </form>
+</div>
+{% endblock %}
