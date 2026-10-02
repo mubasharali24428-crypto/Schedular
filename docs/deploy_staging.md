@@ -1,0 +1,52 @@
+# Staging deploy (P64 — single box, prod-env-var profile)
+
+> Staging = this box (SQLite + runserver) under prod env vars. No Docker,
+> no gunicorn, no new libs/services. Staging proves the profile, not the iron.
+
+## 1. Env file (`staging.env` — operator-created, EXAMPLE values, never committed)
+
+```sh
+DJANGO_SECRET_KEY=EXAMPLE-9f2c7a4e1b5d8f03a6c9e2b7d4f1a8c5e3b0d6f9a2c4e (REQUIRED, >=32 chars; gen: openssl rand -hex 32)
+DJANGO_DEBUG=0
+DJANGO_ALLOWED_HOSTS=EXAMPLE-staging-host,10.0.0.5 (real host/IP)
+SCHED_REQUIRE_LOGIN=1 (default on when DEBUG=0; explicit wins)
+SCHED_API_TOKEN= (blank = API disabled: every /api/* 401s, fail-closed)
+SCHED_WEBHOOK_URL= (blank = webhook disabled: fire_publish no-sends False)
+SCHED_WEBHOOK_SECRET= (blank + URL set = ValueError, unsigned refused)
+DJANGO_HSTS_SECONDS=0 (P63 opt-out: internal plain-HTTP host; default 1yr would force HTTPS in browsers)
+DJANGO_SSL_REDIRECT=0 (plain HTTP has no TLS to redirect to; keep 1 only behind a TLS proxy)
+```
+
+## 2. Bring-up
+
+```sh
+set -a; source staging.env; set +a
+python manage.py migrate && python manage.py seed_mock (idempotent MOCK fixtures)
+python manage.py runserver 127.0.0.1:8001
+```
+
+First admin via the P40 wizard: open `/setup/` (reachable pre-login ONLY
+while zero superusers exist) — never `createsuperuser --noinput` here.
+
+## 3. Smoke (proves the prod profile serves + gates)
+
+```sh
+pytest tests_e2e/test_staging_smoke.py -q
+python manage.py check
+```
+
+## 4. Blank-token posture (fail-safe defaults)
+
+| blank setting | behavior |
+|---|---|
+| `SCHED_API_TOKEN` | all `/api/*` → 401 (fail-closed until configured) |
+| `SCHED_WEBHOOK_URL` | `fire_publish` returns False, nothing sent |
+| `SCHED_WEBHOOK_SECRET` (+ URL set) | `ValueError` — unsigned webhooks refused |
+
+## 5. Teardown
+
+Ctrl-C runserver, then fresh shell (vars unset) or `unset DJANGO_SECRET_KEY
+DJANGO_DEBUG DJANGO_ALLOWED_HOSTS SCHED_REQUIRE_LOGIN SCHED_API_TOKEN
+SCHED_WEBHOOK_URL SCHED_WEBHOOK_SECRET DJANGO_HSTS_SECONDS DJANGO_SSL_REDIRECT`;
+delete the `staging.env` copy if it leaves the box. Dev loop resumes at
+`DJANGO_DEBUG=1` defaults (gate off, unchanged).

@@ -227,8 +227,11 @@ class SecurityMiddleware:
     """Request-scoped audit context + login/role gate + login throttle + per-account lockout."""
 
     # Never access-gated: static, Django admin (has its own auth), auth pages,
-    # health probes, published-read API (P49: token auth, not the session gate),
+    # published-read API (P49: token auth, not the session gate),
     # signed ICS subscriptions (P51: token auth, calendar apps can't log in).
+    # NOTE (P64): /healthz/ + /readyz/ are NOT exempt — anonymous probes 302 to
+    # login under SCHED_REQUIRE_LOGIN. P69 decides the orchestrator exemption
+    # deliberately; the old "health probes" never-gated claim was wrong.
     # Everything else falls under SCHED_REQUIRE_LOGIN.
     EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/")
 
