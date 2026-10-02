@@ -91,6 +91,11 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P51 done, A1 + A0 wiring+audit) — signed ICS subscriptions land.
+  - `scheduler/ics_tokens.py`: TimestampSigner salt teacher-ics, TTL 365d default, BadSignature/expired/blank → None.
+  - A0 wiring (logged): `export_ics_subscribed` view + `my/ics/<token>/` route + `/my/ics/` gate exemption (calendar apps can't log in; token is the auth). Signing ≠ encryption noted in module docstring.
+  - Named verify (A0 re-ran): tokens → 4 passed; live HTTP probe (temp rows, cleaned): right teacher 1 VEVENT, other 0, tampered 404; `scheduler/` **146 passed**; e2e **98 passed**; check + migrations clean. Commit above.
+  - Next: **P52** (A1 erp_id sync checker).
 - 2026-10-02 (P50 done, A3 + A0 audit) — section timelines land.
   - Published-only per-section timeline (section_ids match, Mon–Fri grouped/ordered, empty → card, unknown → 404); existing sections grid gains a Published-count column + timeline links (no new list route — URL already owned). Sidebar link already outside can_write.
   - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **142 passed, 1 skipped**; e2e **98 passed, 2 skipped**; check clean. Commit above.
