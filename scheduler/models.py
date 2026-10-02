@@ -13,6 +13,11 @@ class Room(models.Model):
     type = models.CharField(max_length=10, choices=ROOM_TYPES)
     home_dept = models.CharField(max_length=32)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=("home_dept",), name="room_home_dept_idx"),
+        ]
+
     def __str__(self) -> str:
         return self.code
 
@@ -45,6 +50,11 @@ class ChangeRequest(models.Model):
     proposed_room = models.CharField(max_length=32, null=True, blank=True)
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=CR_STATUS, default="pending")
+
+    class Meta:
+        indexes = [
+            models.Index(fields=("status",), name="changerequest_status_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.teacher}:{self.proposed_day}:{self.proposed_start}"

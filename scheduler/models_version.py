@@ -49,6 +49,11 @@ class AppUser(models.Model):
     )
     department = models.CharField(max_length=64, blank=True, default="")
 
+    class Meta:
+        indexes = [
+            models.Index(fields=("role",), name="appuser_role_idx"),
+        ]
+
     @classmethod
     def for_user(cls, user):
         """Return the AppUser linked to `user`, creating it on first call."""

@@ -12,6 +12,10 @@ class AuditLog(models.Model):
     # FaceScope audit_service parity: who and from where (proxy-aware IP).
     ip_address = models.CharField(max_length=45, blank=True, default="")
 
+    class Meta:
+        indexes = [
+            models.Index(fields=("entity", "-at"), name="auditlog_entity_at_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.at}:{self.actor}:{self.action}:{self.entity}"

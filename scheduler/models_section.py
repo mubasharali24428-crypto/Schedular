@@ -18,6 +18,9 @@ class Section(models.Model):
 
     class Meta:
         ordering = ("code",)
+        indexes = [
+            models.Index(fields=("department", "semester"), name="section_dept_sem_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.code} ({self.semester}/{self.department})"
