@@ -91,6 +91,10 @@
 
 ## Handoff Notes
 
+- 2026-10-02 (P66 done, A5 + A0 audit) — backup drill lands.
+  - Drill on a COPY (live DB read-only; quiesce documented): per-table counts + published/assignments parity across backup→restore; skips on fresh checkout, fails on flushed DB (= re-seed signal, by design). `docs/backups.md`: hot-copy/restore/keep-7 + pg_dump post-trigger-only.
+  - Named verify (A0 re-ran): drill → 1 passed; check clean. Commit above.
+  - Next: **P67** (A1 structured logging).
 - 2026-10-02 (P65 done, A1+A5 + A0 touchup) — postgres trigger doc lands.
   - `docs/postgres_trigger.md` (52 lines, §7 NO-FLIP pattern): SQLite-stays rationale, 3-condition ANY-ONE trigger each with exact measure, post-trigger-only rehearsal (rollback = SQLite file untouched), explicit NON-triggers. Trigger UNFIRED — no migration work.
   - A0 touchup (logged): "WAL-mode" phrasing implied current config — corrected to stock SQLite + WAL-available-later.

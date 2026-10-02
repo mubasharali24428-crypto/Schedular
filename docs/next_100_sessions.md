@@ -138,7 +138,7 @@
 | P63 | A1 | Production settings hardening pass 2 (no pilot findings — --deploy audit) — ✅ DONE 2026-10-02 (**Phase 7 opens**; W004→0, scheduler 159) | `manage.py check` + tests |
 | P64 | A5 | Staging environment (single box) + deploy doc — ✅ DONE 2026-10-02 (recipe + 5-test prod-profile smoke) | staging smoke green |
 | P65 | A1+A5 | Postgres migration (trigger-gated): trigger doc first — ✅ DONE 2026-10-02 (trigger UNFIRED, doc only, no migration) | rehearsal log |
-| P66 | A5 | Backups + restore drill (hot-copy / pg_dump path) | restore verified |
+| P66 | A5 | Backups + restore drill (hot-copy / pg_dump path) — ✅ DONE 2026-10-02 (copy-drill parity green, pg_dump post-trigger) | restore verified |
 | P67 | A1 | Structured logging (request id, actor, entity) | log sample |
 | P68 | A5 | Error-reporting pipeline decision + wiring (log-based or service) | doc + test |
 | P69 | A1 | Health/readiness probes wired to the orchestrator + degraded-mode behavior | tests |
@@ -219,6 +219,6 @@
 
 **Keeping this list honest:** re-plan checkpoints after P03 / P08 / P13 / P22 / P32 / P39 / P48 / P55 / P62 / P72 / P78 / P88 / P94 — new ideas land in the S11 backlog and are scheduled here only by an A0 re-plan.
 
-**Progress:** P01–P65 ✅ (P58⏸️ gated) — 2026-10-02. **Next: P66 (backups drill, A5).**
+**Progress:** P01–P66 ✅ (P58⏸️ gated) — 2026-10-02. **Next: P67 (structured logging, A1).**
 
 
