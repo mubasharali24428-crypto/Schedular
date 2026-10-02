@@ -58,5 +58,66 @@ class AppUser(models.Model):
         obj, _ = cls.objects.get_or_create(user=user, defaults={"name": username})
         return obj
 
+    @classmethod
+    def department_of(cls, user):
+        """Department code for `user`, or "" (None-safe; never raises)."""
+        try:
+            profile = cls.for_user(user)
+        except Exception:
+            return ""
+        if profile is None:
+            return ""
+        return getattr(profile, "department", "") or ""
+
+    @classmethod
+    def can_view_request(cls, user, change_request):
+        """Dept-scoped read gate for a ChangeRequest (P42; fail-closed).
+
+        admin -> True (everything). hod -> True iff the viewer's department
+        equals the request's department (empty either side -> False).
+        teacher -> True iff the request is theirs: linked AppUser.name OR
+        auth username matches request.teacher (either accepted: fresh lazy
+        profiles carry the username while legacy rows carry the display
+        name). Anonymous/None/unknown role -> False.
+        """
+        if user is None or not getattr(user, "is_authenticated", False):
+            return False
+        if change_request is None:
+            return False
+        try:
+            from .security import role_of  # A0-owned; read-only use
+            role = role_of(user)
+        except Exception:
+            return False
+        if role == "admin":
+            return True
+        teacher = getattr(change_request, "teacher", "") or ""
+        if not teacher:
+            return False
+        if role == "hod":
+            try:
+                viewer_dept = cls.department_of(user)
+                # Request dept derives from the teacher's AppUser row when
+                # resolvable, else "" (fail-closed). NOTE (P41 carried risk):
+                # exact AppUser.name match only — pre-P41 same-name seed rows
+                # never auto-merge, and no name-based adoption happens here.
+                row_dept = cls.objects.filter(name=teacher).values_list(
+                    "department", flat=True).first()
+            except Exception:
+                return False
+            return bool(viewer_dept) and bool(row_dept) and viewer_dept == row_dept
+        if role == "teacher":
+            try:
+                profile = cls.for_user(user)
+            except Exception:
+                profile = None
+            linked = (getattr(profile, "name", "") or "") if profile is not None else ""
+            try:
+                username = (user.get_username() if hasattr(user, "get_username") else "") or ""
+            except Exception:
+                username = ""
+            return teacher == linked or teacher == username
+        return False
+
     def __str__(self) -> str:
         return f"{self.name}:{self.role}"
