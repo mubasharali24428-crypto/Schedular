@@ -23,9 +23,9 @@ Dependency audit: `pip-audit -r requirements.txt` → **no known vulnerabilities
 
 ## Batch 3 additions (2026-10-07)
 
-| 14 | AI assistant API key bypass (X-API-Key header skips CSRF) | `test_assistant_api.py` API key tests |
+| 14 | AI POST views enforce CSRF + session/role gate (no `csrf_exempt`, no X-API-Key shim) | `ai/test_r1_honest_ai.py::test_advanced_ai_post_enforces_csrf` |
 | 15 | Tool usage logged to audit table (ToolUsageLog) | `ToolUsageLog` model + executor logging |
-| 16 | Async tool execution with job tracking | `ai_assistant_async_status` endpoint |
+| 16 | ~~Async tool execution~~ removed in R1.3 (per-process state) | `ai/test_r1_honest_ai.py::test_async_and_cache_removed` |
 
 ## R0 additions (2026-10-13)
 

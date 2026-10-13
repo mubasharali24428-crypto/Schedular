@@ -62,10 +62,7 @@ def handle_tool_execution(request: HttpRequest) -> HttpResponse:
             }, status=400)
             
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Request processing failed: {str(e)}"
-        }, status=500)
+        return server_error("Request processing failed")
 def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
     """Execute an AI tool and create proposal."""
     tool_name = data.get("tool_name")
@@ -104,10 +101,7 @@ def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
             }, status=400)
             
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Tool execution error: {str(e)}"
-        }, status=500)
+        return server_error("Tool execution error")
 
 
 def execute_advanced_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
@@ -141,10 +135,7 @@ def execute_advanced_tool_handler(request: HttpRequest, data: Dict) -> JsonRespo
         })
 
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Advanced tool execution error: {str(e)}"
-        }, status=500)
+        return server_error("Advanced tool execution error")
 
 
 def list_advanced_tools_handler() -> JsonResponse:
@@ -201,10 +192,7 @@ def review_proposal_handler(request: HttpRequest, data: Dict) -> JsonResponse:
         })
         
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Failed to review proposal: {str(e)}"
-        }, status=500)
+        return server_error("Failed to review proposal")
 def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
     """Handle AI chat requests."""
     question = data.get("question", "")
@@ -255,10 +243,7 @@ def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
         })
         
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Chat response failed: {str(e)}"
-        }, status=500)
+        return server_error("Chat response failed")
 def get_ai_assistant_context(request: HttpRequest) -> Dict:
     """Get context for AI assistant template."""
     from ai.tools import names, describe
@@ -322,6 +307,7 @@ def get_assistant_stats(user_id: int) -> Dict:
     }
 # URL patterns for AI assistant views
 from django.urls import path
+from ai.errors import server_error
 
 ai_assistant_patterns = [
     path("ai/", ai_assistant, name="ai_assistant"),

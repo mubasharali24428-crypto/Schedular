@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import path
 
 from ai.tool_executor import execute_tool, get_tool_status, get_execution_history
+from ai.errors import server_error
 from ai.proposal_manager import (
     create_proposal, 
     get_pending_proposals, 
@@ -110,10 +111,7 @@ def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
             })
             
         except Exception as e:
-            return JsonResponse({
-                "success": False,
-                "error": f"Tool execution failed: {str(e)}"
-            }, status=500)
+            return server_error("Tool execution failed")
 @require_http_methods(["GET", "POST", "PUT", "DELETE"])
 def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> JsonResponse:
     """Manage AI proposals (view, approve/reject, delete)."""
@@ -197,10 +195,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
             })
             
         except Exception as e:
-            return JsonResponse({
-                "success": False,
-                "error": f"Failed to create proposal: {str(e)}"
-            }, status=500)
+            return server_error("Failed to create proposal")
     
     elif request.method == "PUT":
         # Review/reject a proposal
@@ -241,10 +236,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
             })
             
         except Exception as e:
-            return JsonResponse({
-                "success": False,
-                "error": f"Failed to review proposal: {str(e)}"
-            }, status=500)
+            return server_error("Failed to review proposal")
     
     elif request.method == "DELETE":
         # Delete a proposal (admin function)
@@ -259,10 +251,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
             })
             
         except Exception as e:
-            return JsonResponse({
-                "success": False,
-                "error": f"Failed to delete proposal: {str(e)}"
-            }, status=500)
+            return server_error("Failed to delete proposal")
 
 
 @require_http_methods(["GET"])
@@ -292,10 +281,7 @@ def ai_assistant_status(request: HttpRequest) -> JsonResponse:
         })
     
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Failed to get status: {str(e)}"
-        }, status=500)
+        return server_error("Failed to get status")
 @require_http_methods(["POST"])
 def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
     """Clean up expired proposals (admin function)."""
@@ -311,10 +297,7 @@ def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
         })
     
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Failed to cleanup: {str(e)}"
-        }, status=500)
+        return server_error("Failed to cleanup")
 
 
 @require_http_methods(["GET"])
@@ -340,10 +323,7 @@ def ai_assistant_profile(request: HttpRequest) -> JsonResponse:
         })
 
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Failed to get profile: {str(e)}"
-        }, status=500)
+        return server_error("Failed to get profile")
 
 
 # URL configuration for AI assistant API

@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
 from django.views.decorators.http import require_http_methods
+from ai.errors import server_error
 
 from ai import advanced_scheduling as adv
 
@@ -68,10 +69,7 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
         })
 
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Tool execution failed: {str(e)}"
-        }, status=500)
+        return server_error("Tool execution failed")
 
 
 def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:

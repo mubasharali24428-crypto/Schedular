@@ -64,14 +64,12 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
         })
         
     except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Tool execution failed: {str(e)}"
-        }, status=500)
+        return server_error("Tool execution failed")
 
 
 # URL configuration for advanced AI API
 from django.urls import path
+from ai.errors import server_error
 
 advanced_ai_api_urls = [
     path("tools/list/", list_advanced_tools, name="list_advanced_tools"),

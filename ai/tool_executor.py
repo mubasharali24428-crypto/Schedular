@@ -7,6 +7,7 @@ This is the missing piece that ties tool definitions to actual execution.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Any, Dict, List, Optional
 
@@ -69,11 +70,12 @@ class ToolExecutor:
             self._log_execution(tool_name, args, result, execution_time)
             return result
             
-        except Exception as e:
+        except Exception:
+            logging.getLogger(__name__).exception("tool %s failed", tool_name)
             return {
                 "success": False,
                 "tool": tool_name,
-                "errors": [f"Execution failed: {str(e)}"],
+                "errors": ["Execution failed"],
                 "execution_time": time.time() - start_time,
             }
     
