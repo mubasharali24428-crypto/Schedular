@@ -5,21 +5,14 @@ Touch-target sizes and real-device rendering stay human checks at pilot.
 
 from __future__ import annotations
 
-import os
-
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import re  # noqa: E402
-import pytest  # noqa: E402
-from django.test import Client  # noqa: E402
-from pathlib import Path  # noqa: E402
+import re
+import pytest
+from django.test import Client
+from pathlib import Path
 
 
 @pytest.fixture()
-def client():
+def client(db):
     return Client()
 
 

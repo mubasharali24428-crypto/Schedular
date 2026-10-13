@@ -1,22 +1,13 @@
 """P16 — OFFICIAL timings drill: MOCK->OFFICIAL replacement through the editor write path."""
-from __future__ import annotations
+import pytest
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.db import SessionStore
+from django.test import RequestFactory
 
-import os
-
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.contrib.messages.storage.fallback import FallbackStorage  # noqa: E402
-from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import RequestFactory  # noqa: E402
-
-from scheduler import views_ui  # noqa: E402  (SAME fn the ui:windows POST route calls)
-from scheduler.models import Room  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
-from scheduler.models_windows import RoomWindow  # noqa: E402
+from scheduler import views_ui
+from scheduler.models import Room
+from scheduler.models_audit import AuditLog
+from scheduler.models_windows import RoomWindow
 
 CODE = "DRILL-P16"
 
@@ -28,8 +19,8 @@ def _post(data):
     return req
 
 
+@pytest.mark.django_db
 def test_official_replacement_through_editor_write_path():
-    call_command("migrate", verbosity=0)
     rooms_before = Room.objects.count()
     Room.objects.filter(code__startswith="DRILL-").delete()
     AuditLog.objects.filter(note__contains=CODE).delete()

@@ -1,21 +1,16 @@
 """P15 — import_sessions: dry-run shape, confirm writes + idempotence, rejects, section/probe guards."""
 from __future__ import annotations
 
-import os
 from io import StringIO
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import CommandError, call_command
 
-from django.core.management import CommandError, call_command  # noqa: E402
-
-from scheduler.management.commands.import_sessions import validate_row  # noqa: E402
-from scheduler.models import Session  # noqa: E402
-from scheduler.models_section import Section  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.management.commands.import_sessions import validate_row
+from scheduler.models import Session
+from scheduler.models_section import Section
+from scheduler.models_version import TimetableVersion
 
 BASE = {"session_id": "IMS-S1", "course": "CS101", "duration_min": "90", "teacher": "t-rao",
         "section_ids": "IMS-A1;IMS-A2", "combined_strength": "60", "is_merged": "false",
@@ -24,13 +19,13 @@ COLS = ["session_id", "course", "duration_min", "teacher", "section_ids",
         "combined_strength", "is_merged", "required_room_type", "windows_group"]
 
 
-@pytest.fixture(scope="module")
-def migrated():
-    call_command("migrate", verbosity=0)
-    yield
-    Session.objects.filter(code__startswith="IMS-").delete()
-    Section.objects.filter(code__startswith="IMS-").delete()
-    TimetableVersion.objects.filter(semester="IMS-TEST").delete()
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def migrated(db):
+    """Nothing to migrate: pytest-django's `db` builds the schema and rolls the
+    test back, so the prefix-filter delete that used to sit here is redundant."""
 
 
 def _csv(tmp_path, rows):

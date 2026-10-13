@@ -5,48 +5,64 @@ nothing rendered: no view called `render()`, no URL name the templates reference
 existed. This module (and `views_ui_urls.py`) is that missing layer, written by A0
 as an unblock and owned by A3 from here.
 
-Two rules are kept deliberately:
+Three rules are kept deliberately:
 * `export.build()` is A5's function — the UI calls it and shapes nothing itself;
 * a window's `applies_to` is forced to carry a MOCK:/OFFICIAL: label, so the window
-  editor can never write an unlabelled timing (AGENTS.md "MOCK tag or fail").
+  editor can never write an unlabelled timing (AGENTS.md "MOCK tag or fail");
+* **this module holds no ORM mutation.** Every write lives in `scheduler/services.py`
+  (fix #67), so a plugin/MCP surface can run one without going through HTTP. A view
+  is parse -> call -> render/redirect, and nothing else. Reading, rendering,
+  messages, redirects and the role/visibility gates that decide a RESPONSE stay
+  here; the department scope, the hide-don't-confirm predicate, the `dept` stamp
+  and the bounded session-code retry moved to the service layer, because those are
+  domain rules and not request handling.
 """
 
 from __future__ import annotations
 
-import csv
-import io
 import os
 import secrets
-import tempfile
+
+from django import forms
 from django.conf import settings as dj_settings
 from django.contrib import messages
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.core.management import CommandError, call_command
-from django.db import transaction
-from django.http import HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from export.build import to_csv as export_to_csv  # A5's; UI never implements export
 from export.formats import build_ics as export_to_ics  # A5's; UI never implements export
 from export.formats import build_pdf_html as export_to_pdf  # A5's; UI never implements export
-from scheduler.assignments_api import solve_and_store, solver_request_from_db
+from scheduler import services
+from scheduler.assignments_api import solver_request_from_db
 from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
 from scheduler.models import ChangeRequest, Room, Session
-from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
 from scheduler.notify import notify_publish, notify_repair_applied, notify_request_waiting
-from scheduler.reschedule_api import RescheduleError, apply, preview, published_version  # S11-R4 repair flow
-from scheduler.rules_api import validate_session, validate_window
-from scheduler.security import WRITE_ROLES, audit_context, role_of  # actor+IP for the request (FaceScope audit pattern)
+from scheduler.reschedule_api import RescheduleError, preview, published_version  # S11-R4 repair flow
+# `_forbidden_response` is imported, not re-created: a role refusal raised in this
+# module then carries byte-identical body + HX-Redirect shape to the middleware's,
+# so there is one 403 in the project instead of two that can drift (fix #34). The
+# setup wizard's token refusal goes through it for the same reason.
+from scheduler.security import (  # the role vocabulary (FaceScope audit pattern)
+    WRITE_ROLES,
+    _forbidden_response,
+    role_of,
+)
+# `audit` is re-exported, not reimplemented: the write and the AuditLog row it
+# produces belong together, and importing rather than wrapping keeps
+# `views_ui.audit` resolving for every existing caller.
+from scheduler.services import DAY_NAMES, FLAG_REASONS, audit
 from solver.types import ContractError  # plan-gate errors surface as admin messages, not 500s
 
-DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
-DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# DAY_NAMES is the day vocabulary and now lives beside the code that validates
+# against it (services.day_name / services.parse_days); re-exported here because
+# the week-grid partials and the flag form are built from it.
 SLOTS_PER_DAY = 20  # 08:00-18:00 in 30-minute steps
 
 # State changes only ever via POST/DELETE (FaceScope parity: a GET must never
@@ -55,24 +71,35 @@ SAFE_ONLY = ("GET", "HEAD", "OPTIONS")
 MUTATING = ("POST", "DELETE", "PUT", "PATCH")
 
 
-def audit(action: str, entity: str, entity_id, note: str = "") -> None:
-    """A1 S9's audit log had no writer either; every mutation below writes one.
-
-    Actor and IP come from the request context set by SecurityMiddleware, so
-    no call site can forget who did it (FaceScope audit_service rule); outside
-    a request (management commands) it records as "system".
-    """
-    actor, ip = audit_context()
-    AuditLog.objects.create(
-        **audit_entry(actor=actor, action=action, entity=entity, entity_id=str(entity_id), note=note),
-        ip_address=ip,
-    )
-
-
 def _can_write(request) -> bool:
     # Display-layer only (defense in depth, not the security boundary):
     # SecurityMiddleware already 403s teacher POSTs; this just hides the buttons.
     return role_of(getattr(request, "user", None)) in WRITE_ROLES
+
+
+# --- P42 residual: department scope for the read paths ------------------------
+# can_view_request closed the change-request queue. The same audit found three
+# more read paths that cross department boundaries and that a *change-request*
+# predicate cannot gate, because the objects there carry a department code and
+# nothing personal: the sessions list (Session.dept), the teachers list (every
+# AppUser row -- name, erp_id, per-teacher request count) and the publish page
+# (other departments' drafts, plus the placements of whichever version happens
+# to be published most recently).
+#
+# The gate is AppUser.can_view_department. services.department_scope is how a
+# caller asks "which single department may this read?", and it delegates the
+# department itself to AppUser.department_of -- the same resolution
+# can_view_request uses -- so a view and a predicate cannot answer that question
+# differently. None means "unrestricted" and is produced by role_of(user) ==
+# "admin" ONLY; "" means the caller's department could not be resolved, which
+# every list below reads as "nothing", i.e. fail closed. It moved to the service
+# layer (fix #67) because it is the rule, not the rendering; this alias keeps the
+# name every existing caller and test already uses.
+
+
+def _department_scope(user) -> str | None:
+    """The one department this caller may read, or None for unrestricted."""
+    return services.department_scope(user)
 
 
 # --- P46: notification wiring (site toggles, no new model) ------------------
@@ -106,34 +133,6 @@ def _maybe_notify(request, toggle: str, send) -> None:
     except Exception as exc:
         audit("notify_failed", toggle, to, str(exc)[:200])
 
-
-
-def parse_days(value: str) -> list:
-    """'MWF' / 'MTWThF' / '0,2,4' -> [0, 2, 4]. Never guesses: unparsable -> []."""
-    text = (value or "").strip()
-    if not text:
-        return []
-    if all(part.strip().isdigit() for part in text.split(",")):
-        return sorted({int(part) for part in text.split(",") if 0 <= int(part) <= 6})
-    tokens = []
-    remaining = text.upper().replace(",", "").replace(" ", "")
-    while remaining:
-        for token in ("TH", "SU", "M", "T", "W", "F", "S"):
-            if remaining.startswith(token):
-                tokens.append(DAY_LETTERS[token])
-                remaining = remaining[len(token):]
-                break
-        else:
-            return []
-    return sorted(set(tokens))
-
-
-def labelled(applies_to: str) -> str:
-    """Window labels must say where the timing comes from."""
-    text = (applies_to or "").strip()
-    if text.upper().startswith(("MOCK:", "OFFICIAL:")):
-        return text
-    return f"MOCK:{text or 'all'}"
 
 
 def _section_published_counts(semester: str | None = None) -> dict:
@@ -216,15 +215,54 @@ def dashboard(request):
     })
 
 
+# --- fix #19: race-safe Session.code (logic now in services) ------------------
+# The generator, its bounded retry and the exhaustion error live in
+# `scheduler/services.py` (`next_session_code` / `insert_session` /
+# `SessionCodeExhausted`): a plugin that can create a session has to get the same
+# race safety the form does, and the old code was a count-then-insert against a
+# unique column that could also hand out a code that was already taken after a
+# delete. The three names below are adapters, kept because the fix-#19 tests drive
+# them from THIS module — and because `_create_session` resolves
+# `_next_session_code` in this module's namespace at call time, which is how those
+# tests make the generator collide on purpose.
+SessionCodeExhausted = services.SessionCodeExhausted
+SESSION_CODE_ATTEMPTS = services.SESSION_CODE_ATTEMPTS
+
+
+def _next_session_code() -> str:
+    """services.next_session_code, under the name this module has always used."""
+    return services.next_session_code()
+
+
+def _create_session(**fields) -> Session:
+    """services.insert_session, handing it THIS module's generator as the factory."""
+    return services.insert_session(code_factory=_next_session_code, **fields)
+
+
+# The `dept` stamp is `services.session_department` (Wave 0 fix #1): a session is
+# visible only to its own department, so the stamp comes from the caller's own
+# resolved scope — the exact value the listing filters on — and a non-admin never
+# chooses it. Both adapters below kept their signatures for existing callers.
+
+
+def _known_department_codes() -> set:
+    """Every department code the data actually contains."""
+    return services.known_department_codes()
+
+
+def _session_department(request, errors: list) -> str | None:
+    """services.session_department for the caller on `request`, appending its errors."""
+    dept, found = services.session_department(getattr(request, "user", None),
+                                              request.POST.get("dept"))
+    errors.extend(found)
+    return dept
+
+
 def sessions(request):
     if request.method == "POST":
-        payload = {
-            "course": request.POST.get("course", "").strip(),
-            "duration_min": request.POST.get("duration_min", ""),
-            "section_ids": [part.strip() for part in request.POST.get("section_ids", "").split(",") if part.strip()],
-            "is_merged": request.POST.get("is_merged") == "true",
-        }
-        errors = [] if payload["course"] else ["course is required"]
+        # Parse only: form text into typed values. A value that is not a number at
+        # all is the form's error to word, so it never reaches the service.
+        errors = []
         try:
             duration = int(request.POST.get("duration_min") or 0)
         except (TypeError, ValueError):
@@ -237,74 +275,95 @@ def sessions(request):
         except (TypeError, ValueError):
             strength = 0
             errors.append("combined_strength must be a number")
-        if duration is not None:
-            errors.extend(validate_session({**payload, "duration_min": duration}))
         if errors:
             for error in errors:
                 messages.error(request, f"Session not created — {error}")
         else:
-            code = f"S{Session.objects.count() + 1}"
-            session = Session.objects.create(
-                code=code,
-                course=payload["course"],
-                duration_min=duration,
-                is_merged=payload["is_merged"],
-                section_ids=payload["section_ids"],
-                combined_strength=strength,
-                required_room_type=request.POST.get("required_room_type") or None,
-                windows_group=request.POST.get("windows_group") or None,
-            )
-            audit("create", "Session", session.pk, f"{session.code} {session.course}")
-            if request.POST.get("room_id"):
-                messages.info(request, "Room assignment is produced by the solver and is not stored on the session.")
-            messages.success(request, f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}).")
-        return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
-    return render(request, "sessions.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
+            try:
+                session = services.create_session(
+                    course=request.POST.get("course", "").strip(),
+                    duration_min=duration,
+                    is_merged=request.POST.get("is_merged") == "true",
+                    section_ids=[part.strip() for part in
+                                 request.POST.get("section_ids", "").split(",") if part.strip()],
+                    combined_strength=strength,
+                    required_room_type=request.POST.get("required_room_type") or None,
+                    windows_group=request.POST.get("windows_group") or None,
+                    # The stamp is the service's decision (department_scope, or the
+                    # posted code for an admin), and an unknown code is refused there
+                    # before anything is inserted.
+                    dept=request.POST.get("dept"),
+                    user=getattr(request, "user", None),
+                    code_factory=_next_session_code,
+                )
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, f"Session not created — {error}")
+            except SessionCodeExhausted as exc:
+                messages.error(request, f"Session not created — {exc}, try again.")
+            else:
+                if request.POST.get("room_id"):
+                    messages.info(request, "Room assignment is produced by the solver and is not stored on the session.")
+                messages.success(
+                    request,
+                    f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}; "
+                    f"department {session.dept or 'unmapped - visible to admins only'}).")
+        return render(request, "partials/sessions_grid.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+    return render(request, "sessions.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
 
 
 def sessions_partial(request):
     """Inner-table response for the dashboard's innerHTML swap."""
-    return render(request, "partials/sessions_table.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
+    return render(request, "partials/sessions_table.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+
+
+def _visible_sessions(request):
+    """Sessions in the caller's department — services.visible_sessions, request-shaped."""
+    return services.visible_sessions(getattr(request, "user", None))
 
 
 def session_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    session = get_object_or_404(Session, pk=pk)
-    audit("delete", "Session", session.pk, session.code)
-    session.delete()
+    try:
+        services.delete_session(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     messages.success(request, "Session deleted.")
-    return render(request, "partials/sessions_grid.html", {"sessions": Session.objects.all(), "can_write": _can_write(request)})
+    # P42 follow-up: the write's 200 response re-renders the grid, so it
+    # must carry exactly the rows the caller may read -- the same
+    # _department_scope(user) filter the `sessions` / `sessions_partial`
+    # views use. Session.objects.all() here handed every department's
+    # sessions back through the delete's own response (a read leak
+    # delivered by a mutation's 200).
+    return render(request, "partials/sessions_grid.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
 
 
 def rooms(request):
     if request.method == "POST":
         code = request.POST.get("code", "").strip() or request.POST.get("name", "").strip()
-        errors = [] if code else ["Room not created — code is required"]
+        errors = []
         try:
             capacity = int(request.POST.get("capacity") or 0)
-            if capacity <= 0:
-                errors.append("capacity must be a positive number")
         except (TypeError, ValueError):
             capacity = 0
             errors.append("capacity must be a number")
-        room_type = request.POST.get("type") or "theory"
-        if room_type not in ("theory", "lab"):
-            errors.append("type must be theory or lab")
         if errors:
             for error in errors:
                 messages.error(request, error)
         else:
-            room, created = Room.objects.get_or_create(
-                code=code,
-                defaults={
-                    "capacity": capacity,
-                    "type": room_type,
-                    "home_dept": request.POST.get("home_dept", "").strip() or "—",
-                },
-            )
-            audit("create" if created else "noop", "Room", room.pk, room.code)
-            messages.success(request, f"Room {room.code} {'created' if created else 'already exists'}.")
+            try:
+                room, created = services.create_room(
+                    code=code,
+                    capacity=capacity,
+                    room_type=request.POST.get("type") or "theory",
+                    home_dept=request.POST.get("home_dept", "").strip(),
+                )
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, error)
+            else:
+                messages.success(request, f"Room {room.code} {'created' if created else 'already exists'}.")
         return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
     return render(request, "rooms.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
 
@@ -316,24 +375,25 @@ def rooms_partial(request):
 def room_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    room = get_object_or_404(Room, pk=pk)
-    audit("delete", "Room", room.pk, room.code)
-    room.delete()
+    try:
+        services.delete_room(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
 
 
 def sections(request):
     if request.method == "POST":
-        code = request.POST.get("name", "").strip()
-        if not code:
-            messages.error(request, "Section not created — name is required")
-        else:
-            section, created = Section.objects.get_or_create(
-                code=code,
-                defaults={"semester": request.POST.get("semester", "").strip() or "—",
-                          "department": request.POST.get("department", "").strip() or "—"},
+        try:
+            section, created = services.create_section(
+                code=request.POST.get("name", "").strip(),
+                semester=request.POST.get("semester", "").strip(),
+                department=request.POST.get("department", "").strip(),
             )
-            audit("create" if created else "noop", "Section", section.pk, section.code)
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, f"Section not created — {error}")
+        else:
             messages.success(request, f"Section {section.code} {'created' if created else 'already exists'}.")
         return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
     return render(request, "sections.html", {"sections": sections_context(request.GET.get("semester") or None), "can_write": _can_write(request)})
@@ -342,9 +402,10 @@ def sections(request):
 def section_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    section = get_object_or_404(Section, pk=pk)
-    audit("delete", "Section", section.pk, section.code)
-    section.delete()
+    try:
+        services.delete_section(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
 
 
@@ -385,11 +446,8 @@ def section_timeline(request, code: str):
 
 
 def _minutes(hhmm: str):
-    try:
-        hours, mins = (int(part) for part in str(hhmm).split(":"))
-        return hours * 60 + mins
-    except (AttributeError, TypeError, ValueError):
-        return None
+    """'HH:MM' -> minutes past midnight, or None. Alias of services.minutes."""
+    return services.minutes(hhmm)
 
 
 def open_slots() -> int:
@@ -408,51 +466,69 @@ def open_slots() -> int:
     return total
 
 
-def teacher_rows() -> list:
+def teacher_rows(user=None) -> list:
+    """Teacher rows `user` may read, each carrying its own request count.
+
+    This list is another department's faculty roll: name, erp_id and how many
+    change requests that person has filed. Queryset filter rather than Python
+    iteration because AppUser.department is a plain column, with the same
+    list-vs-predicate equivalence test as the sessions list.
+
+    `user=None` resolves to no department and therefore to no rows. That is
+    deliberate and fail-closed: a caller that forgets to pass the request's user
+    gets an empty list, never every department's faculty.
+    """
+    scope = _department_scope(user)
+    queryset = AppUser.objects.filter(role="teacher")
+    if scope is not None:
+        queryset = queryset.filter(department=scope) if scope else queryset.none()
     counts: dict = {}
     for name in ChangeRequest.objects.values_list("teacher", flat=True):
         counts[name] = counts.get(name, 0) + 1
     return [
-        {"id": user.pk, "name": user.name, "role": user.role, "erp_id": user.erp_id,
-         "requests": counts.get(user.name, 0)}
-        for user in AppUser.objects.filter(role="teacher")
+        {"id": row.pk, "name": row.name, "role": row.role, "erp_id": row.erp_id,
+         "requests": counts.get(row.name, 0)}
+        for row in queryset
     ]
 
 
 def teachers(request):
+    rows = teacher_rows(getattr(request, "user", None))
     return render(request, "teachers.html", {
         "can_write": _can_write(request),
-        "teachers": teacher_rows(),
+        "teachers": rows,
         "kpi": {
-            "teachers": AppUser.objects.filter(role="teacher").count(),
-            "with_requests": ChangeRequest.objects.values("teacher").distinct().count(),
+            # Scoped with the table, not globally: an institution-wide teacher
+            # count sitting above a department-filtered roster still discloses
+            # the size of every other faculty, and it contradicted the table
+            # directly underneath it.
+            "teachers": len(rows),
+            "with_requests": sum(1 for row in rows if row["requests"]),
             "open_slots": open_slots(),
         },
     })
 
 
 def teachers_partial(request):
-    return render(request, "partials/teachers_table.html", {"teachers": teacher_rows()})
+    return render(request, "partials/teachers_table.html",
+                  {"teachers": teacher_rows(getattr(request, "user", None))})
 
 
 def windows(request):
     if request.method == "POST":
-        days = parse_days(request.POST.get("days", ""))
-        payload = {"days": days, "start": request.POST.get("start", ""), "end": request.POST.get("end", "")}
-        errors = validate_window(payload)
-        room = Room.objects.filter(code=request.POST.get("room_id", "").strip()).first()
-        if room is None:
-            errors.append(f"no room with code {request.POST.get('room_id', '')!r}")
-        if errors:
-            for error in errors:
+        try:
+            window = services.create_room_window(
+                room_code=request.POST.get("room_id", "").strip(),
+                days=services.parse_days(request.POST.get("days", "")),
+                start=request.POST.get("start", ""),
+                end=request.POST.get("end", ""),
+                applies_to=request.POST.get("applies_to", ""),
+            )
+        except services.DomainError as exc:
+            for error in exc.errors:
                 messages.error(request, f"Window not added — {error}")
         else:
-            window = RoomWindow.objects.create(
-                room=room, days=days, start=payload["start"], end=payload["end"],
-                applies_to=labelled(request.POST.get("applies_to", "")),
-            )
-            audit("create", "RoomWindow", window.pk, f"{room.code} {window.start}-{window.end} {window.applies_to}")
-            messages.success(request, f"Window added for {room.code} labelled {window.applies_to}.")
+            messages.success(request, f"Window added for {window.room.code} labelled {window.applies_to}.")
         return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
     return render(request, "windows.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
 
@@ -460,70 +536,134 @@ def windows(request):
 def window_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    window = get_object_or_404(RoomWindow, pk=pk)
-    audit("delete", "RoomWindow", window.pk, str(window))
-    window.delete()
+    try:
+        services.delete_room_window(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     messages.success(request, "Window deleted.")
     return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
 
 
+# --- fix #17: department-scoped change-request gate --------------------------
+# `AppUser.can_view_request` (models_version.py:78) was written carefully, is
+# fail-closed, and has 13 test references in test_dept_authz.py — and had ZERO
+# production callers: the queue listed every department's requests and the decide
+# endpoint took any pk. Both call sites below go through the predicate, so the
+# list and the single-object decision share one authority and cannot drift from
+# those tests. docs/next_100_sessions.md:103 called this DONE; it was not.
+
+
+def _visible_requests(request) -> list:
+    """services.visible_requests, request-shaped: what this caller may see."""
+    return services.visible_requests(getattr(request, "user", None))
+
+
+def _hidden_change_request(request, pk):
+    """One outcome for both "no such row" and "not yours": 404.
+
+    403 was the alternative and it is wrong here — it confirms the row exists,
+    and existence across a department boundary is itself the leak ("does MECH
+    have an open queue?"). Both cases return the same response, so the response
+    cannot be used to probe another department's queue; HTMX callers are sent
+    back to their own (already filtered) queue instead of dying on a dead swap.
+    This is the same HTMX header convention security.py uses for 401/403.
+    """
+    if request.headers.get("HX-Request") == "true":
+        response = HttpResponse(status=404)
+        response["HX-Redirect"] = reverse("ui:requests")
+        return response
+    raise Http404("No ChangeRequest matches the given query.")
+
+
+def _visible_change_request(request, pk):
+    """services.visible_change_request, request-shaped: the row, or None."""
+    return services.visible_change_request(getattr(request, "user", None), pk)
+
+
 def requests_page(request):
-    return render(request, "requests.html", {"requests": ChangeRequest.objects.all().order_by("-id"), "can_write": _can_write(request)})
+    return render(request, "requests.html", {"requests": _visible_requests(request),
+                                             "can_write": _can_write(request)})
 
 
 def request_decide(request, pk: int, status: str):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    change = get_object_or_404(ChangeRequest, pk=pk)
-    change.status = status
-    change.save(update_fields=["status"])
-    audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
+    # Two gates, both required, and they answer different questions.
+    # can_view_request = "may this caller SEE this row" (department scope);
+    # the write role = "may anyone decide it" (locked domain rule: Admin/HR).
+    # The second one is not redundant: the predicate lets a teacher see their
+    # OWN request, so on its own it would let them approve it.
+    if not _can_write(request):
+        return _forbidden_response(request)
+    try:
+        change = services.decide_change_request(getattr(request, "user", None), pk, status)
+    except services.NotVisible:
+        return _hidden_change_request(request, pk)
     messages.success(request, f"Request {change.pk} {status}.")
-    return render(request, "partials/requests_grid.html", {"requests": ChangeRequest.objects.all().order_by("-id"), "can_write": _can_write(request)})
+    return render(request, "partials/requests_grid.html",
+                  {"requests": _visible_requests(request), "can_write": _can_write(request)})
 
 
 def publish_page(request):
-    label, placements = _flag_placements()
-    return render(request, "publish.html", {"drafts": _versions("draft"), "published": _versions("published"),
+    user = getattr(request, "user", None)
+    scope = _department_scope(user)
+    # The placement table reads the published snapshot too, so it takes the same
+    # scope: without it this page would filter the drafts list and then show the
+    # published timetable of whichever department happened to publish last.
+    label, placements = _flag_placements(scope)
+    return render(request, "publish.html", {"drafts": _versions("draft", user), "published": _versions("published", user),
                                             "flag_label": label, "placements": placements,
                                             "can_write": _can_write(request)})
 
 
-def _versions(state: str) -> list:
-    return [
-        {"id": version.pk, "type": "version", "name": f"{version.semester}/{version.department}",
-         "details": version.created_at.strftime("%Y-%m-%d %H:%M") if version.created_at else "—",
-         "status": version.state}
-        for version in TimetableVersion.objects.filter(state=state).order_by("-id")
-    ]
+def _versions(state: str, user=None) -> list:
+    """TimetableVersion rows in `state` that `user` may read.
+
+    The publish page is a department-scoped read like the other two: a version's
+    displayed name is "<semester>/<department>", so an unfiltered list hands one
+    department's draft names and publish timestamps to every other department.
+
+    `user=None` resolves to no department and therefore to no rows, fail-closed
+    for the same reason as teacher_rows().
+    """
+    scope = _department_scope(user)
+    queryset = TimetableVersion.objects.filter(state=state).order_by("-id")
+    if scope is None:
+        return [_version_row(version) for version in queryset]
+    return [_version_row(version) for version in (queryset.filter(department=scope) if scope else queryset.none())]
+
+
+def _version_row(version) -> dict:
+    return {"id": version.pk, "type": "version", "name": f"{version.semester}/{version.department}",
+            "details": version.created_at.strftime("%Y-%m-%d %H:%M") if version.created_at else "—",
+            "status": version.state}
 
 
 def publish_version(request, pk: int):
-    """Publishing supersedes: (semester, department, state) is unique, so the previously
-    published version for the same semester/department is archived first, never deleted.
-    The solve is persisted under the version at publish time, so exports read the saved
-    snapshot — an archived version exports what was published, not today's data."""
+    """Publish, superseding the previous version for this term by ARCHIVING it.
+
+    The write, the two invariants around it (D2: a non-draft is never re-solved;
+    supersede-by-archive-never-delete) and the fix-#20 concurrency handling are
+    documented where they now live: `scheduler/services.py::publish_version`.
+    """
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    version = get_object_or_404(TimetableVersion, pk=pk)
-    if version.assignments.exists():
-        # S11-R4: a repaired draft already carries its validated snapshot (D2) —
-        # re-solving here would silently drop the repair the admin just applied.
-        placed, conflicts, how = version.assignments.count(), 0, "stored repaired snapshot kept"
-    else:
-        placed, conflicts = solve_and_store(version)
-        how = "solved from current data"
-    with transaction.atomic():
-        superseded = TimetableVersion.objects.filter(
-            semester=version.semester, department=version.department, state="published"
-        ).exclude(pk=version.pk)
-        for previous in superseded:
-            previous.state = "archived"
-            previous.save(update_fields=["state"])
-            audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
-        version.state = "published"
-        version.save(update_fields=["state"])
-    audit("publish", "TimetableVersion", version.pk, f"{placed} assignments persisted, {conflicts} conflicts ({how})")
+    try:
+        version, placed, conflicts, how = services.publish_version(pk)
+    except services.PublishConflict:
+        # unique_published_per_term fired: a concurrent publish won and the
+        # service's atomic block has already rolled back, so nothing is
+        # half-published here. Reload, never retry — a retry would archive the
+        # winner's version.
+        messages.error(request, "Another publish for this semester/department just "
+                                "completed — reload to see it.")
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("ui:publish_page")
+            return response
+        return redirect("ui:publish_page")
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     _maybe_notify(request, "NOTIFY_ON_PUBLISH",
                   lambda to: notify_publish(f"{version.semester}/{version.department}", to))
     messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
@@ -535,10 +675,10 @@ def publish_version(request, pk: int):
 def archive_version(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
-    version = get_object_or_404(TimetableVersion, pk=pk)
-    version.state = "archived"
-    version.save(update_fields=["state"])
-    audit("archive", "TimetableVersion", version.pk, str(version))
+    try:
+        version = services.archive_version(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
     messages.success(request, f"{version.semester}/{version.department} archived (history kept).")
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
@@ -716,6 +856,85 @@ def export_ics_subscribed(request, token):
     return response
 
 
+# =============================================================================
+# ENHANCED EXPORT (Phase 2)
+# =============================================================================
+def export_pdf_enhanced(request):
+    """Enhanced professional PDF export with analytics."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return render(request, "partials/export_output.html", {
+            "format": "PDF", "rows": 0, "version": "draft",
+            "note": "nothing published yet — publish a draft first, then export",
+        })
+    
+    # Get filter options
+    department = request.GET.get("department")
+    semester = request.GET.get("semester")
+    include_analytics = request.GET.get("analytics", "true").lower() == "true"
+    
+    from export.enhanced import build_professional_pdf_html
+    
+    html_content = build_professional_pdf_html(
+        saved,
+        version=label,
+        department=department,
+        semester=semester,
+        include_analytics=include_analytics,
+    )
+    
+    audit("export", "TimetableVersion", label, f"{len(saved)} rows as enhanced PDF")
+    response = HttpResponse(html_content, content_type="text/html; charset=utf-8")
+    filename = f"timetable-{label}-enhanced"
+    if department:
+        filename += f"-{department}"
+    if semester:
+        filename += f"-{semester}"
+    filename += ".html"
+    response["Content-Disposition"] = f'inline; filename="{filename}"'
+    return response
+
+
+def export_pdf_download(request):
+    """Direct HTML-to-PDF download via print (browser handles conversion)."""
+    label, saved = _saved_assignments()
+    if label is None:
+        return render(request, "partials/export_output.html", {
+            "format": "PDF", "rows": 0, "version": "draft",
+            "note": "nothing published yet — publish a draft first, then export",
+        })
+    
+    from export.formats import build_pdf_html
+    
+    html_content = build_pdf_html(saved, version=label)
+    response = HttpResponse(html_content, content_type="text/html; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="timetable-{label}.html"'
+    return response
+
+
+def export_enhanced_csv(request):
+    """Enhanced CSV export with additional columns."""
+    label, saved = _saved_assignments()
+    if label is None:
+        from solver.engine import solve_current
+        payload = _solver_request_from_db()
+        if not payload["sessions"]:
+            return render(request, "partials/export_output.html", {
+                "format": "CSV", "rows": 0, "version": "draft",
+                "note": "no sessions stored yet — add sessions first, then export",
+            })
+        result = solve_current(payload)
+        saved = result["assignments"]
+    
+    from export.enhanced import build_enhanced_csv
+    
+    csv_content = build_enhanced_csv(saved, version=label)
+    audit("export", "Timetable", "enhanced-csv", f"{len(saved)} rows")
+    response = HttpResponse(csv_content, content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="timetable-{label}-enhanced.csv"'
+    return response
+
+
 # --- S11-R4: disruption repair (`/reschedule/`) ------------------------------
 
 
@@ -833,7 +1052,7 @@ def reschedule_apply(request):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     try:
-        draft, stats = apply(_events_from_form(request.POST))
+        draft, stats = services.apply_reschedule(_events_from_form(request.POST))
     except (ContractError, RescheduleError, ValueError) as exc:
         messages.error(request, f"Reschedule failed: {exc}")
         if request.headers.get("HX-Request"):
@@ -841,7 +1060,6 @@ def reschedule_apply(request):
             response["HX-Redirect"] = reverse("ui:reschedule_page")
             return response
         return redirect("ui:reschedule_page")
-    audit("reschedule_apply", "TimetableVersion", draft.pk, f"{stats['changed']} of {stats['total']} blocks changed")
     _maybe_notify(request, "NOTIFY_ON_REPAIR",
                   lambda to: notify_repair_applied(f"{draft.semester}/{draft.department}", stats["changed"], stats["total"], to))
     messages.success(
@@ -860,38 +1078,6 @@ def reschedule_apply(request):
 IMPORT_TTL = 600  # preview token lifetime in seconds; confirm consumes it once
 
 
-def _import_spec(kind):
-    """(HEADER, validate_row, command) for a kind; unknown kinds are a clean error."""
-    if kind == "rooms":
-        from scheduler.management.commands.import_rooms import HEADER, validate_row
-        return HEADER, validate_row, "import_rooms"
-    if kind == "sessions":
-        from scheduler.management.commands.import_sessions import HEADER, validate_row
-        return HEADER, validate_row, "import_sessions"
-    raise ValueError(f"unknown import kind {kind!r} (rooms/sessions only)")
-
-
-def _validate_import(kind, raw):
-    """Dry-run over uploaded bytes: (ok, bad, teachers, error). Never writes."""
-    header, validate_row, _ = _import_spec(kind)
-    try:
-        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
-        names, rows = reader.fieldnames, list(reader)
-    except (UnicodeDecodeError, AttributeError):
-        return [], [], [], "upload is not valid UTF-8 CSV"
-    if names != header:
-        return [], [], [], f"bad header {names} (want {header})"
-    ok, bad = [], []
-    for i, row in enumerate(rows, start=2):
-        parsed, reason = validate_row(row, i)
-        if reason:
-            bad.append(reason)
-        else:
-            ok.append(parsed)
-    teachers = sorted({p["teacher"] for p in ok}) if kind == "sessions" else []
-    return ok, bad, teachers, ""
-
-
 def import_page(request):
     """Upload cards. Read-only: preview validates, apply writes."""
     return render(request, "import.html", {"kinds": ["rooms", "sessions"],
@@ -903,14 +1089,14 @@ def import_preview(request, kind):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     try:
-        _import_spec(kind)
+        services.import_spec(kind)
     except ValueError as exc:
         return render(request, "partials/import_result.html", {"kind": kind, "error": str(exc)})
     upload = request.FILES.get("csv")
     if upload is None:
         return render(request, "partials/import_result.html", {"kind": kind, "error": "choose a CSV file first"})
     raw = upload.read()
-    ok, bad, teachers, error = _validate_import(kind, raw)
+    ok, bad, teachers, error = services.validate_import(kind, raw)
     context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
                "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None,
                "can_write": _can_write(request)}
@@ -926,7 +1112,7 @@ def import_apply(request, kind):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     try:
-        _, _, command = _import_spec(kind)
+        services.import_spec(kind)
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect("ui:import_page")
@@ -936,40 +1122,28 @@ def import_apply(request, kind):
     if raw is None:
         messages.error(request, "Import expired — upload the CSV again.")
         return redirect("ui:import_page")
-    ok, bad, _, error = _validate_import(kind, raw)
-    if error or not ok:
-        messages.error(request, f"Import refused: {error or 'no valid rows'}.")
-        return redirect("ui:import_page")
-    path = None
     try:
-        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as fh:
-            fh.write(raw)
-            path = fh.name
-        call_command(command, path, "--confirm", stdout=io.StringIO())
-    except CommandError as exc:  # published-guard refusal lands here, never a 500
-        messages.error(request, f"Import refused: {exc}")
+        written, rejected = services.apply_import(kind, raw)
+    except services.DomainError as exc:
+        messages.error(request, f"Import refused: {exc.errors[0]}")
         return redirect("ui:import_page")
-    finally:
-        if path and os.path.exists(path):
-            os.remove(path)
-    audit("import_apply", kind, f"{len(ok)} rows", f"wrote {len(ok)} {kind}, skipped {len(bad)} rejected")
-    messages.success(request, f"Imported {len(ok)} {kind} ({len(bad)} rows rejected).")
+    messages.success(request, f"Imported {written} {kind} ({rejected} rows rejected).")
     return redirect("ui:rooms" if kind == "rooms" else "ui:sessions")
 
 
 # --- P21: flag-from-placement → ChangeRequest queue --------------------------
+# FLAG_REASONS itself now lives in services, beside the validation that enforces it
+# (services.request_errors), so the four reasons the form offers and the four the
+# validator accepts cannot drift apart.
 
-FLAG_REASONS = (
-    ("wrong_room", "Wrong room"),
-    ("too_early", "Too early"),
-    ("clash_suspect", "Suspected clash"),
-    ("other", "Other"),
-)
+def _flag_placements(department=None) -> tuple:
+    """Latest published snapshot as flaggable rows (read-only; never edited here).
 
-
-def _flag_placements() -> tuple:
-    """Latest published snapshot as flaggable rows (read-only; never edited here)."""
-    label, saved = _saved_assignments()
+    `department` scopes the snapshot exactly the way _saved_assignments already
+    scopes it (P30): None keeps the global-latest behaviour every other caller
+    relies on, a code narrows it to that department's published version.
+    """
+    label, saved = _saved_assignments(department=department)
     if label is None:
         return None, []
     teachers = {s.code: (s.teacher or "") for s in Session.objects.all()}
@@ -983,8 +1157,8 @@ def _flag_placements() -> tuple:
 
 
 def _day_name(value) -> str:
-    text = str(value or "").strip()
-    return DAY_NAMES[int(text)] if text.isdigit() and 0 <= int(text) <= 6 else ""
+    """services.day_name, under the name this module has always used."""
+    return services.day_name(value)
 
 
 def _flag_context(request, form) -> dict:
@@ -1001,22 +1175,7 @@ def request_new(request):
 
 def _request_errors(form) -> list:
     """Single validation path for flag submits (prefill never validates — it only echoes)."""
-    errors = []
-    if not (form.get("teacher") or "").strip():
-        errors.append("teacher is required")
-    if _day_name(form.get("day")) == "":
-        errors.append("day must be 0-6")
-    if _minutes(form.get("start", "")) is None:
-        errors.append("start must be HH:MM")
-    duration = (form.get("duration") or "").strip()
-    try:
-        if duration and int(duration) <= 0:
-            errors.append("duration must be a positive number")
-    except (TypeError, ValueError):
-        errors.append("duration must be a number")
-    if form.get("reason") not in dict(FLAG_REASONS):
-        errors.append("reason must be wrong_room, too_early, clash_suspect or other")
-    return errors
+    return services.request_errors(form)
 
 
 def request_create(request):
@@ -1029,21 +1188,26 @@ def request_create(request):
         for error in errors:
             messages.error(request, f"Request not queued — {error}")
         return render(request, "request_form.html", _flag_context(request, form))
-    kind, comment = form.get("reason"), (form.get("comment") or "").strip()
-    session = (form.get("session") or "").strip()
-    reason = f"{session} [{kind}]" if session else kind
-    if comment:
-        reason = f"{reason}: {comment}"
     duration = (form.get("duration") or "").strip()
-    change = ChangeRequest.objects.create(
-        teacher=form.get("teacher").strip(),
-        proposed_day=int(form.get("day")),
-        proposed_start=form.get("start").strip(),
-        proposed_duration=int(duration) if duration else None,
-        proposed_room=(form.get("room") or "").strip() or None,
-        reason=reason,
+    # `teacher` is free text on the form, so a caller could file a request under
+    # ANOTHER teacher's name: it would land in that department's queue, be
+    # invisible to its nominal owner (the predicate matches the caller's own
+    # name) and be decided by an HOD who cannot resolve it back to a department.
+    # services.resolve_request_teacher settles that: Admin/HOD still file on a
+    # teacher's behalf (the form is prefilled from a placement); a teacher may
+    # only ever file as themselves.
+    change = services.create_change_request(
+        teacher=form.get("teacher"),
+        day=int(form.get("day")),
+        start=form.get("start", ""),
+        duration=int(duration) if duration else None,
+        room=form.get("room", ""),
+        session_code=(form.get("session") or "").strip(),
+        kind=form.get("reason"),
+        comment=(form.get("comment") or "").strip(),
+        user=getattr(request, "user", None),
+        can_write=_can_write(request),
     )
-    audit("create", "ChangeRequest", change.pk, f"flag {session or change.pk} by {change.teacher}")
     _maybe_notify(request, "NOTIFY_ON_REQUEST",
                   lambda to: notify_request_waiting(change.pk, change.teacher, to))
     messages.success(request, f"Flag recorded — request {change.pk} is in the queue.")
@@ -1074,16 +1238,8 @@ def disruptions_page(request):
 # --- P44: teacher "my timetable" (/ui/my/) -----------------------------------
 
 def _teacher_names(user) -> list:
-    """Caller-owned teacher names in P42 match order: linked AppUser.name, then auth username."""
-    try:
-        linked = (AppUser.for_user(user).name or "").strip()  # None-safe: anonymous raises, caught below
-    except Exception:
-        linked = ""
-    try:
-        username = (user.get_username() if hasattr(user, "get_username") else "") or ""
-    except Exception:
-        username = ""
-    return list(dict.fromkeys(name for name in (linked, username) if name))
+    """services.teacher_names — AppUser.own_names in P42 match order."""
+    return services.teacher_names(user)
 
 
 def my_timetable(request):
@@ -1122,9 +1278,41 @@ def _only_teacher(rows: list, teacher) -> list:
     return [row for row in rows if owners.get(row.get("session_id", row.get("session", ""))) == teacher.strip()]
 
 
-# --- P40: first-run setup wizard (/setup/) -----------------------------------
+# --- P40: first-run setup wizard (/setup/), token-gated since fix #39 ---------
+# This used to mint a superuser for ANY anonymous visitor while no superuser
+# existed, so on a fresh deployment whoever reached /setup/ first owned the
+# installation — a race with an unauthenticated attacker in it. It now needs a
+# one-time token that only `manage.py createsuperuser_token` can produce: it lives
+# in one terminal, expires in 15 minutes and is spent on first use, atomically, so
+# there is no window in which two callers both win.
+#
+# The security.py exemption stays exactly as it is — the wizard is reachable
+# pre-login only while no superuser exists, which is precisely the window in which
+# the token has to be postable. Without it, an enforced deployment (SCHED_REQUIRE_LOGIN
+# / DEBUG=0) could never finish its own first run.
 
 INSECURE_SCAFFOLD_KEY = "django-insecure-scaffold-only-change-me"
+
+SETUP_TOKEN_HELP = ("Run `python manage.py createsuperuser_token` on this server and paste "
+                    "the token it prints. One-time, valid 15 minutes.")
+
+
+class SetupForm(UserCreationForm):
+    """UserCreationForm plus the one-time setup token.
+
+    The token is a FIELD, not a context variable: `setup.html` renders
+    `{{ form.as_p }}`, so the wizard gains a token box with no template change, and
+    a wrong or expired token re-renders as an ordinary field error on the same 200
+    this POST has always answered with. A missing admin is therefore a form error
+    like every other bad field on this project, not a second refusal shape to drift
+    from `_forbidden_response`, and no status code on this route moves.
+    """
+
+    setup_token = forms.CharField(
+        label="Setup token",
+        help_text=SETUP_TOKEN_HELP,
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
 
 
 def _secret_posture() -> list:
@@ -1144,7 +1332,13 @@ def _secret_posture() -> list:
 
 
 def setup_wizard(request):
-    """First-run wizard, one page + plain POST; only while no superuser exists (GET redirects to login once set up)."""
+    """First-run wizard, one page + plain POST; only while no superuser exists
+    (GET redirects to login once set up).
+
+    Creating the admin additionally requires the one-time token (fix #39). The form
+    is validated first so a mistyped password does not burn the operator's token;
+    the token is then spent atomically by the service before the insert.
+    """
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
     if User.objects.filter(is_superuser=True).exists():
@@ -1152,17 +1346,26 @@ def setup_wizard(request):
             return redirect("login")
         return render(request, "setup.html", {"posture": _secret_posture(), "already_setup": True})
     if request.method == "POST":
-        form = UserCreationForm(request.POST)
+        form = SetupForm(request.POST)
         if form.is_valid():
-            admin = form.save(commit=False)
-            admin.is_superuser = True
-            admin.is_staff = True
-            admin.save()
-            audit("create", "User", admin.pk, f"setup wizard created admin {admin.username}")
-            return render(request, "setup.html", {"posture": _secret_posture(), "created": admin.username})
-    else:
-        form = UserCreationForm()
-    return render(request, "setup.html", {"posture": _secret_posture(), "form": form})
+            try:
+                admin = services.create_first_superuser(
+                    username=form.cleaned_data["username"],
+                    password=form.cleaned_data["password1"],
+                    token=form.cleaned_data["setup_token"],
+                )
+            except (services.SetupTokenInvalid, services.DomainError) as exc:
+                # No admin, no token spent twice, same 200 the form always answered.
+                form.add_error("setup_token", str(exc))
+            else:
+                return render(request, "setup.html", {"posture": _secret_posture(), "created": admin.username})
+        return render(request, "setup.html", {"posture": _secret_posture(), "form": form})
+    # ?token= pre-fills the box for an operator following a printed link; the access
+    # log records request.path, not the query string, so the token is not logged.
+    return render(request, "setup.html", {
+        "posture": _secret_posture(),
+        "form": SetupForm(initial={"setup_token": (request.GET.get("token") or "").strip()}),
+    })
 
 
 # --- P46: notification preferences (/ui/notifications/) ----------------------
@@ -1187,9 +1390,7 @@ def notifications_page(request):
                     messages.success(request, f"Test email sent to {to}.")
                     audit("notify_test", "User", request.user.pk, to)
         else:
-            request.user.email = (request.POST.get("email") or "").strip()
-            request.user.save(update_fields=["email"])
-            audit("update", "User", request.user.pk, "notification email updated")
+            services.set_notification_email(request.user, request.POST.get("email"))
             messages.success(request, "Notification email saved.")
         return redirect("ui:notifications")
     email = ""
@@ -1200,3 +1401,97 @@ def notifications_page(request):
         "toggles": [(name, label, _notify_on(name)) for name, label in NOTIFY_TOGGLES],
         "email": email, "smtp_configured": _smtp_configured(),
     })
+
+
+# --- BYOK: bring your own key (/llm-keys/) ----------------------------------
+# Fix #34: the only guard here was `is_authenticated`, so any logged-in teacher
+# could store a credential, make the server issue outbound calls to that endpoint
+# and read the reply back — a spend/egress/SSRF surface. BYOK is an Admin/HR
+# console like every other write control in this file, so it takes the same
+# WRITE_ROLES gate the rest of the module uses (`_can_write` reads the same
+# WRITE_ROLES from security.py that SecurityMiddleware enforces).
+#
+# Fix #33 (the entry-point `base_url` check), fix #43 (the key is encrypted at
+# rest, so the write goes through `set_api_key()`) and the whole write itself now
+# live in `scheduler/services.py::create_llm_credential`. What stays here is the
+# console: the role gate, the two flashes and the outbound test/ask paths, all of
+# which need a request.
+
+
+def llm_keys(request):
+    from scheduler.models_llm import LLMCredential
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add":
+            label = request.POST.get("label", "").strip()
+            model = request.POST.get("model", "").strip()
+            api_key = request.POST.get("api_key", "").strip()
+            try:
+                services.create_llm_credential(
+                    user=request.user,
+                    label=label,
+                    model=model,
+                    api_key=api_key,
+                    provider=request.POST.get("provider", "openai"),
+                    base_url=request.POST.get("base_url", ""),
+                    is_default=bool(request.POST.get("is_default")),
+                )
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, error)
+            else:
+                messages.success(request, f"Key {label!r} saved.")
+            return redirect("ui:llm_keys")
+        if action == "delete":
+            services.delete_llm_credential(request.user, request.POST.get("pk"))
+            messages.success(request, "Key deleted.")
+            return redirect("ui:llm_keys")
+        if action == "test":
+            cred = LLMCredential.objects.filter(user=request.user, pk=request.POST.get("pk")).first()
+            if cred is None:
+                messages.error(request, "No such key.")
+            else:
+                from ai import providers
+                try:
+                    key = services.decrypt_llm_key(cred)  # the stored column is an envelope
+                    out = providers.ping(providers.ProviderConfig(cred.provider, cred.model, key, cred.base_url))
+                    messages.success(request, f"OK — {cred.model} replied: {out[:60]!r}")
+                except (services.DomainError, providers.ProviderError) as e:
+                    messages.error(request, f"Test failed: {e}")
+            return redirect("ui:llm_keys")
+        if action == "ask":
+            from ai import providers, prompts
+            cred = LLMCredential.objects.filter(user=request.user, is_default=True).first() or \
+                LLMCredential.objects.filter(user=request.user).first()
+            question = request.POST.get("question", "").strip()
+            if cred is None:
+                messages.error(request, "Add a key first.")
+            elif not question:
+                messages.error(request, "Type a question.")
+            else:
+                try:
+                    key = services.decrypt_llm_key(cred)  # the stored column is an envelope
+                    answer = providers.complete(
+                        providers.ProviderConfig(cred.provider, cred.model, key, cred.base_url),
+                        prompts.system_prompt(), question[:200_000],
+                        reasoning=bool(request.POST.get("reasoning")),
+                    )
+                    return render(request, "llm_keys.html", _llm_ctx(request, answer=answer, asked=question))
+                except (services.DomainError, providers.ProviderError) as e:
+                    messages.error(request, f"Model error: {e}")
+            return redirect("ui:llm_keys")
+    return render(request, "llm_keys.html", _llm_ctx(request))
+
+
+def _llm_ctx(request, **extra):
+    from scheduler.models_llm import LLMCredential, PROVIDERS
+    return {
+        "keys": LLMCredential.objects.filter(user=request.user).order_by("-is_default", "label"),
+        "providers": PROVIDERS,
+        "can_write": _can_write(request),
+        **extra,
+    }

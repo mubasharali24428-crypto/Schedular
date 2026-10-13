@@ -10,28 +10,26 @@ matches the preview expectation, and the apply route stays POST-only + login-gat
 
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client, override_settings
+from django.urls import reverse
 
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
-
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import apply, preview, published_version  # noqa: E402
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import apply, preview, published_version
 
 
-@pytest.fixture(scope="module")
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture()
 def client():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
-    yield Client()
+    """seed_mock writes DATA; the `db` fixture rolls the transaction back, so the
+    drafts this flow publishes need no teardown."""
+    call_command("seed_mock", verbosity=0)
+    return Client()
 
 
 def _snapshot(version):

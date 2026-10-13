@@ -3,40 +3,47 @@
 Display-layer only (defense in depth, not the security boundary):
 SecurityMiddleware already 403s teacher POSTs; these tests pin that the
 buttons never render for teachers while admins still see them.
-"""
-import os
 
-import django
+The queue row in the `clients` fixture belongs to the teacher client on purpose.
+`_visible_requests` filters through the fail-closed read gate
+`AppUser.can_view_request`, so a row owned by a DIFFERENT teacher is now
+correctly hidden — which would leave the read-only assertions below vacuous
+(they would pass against an empty queue). scheduler/test_dept_authz.py owns the
+denial matrix; this file only owns what a teacher may still SEE once their own
+row is on screen.
+"""
+
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.contrib.auth.models import User
+from django.test import Client
+from django.urls import reverse
 
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from scheduler.models import ChangeRequest
+from scheduler.models_version import TimetableVersion
 
-from scheduler.models import ChangeRequest  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def clients():
-    call_command("migrate", verbosity=0)
     teacher = User.objects.create(username="TH-teacher")  # non-staff, no groups = teacher
     admin = User.objects.create(username="TH-admin", is_staff=True, is_superuser=True)
-    draft = TimetableVersion.objects.create(semester="TH-TEST", department="TH", state="draft")
-    published = TimetableVersion.objects.create(semester="TH-TEST2", department="TH", state="published")
-    change = ChangeRequest.objects.create(teacher="TH-T1", proposed_day=1, proposed_start="09:00",
-                                          proposed_duration=60, reason="TH", status="pending")
+    TimetableVersion.objects.create(semester="TH-TEST", department="TH", state="draft")
+    TimetableVersion.objects.create(semester="TH-TEST2", department="TH", state="published")
+    # This teacher's OWN request, so the queue is non-empty for them.
+    # It used to be filed under "TH-T1" — a different teacher — which pinned a
+    # cross-teacher leak: AppUser.can_view_request now denies it (fail-closed,
+    # wired into requests_page), so the row is correctly hidden and every
+    # "content stays readable" assertion below became vacuous against an empty
+    # table. `reason` is the row's own marker, so asserting on it proves the ROW
+    # rendered rather than the username that the sidebar prints unconditionally.
+    ChangeRequest.objects.create(teacher="TH-teacher", proposed_day=1, proposed_start="09:00",
+                                 proposed_duration=60, reason="TH-own-row", status="pending")
     teacher_client, admin_client = Client(), Client()
     teacher_client.force_login(teacher)
     admin_client.force_login(admin)
-    yield teacher_client, admin_client
-    change.delete()
-    TimetableVersion.objects.filter(pk__in=(draft.pk, published.pk)).delete()
-    User.objects.filter(username__in=("TH-teacher", "TH-admin")).delete()
+    return teacher_client, admin_client
 
 
 def _body(client, name):
@@ -59,7 +66,11 @@ def test_teacher_sees_zero_write_controls(clients):
 
 def test_teacher_keeps_readonly_content(clients):
     teacher, _ = clients
-    assert "TH-T1" in _body(teacher, "ui:requests")  # queue rows stay readable
+    # The teacher's own row is still listed: hiding the Approve/Reject buttons
+    # must not have gutted the page. A row belonging to another teacher is now
+    # correctly denied by AppUser.can_view_request and must NOT appear here —
+    # see scheduler/test_dept_authz.py for the denial matrix.
+    assert "TH-own-row" in _body(teacher, "ui:requests")  # queue rows stay readable
     assert "Draft → Published" in _body(teacher, "ui:publish_page")
     assert "Bulk Import" in _body(teacher, "ui:import_page")
     assert "TH-teacher" in _body(teacher, "ui:requests")  # sidebar role card stays

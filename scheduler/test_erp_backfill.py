@@ -1,34 +1,26 @@
 """P19 — erp_backfill: report counts, dry-run zero-write, confirm writes + idempotent, reject matrix."""
 from __future__ import annotations
 
-import os
 from io import StringIO
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import CommandError, call_command
 
-from django.core.management import CommandError, call_command  # noqa: E402
+from scheduler.management.commands.erp_backfill import _missing
+from scheduler.models import Room, Session
+from scheduler.models_audit import AuditLog
 
-from scheduler.management.commands.erp_backfill import _missing  # noqa: E402
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def data():
-    call_command("migrate", verbosity=0)
     Room.objects.create(code="EB-R1", capacity=10, type="theory", home_dept="CSE")
     Room.objects.create(code="EB-R2", capacity=10, type="theory", home_dept="CSE", erp_id="ERP-R2")
     Session.objects.create(code="EB-S1", course="C", duration_min=60, section_ids=["A"], combined_strength=5)
     Session.objects.create(code="EB-S2", course="C", duration_min=60, section_ids=["A"],
                            combined_strength=5, erp_id="ERP-S2")
-    yield
-    Room.objects.filter(code__startswith="EB-").delete()
-    Session.objects.filter(code__startswith="EB-").delete()
-    AuditLog.objects.filter(actor="erp_backfill").delete()
 
 
 def _run(*args):

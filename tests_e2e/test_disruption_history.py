@@ -2,53 +2,24 @@
 
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
+from django.test import Client
+from django.urls import reverse
 
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from scheduler.models_assignments import DisruptionEvent
+from scheduler.models_version import TimetableVersion
 
-from scheduler.models_assignments import Assignment, DisruptionEvent  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-
-
-def _snapshot_tables():
-    """Full row dicts (explicit pks) for the three version-scoped tables."""
-    return {
-        TimetableVersion: list(TimetableVersion.objects.values()),
-        DisruptionEvent: list(DisruptionEvent.objects.values()),
-        Assignment: list(Assignment.objects.values()),
-    }
-
-
-def _restore_tables(snapshot):
-    TimetableVersion.objects.all().delete()  # cascades events + assignments
-    for version in snapshot[TimetableVersion]:
-        TimetableVersion.objects.create(**version)
-    for event in snapshot[DisruptionEvent]:
-        DisruptionEvent.objects.create(**event)
-    for row in snapshot[Assignment]:
-        Assignment.objects.create(**row)
+pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture()
-def destructive_guard():
-    """These empty-state tests delete rows to arrange their world; restore after."""
-    snapshot = _snapshot_tables()
-    yield
-    _restore_tables(snapshot)
-
-
-@pytest.fixture(scope="module")
 def client():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
+    """seed_mock writes DATA. The empty-state tests below delete every version to
+    arrange their world; the `db` fixture rolls that back, so the snapshot/restore
+    dance they used to need is gone."""
+    call_command("seed_mock", verbosity=0)
     return Client()
 
 
@@ -116,7 +87,7 @@ def test_expand_reveals_full_json(client, published_version):
     assert "S3" in body
 
 
-def test_page_handles_no_versions_gracefully(client, destructive_guard):
+def test_page_handles_no_versions_gracefully(client):
     # Delete all versions to test empty state
     TimetableVersion.objects.all().delete()
     DisruptionEvent.objects.all().delete()
@@ -128,7 +99,7 @@ def test_page_handles_no_versions_gracefully(client, destructive_guard):
     assert "Go to Publish" in body
 
 
-def test_falls_back_to_latest_draft_when_no_published(client, destructive_guard):
+def test_falls_back_to_latest_draft_when_no_published(client):
     TimetableVersion.objects.filter(state="published").delete()
     # Create a draft version for this test
     draft = TimetableVersion.objects.create(semester="FALL2026", department="TEST", state="draft")

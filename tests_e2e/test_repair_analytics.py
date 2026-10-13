@@ -7,28 +7,21 @@ Builds events through the real `reschedule_api.apply` path (the
 
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
 
-from django.core.management import call_command  # noqa: E402
+from export.repair_analytics import trend
+from scheduler.reschedule_api import apply, preview, published_version
 
-from export.repair_analytics import trend  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import apply, preview, published_version  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture()
 def seeded():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
-    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
-    yield
-    TimetableVersion.objects.filter(state="draft").exclude(id__in=drafts_before).delete()
+    """seed_mock writes DATA; the `db` fixture rolls the transaction back, so
+    there is no teardown here any more."""
+    call_command("seed_mock", verbosity=0)
 
 
 def _as_dict(event, changes=None):

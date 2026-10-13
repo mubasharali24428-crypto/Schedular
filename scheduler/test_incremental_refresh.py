@@ -1,44 +1,35 @@
 """P30 — incremental draft refresh + (semester, department) picker scoping."""
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
 
-from django.core.management import call_command  # noqa: E402
-
-from scheduler.assignments_api import solve_and_store, solver_request_from_db  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import published_version  # noqa: E402
-from scheduler.views_ui import _saved_assignments  # noqa: E402
+from scheduler.assignments_api import solve_and_store, solver_request_from_db
+from scheduler.models_assignments import Assignment
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import published_version
+from scheduler.views_ui import _saved_assignments
 
 SEM = "2026-ODD"
 
+pytestmark = pytest.mark.django_db
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture
 def seeded():
-    call_command("migrate", verbosity=0)
+    """A data seeder, not a migration, so it stays: pytest-django owns the schema."""
     call_command("seed_mock")
-    yield
 
 
 @pytest.fixture
 def draft():
-    version = TimetableVersion.objects.create(semester=SEM, department="CSE", state="draft")
-    yield version
-    version.delete()
+    return TimetableVersion.objects.create(semester=SEM, department="CSE", state="draft")
 
 
 @pytest.fixture
 def mech_published():
-    version = TimetableVersion.objects.create(semester=SEM, department="MECH", state="published")
-    yield version
-    version.delete()
+    return TimetableVersion.objects.create(semester=SEM, department="MECH", state="published")
 
 
 def _rows(version, ids=None):

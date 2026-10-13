@@ -7,26 +7,18 @@ and skip cleanly on other backends. Repo idiom: plain pytest on the dev DB.
 """
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
+from django.core.management import call_command
+from django.db import connection
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.core.management import call_command  # noqa: E402
-from django.db import connection  # noqa: E402
-
-from scheduler.models import ChangeRequest, Room  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
-from scheduler.models_section import Section  # noqa: E402
-from scheduler.models_version import AppUser  # noqa: E402
+from scheduler.models import ChangeRequest, Room
+from scheduler.models_audit import AuditLog
+from scheduler.models_section import Section
+from scheduler.models_version import AppUser
 
 
-@pytest.fixture(scope="module")
-def p74_rows():
-    call_command("migrate", verbosity=0)
+@pytest.fixture
+def p74_rows(db):
     section = Section.objects.create(code="P74-SEC", semester="P74", department="P74-DEPT")
     room = Room.objects.create(code="P74-R", capacity=60, type="theory", home_dept="P74-DEPT")
     log = AuditLog.objects.create(actor="p74", action="publish", entity="P74-Entity", entity_id="1")

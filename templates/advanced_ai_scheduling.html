@@ -1,0 +1,369 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ page_title }} — Scheduler{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-2">{{ page_title }}</h1>
+        <p class="text-gray-600">Advanced AI scheduling tools for conflict resolution, optimization, and planning</p>
+    </div>
+
+    <!-- Tool Grid -->
+    <div class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">Available Tools</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for name, spec in tools.items %}
+            <div class="bg-white rounded-lg shadow-md p-6 cursor-pointer hover:shadow-xl transition-shadow"
+                 onclick="selectTool('{{ name }}')">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-lg font-semibold text-gray-900">{{ name|replace:"_"|" " }}</h3>
+                    <span class="px-2 py-1 text-xs font-semibold rounded-full {% if spec.writes_timetable %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">
+                        {% if spec.writes_timetable %}WRITES{% else %}READ/PROPOSE{% endif %}
+                    </span>
+                </div>
+                <p class="text-sm text-gray-600 mb-4">{{ spec.summary }}</p>
+                <div class="text-xs text-gray-500">
+                    <p class="font-semibold mb-1">Arguments:</p>
+                    <ul class="list-disc list-inside">
+                        {% for arg_key, arg_spec in spec.args.items %}
+                        <li>{{ arg_key }}{% if arg_spec.required %}*{% endif %} ({{ arg_spec.type }})</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-3">
+                <p class="text-gray-500">No advanced tools available.</p>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Tool Execution Panel -->
+    <div id="tool-panel" class="bg-white rounded-lg shadow-md p-6 hidden">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4" id="selected-tool-name">Select a Tool</h2>
+        
+        <div class="mb-4">
+            <p class="text-gray-600 mb-2" id="selected-tool-description"></p>
+        </div>
+
+        <form id="tool-args-form">
+            <div id="tool-arguments"></div>
+            <div class="mt-4 flex items-center gap-4">
+                <button type="button" id="execute-tool-btn" class="btn btn-primary">
+                    Execute Tool
+                </button>
+                <label class="flex items-center gap-2 text-sm text-gray-600">
+                    <input type="checkbox" id="async-mode" class="form-checkbox h-4 w-4">
+                    Run in background (async)
+                </label>
+            </div>
+        </form>
+
+        <!-- Results -->
+        <div id="execution-results" class="mt-6 hidden">
+            <h3 class="text-xl font-semibold mb-3">Execution Results</h3>
+            <div id="result-content" class="bg-gray-50 rounded-lg p-4"></div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="hidden mt-4">
+            <div class="flex items-center justify-center">
+                <svg class="animate-spin h-5 w-5 mr-3 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span class="text-gray-600">Executing tool...</span>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="error-message" class="hidden mt-4 bg-red-50 border-l-4 border-red-400 p-4">
+            <p class="text-red-700" id="error-text"></p>
+        </div>
+    </div>
+
+    <!-- Context Setup -->
+    <div class="bg-gray-50 rounded-lg shadow-md p-6 mb-8">
+        <h3 class="text-lg font-semibold mb-3">Execution Context</h3>
+        <p class="text-sm text-gray-600 mb-4">
+            The AI tools operate on the current schedule data. Adjust context as needed.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Department</label>
+                <select id="context-department" class="form-input">
+                    <option value="">All Departments</option>
+                    <option value="CSE">Computer Science (CSE)</option>
+                    <option value="ECE">Electronics (ECE)</option>
+                    <option value="MECH">Mechanical (MECH)</option>
+                    <option value="CIVIL">Civil (CIVIL)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Semester</label>
+                <select id="context-semester" class="form-input">
+                    <option value="">All Semesters</option>
+                    <option value="Fall 2024">Fall 2024</option>
+                    <option value="Spring 2025">Spring 2025</option>
+                    <option value="Fall 2025">Fall 2025</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Scope</label>
+                <select id="context-scope" class="form-input">
+                    <option value="full">Full Schedule</option>
+                    <option value="current">Current Semester</option>
+                    <option value="selected">Selected</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let selectedTool = null;
+const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken');
+
+// Get CSRF token from cookie
+function getCookie(name) {
+    const value = `; ${document.cookie}`;
+    const parts = value.split(`; ${name}=`);
+    if (parts.length === 2) return parts.pop().split(';').shift();
+}
+
+// Select a tool
+function selectTool(toolName) {
+    selectedTool = toolName;
+    
+    // Get tool spec (in production, this would come from the server)
+    const toolSpec = window.toolSpecs?.[toolName];
+    
+    if (!toolSpec) {
+        console.error(`Tool spec for ${toolName} not found`);
+        return;
+    }
+    
+    // Update panel
+    document.getElementById('selected-tool-name').textContent = toolName.replace(/_/g, ' ').toUpperCase();
+    document.getElementById('selected-tool-description').textContent = toolSpec.summary;
+    
+    // Generate arguments form
+    generateArgumentsForm(toolSpec.args);
+    
+    // Show panel
+    document.getElementById('tool-panel').classList.remove('hidden');
+}
+
+// Generate arguments form
+function generateArgumentsForm(args) {
+    const container = document.getElementById('tool-arguments');
+    container.innerHTML = '';
+    
+    for (const [key, spec] of Object.entries(args)) {
+        const argDiv = document.createElement('div');
+        argDiv.className = 'mb-4';
+        
+        const label = document.createElement('label');
+        label.className = 'block text-sm font-medium text-gray-700 mb-1';
+        label.textContent = `${key} ${spec.required ? '*' : ''}`;
+        
+        let input;
+        const type = spec.type;
+        
+        if (type === 'list') {
+            input = document.createElement('textarea');
+            input.placeholder = '["item1", "item2", ...] (JSON array)';
+            input.className = 'form-input';
+            input.rows = 3;
+        } else if (type === 'dict') {
+            input = document.createElement('textarea');
+            input.placeholder = '{"key": "value"} (JSON object)';
+            input.className = 'form-input';
+            input.rows = 4;
+        } else if (type === 'list' && spec.choices) {
+            input = document.createElement('select');
+            input.className = 'form-input';
+            for (const choice of spec.choices) {
+                const option = document.createElement('option');
+                option.value = choice;
+                option.textContent = choice;
+                input.appendChild(option);
+            }
+        } else {
+            input = document.createElement('input');
+            input.type = type === 'int' ? 'number' : 'text';
+            input.className = 'form-input';
+            input.placeholder = type === 'int' ? 'Enter number' : `Enter ${type}`;
+        }
+        
+        if (spec.description) {
+            const desc = document.createElement('p');
+            desc.className = 'text-xs text-gray-500 mt-1';
+            desc.textContent = spec.description;
+            argDiv.appendChild(desc);
+        }
+        
+        argDiv.appendChild(label);
+        argDiv.appendChild(input);
+        container.appendChild(argDiv);
+    }
+    
+    // Add required field marker for required fields
+    for (const [key, spec] of Object.entries(args)) {
+        if (spec.required) {
+            const inputDiv = container.querySelector(`[for="${key}"]`)?.parentNode;
+            if (inputDiv) {
+                const input = inputDiv.querySelector('input, textarea, select');
+                input.required = true;
+            }
+        }
+    }
+}
+
+// Execute the selected tool
+document.getElementById('execute-tool-btn').addEventListener('click', async () => {
+    const executeBtn = document.getElementById('execute-tool-btn');
+    const resultsDiv = document.getElementById('execution-results');
+    const resultContent = document.getElementById('result-content');
+    const loadingDiv = document.getElementById('loading-indicator');
+    const errorDiv = document.getElementById('error-message');
+    
+    // Clear previous results
+    resultsDiv.classList.add('hidden');
+    errorDiv.classList.add('hidden');
+    loadingDiv.classList.remove('hidden');
+    
+    // Get context
+    const context = {
+        department: document.getElementById('context-department').value,
+        semester: document.getElementById('context-semester').value,
+        scope: document.getElementById('context-scope').value,
+    };
+    
+    // Collect arguments
+    const args = {};
+    const inputs = document.querySelectorAll('#tool-args-form input, #tool-args-form textarea, #tool-args-form select');
+    for (const input of inputs) {
+        const label = input.labels[0];
+        if (label) {
+            const key = label.textContent.split(' ')[0].replace('*', '');
+            let value = input.value;
+            
+            // Try to parse JSON
+            if (input.type === 'textarea' || input.tagName === 'SELECT') {
+                try {
+                    value = JSON.parse(value);
+                } catch (e) {
+                    // Keep as string if not valid JSON
+                }
+            }
+            args[key] = value;
+        }
+    }
+    
+    // Validate required arguments
+    const missingRequired = [];
+    for (const [key, spec] of Object.entries(window.toolSpecs[selectedTool].args)) {
+        if (spec.required && !args[key]) {
+            missingRequired.push(key);
+        }
+    }
+    
+    if (missingRequired.length > 0) {
+        showError(`Missing required arguments: ${missingRequired.join(', ')}`);
+        loadingDiv.classList.add('hidden');
+        return;
+    }
+    
+    // Send request
+    try {
+        const asyncMode = document.getElementById('async-mode').checked;
+        const response = await fetch('/api/advanced/tools/execute/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN,
+            },
+            body: JSON.stringify({
+                tool_name: selectedTool,
+                args: args,
+                user_context: context,
+                async: asyncMode,
+            }),
+        });
+
+        const result = await response.json();
+
+        if (asyncMode && result.async) {
+            loadingDiv.classList.remove('hidden');
+            loadingDiv.querySelector('span').textContent = `Running in background (job ${result.job_id})`;
+
+            // Poll for completion
+            const pollJob = () => {
+                fetch(`/api/ai/async/?job_id=${result.job_id}`)
+                    .then(r => r.json())
+                    .then(status => {
+                        if (status.job.status === 'running' || status.job.status === 'queued') {
+                            setTimeout(pollJob, 1000);
+                        } else if (status.job.status === 'completed') {
+                            loadingDiv.classList.add('hidden');
+                            showResult(status.job.result);
+                        } else {
+                            loadingDiv.classList.add('hidden');
+                            showError(`Async job failed: ${status.job.result?.error || 'unknown error'}`);
+                        }
+                    })
+                    .catch(() => setTimeout(pollJob, 1000));
+            };
+            setTimeout(pollJob, 1000);
+        } else {
+            loadingDiv.classList.add('hidden');
+
+            if (result.success) {
+                showResult(result.result);
+            } else {
+                showError(result.error || 'Tool execution failed');
+            }
+        }
+    } catch (error) {
+        loadingDiv.classList.add('hidden');
+        showError(`Request failed: ${error.message}`);
+    }
+});
+
+// Show execution result
+function showResult(result) {
+    const resultsDiv = document.getElementById('execution-results');
+    const resultContent = document.getElementById('result-content');
+    
+    resultContent.innerHTML = `<pre class="text-sm">${JSON.stringify(result, null, 2)}</pre>`;
+    resultsDiv.classList.remove('hidden');
+}
+
+// Show error
+function showError(message) {
+    const errorDiv = document.getElementById('error-message');
+    const errorText = document.getElementById('error-text');
+    
+    errorText.textContent = message;
+    errorDiv.classList.remove('hidden');
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    // Load tool specs from server
+    fetch('/api/advanced/tools/list/')
+        .then(response => response.json())
+        .then(data => {
+            window.toolSpecs = data.tools;
+            console.log('Loaded tool specs:', Object.keys(data.tools));
+        })
+        .catch(error => {
+            console.error('Failed to load tool specs:', error);
+        });
+});
+</script>
+{% endblock %}

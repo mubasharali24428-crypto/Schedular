@@ -9,16 +9,21 @@ nav links resolve. A real-browser pass stays a human action at pilot.
 
 from __future__ import annotations
 
-import os
+import pytest
+from django.core.management import call_command
+from django.test import Client
+from html.parser import HTMLParser
 
-import django
+pytestmark = pytest.mark.django_db
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
 
-import pytest  # noqa: E402
-from django.test import Client  # noqa: E402
-from html.parser import HTMLParser  # noqa: E402
+@pytest.fixture(autouse=True)
+def seeded(db):
+    """These pins read the seeded snapshot (published assignments, sections,
+    rooms, windows, requests). `db` points them at the test database and rolls
+    every one back, so the seed is per test and nothing leaks into the dev DB.
+    """
+    call_command("seed_mock", verbosity=0)
 
 
 @pytest.fixture()
@@ -89,9 +94,7 @@ def admin_client(client):
     User.objects.filter(username="dom-admin").delete()
     user = User.objects.create_superuser("dom-admin", password="Dom-Admin-2026!")
     client.force_login(user)
-    yield client
-    client.logout()
-    User.objects.filter(username="dom-admin").delete()
+    return client
 
 
 def test_mutating_forms_carry_csrf(admin_client):

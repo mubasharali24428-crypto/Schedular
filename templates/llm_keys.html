@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}LLM Keys — Scheduler{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-bold text-gray-900 mb-6">AI Keys (BYOK)</h2>
+
+<div class="card mb-4">
+  <div class="flex justify-between items-center mb-4">
+    <h3 class="font-medium mb-0">AI Assistant</h3>
+    <a href="/ai/" class="btn btn-secondary">🧠 Open AI Assistant</a>
+  </div>
+  <p class="text-gray-600 mb-4">Use AI tools to analyze your timetable, generate proposals, and get scheduling assistance.</p>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Add a key</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <div><label class="form-label">Label</label><input name="label" class="form-input" required></div>
+      <div>
+        <label class="form-label">Provider</label>
+        <select name="provider" class="form-input">
+          {% for value, label in providers %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><label class="form-label">Model</label><input name="model" class="form-input" placeholder="gpt-4o / claude-sonnet-4-5 / gemini-2.5-pro / llama3.1" required></div>
+      <div><label class="form-label">Base URL (optional)</label><input name="base_url" class="form-input" placeholder="https://api.openai.com/v1"></div>
+      <div class="col-span-2"><label class="form-label">API key</label><input name="api_key" type="password" class="form-input" required></div>
+      <div><label><input type="checkbox" name="is_default" value="1"> Default key</label></div>
+    </div>
+    <button class="btn btn-primary">Save key</button>
+  </form>
+</div>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Your keys</h3>
+  {% if keys %}
+  <table class="w-full text-sm">
+    <thead><tr class="text-left text-gray-500"><th>Label</th><th>Provider</th><th>Model</th><th>Key</th><th>Default</th><th></th></tr></thead>
+    <tbody>
+      {% for k in keys %}
+      <tr class="border-t">
+        <td class="py-1">{{ k.label }}</td><td>{{ k.get_provider_display }}</td><td>{{ k.model }}</td>
+        <td>{{ k.masked_key }}</td><td>{% if k.is_default %}yes{% endif %}</td>
+        <td class="flex gap-2 py-1">
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test"><input type="hidden" name="pk" value="{{ k.pk }}"><button class="btn">Test</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="pk" value="{{ k.pk }}"><button class="btn">Delete</button></form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-gray-500">No keys yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-2">Ask the assistant</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="ask">
+    <textarea name="question" class="form-input" rows="3" placeholder="Ask about your timetable..."></textarea>
+    <label class="block mt-2"><input type="checkbox" name="reasoning" value="1"> Use reasoning/thinking mode</label>
+    <button class="btn btn-primary mt-2">Ask</button>
+  </form>
+  {% if asked %}
+  <div class="mt-4 p-3 bg-gray-50 rounded whitespace-pre-wrap">{{ answer }}</div>
+  {% endif %}
+</div>
+{% endblock %}

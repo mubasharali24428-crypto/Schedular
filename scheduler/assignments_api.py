@@ -36,7 +36,8 @@ def solver_request_from_db(department: str | None = None) -> dict:
         {"id": s.code, "course": s.course, "duration_min": s.duration_min, "is_merged": s.is_merged,
          "section_ids": list(s.section_ids or []), "combined_strength": s.combined_strength,
          "teacher_id": s.teacher,
-         "required_room_type": s.required_room_type, "windows_group": s.windows_group}
+         "required_room_type": s.required_room_type, "windows_group": s.windows_group,
+         "dept": s.dept}
         for s in session_rows
     ]
     return {"sessions": sessions, "rooms": rooms, "change_requests": []}

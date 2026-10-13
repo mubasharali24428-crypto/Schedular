@@ -28,7 +28,7 @@ CHANGE_REQUEST_STATUSES = ("pending", "approved", "rejected")
 CAPACITY_BUFFER = 0.10
 CAPACITY_BUFFER_PERCENT = 10
 
-_REQUEST_KEYS = ("sessions", "rooms", "change_requests")
+_REQUEST_KEYS = ("sessions", "rooms", "change_requests", "warm_starts")
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -254,16 +254,20 @@ def normalize_request(raw: dict) -> dict:
         raise ContractError("SolverRequest", ["sessions must be a list"])
     rooms = raw.get("rooms", [])
     changes = raw.get("change_requests", [])
+    warm_starts = raw.get("warm_starts", [])
     problems: list[str] = []
     if not isinstance(rooms, (list, tuple)):
         problems.append("rooms must be a list")
     if not isinstance(changes, (list, tuple)):
         problems.append("change_requests must be a list")
+    if not isinstance(warm_starts, (list, tuple)):
+        problems.append("warm_starts must be a list")
     _fail("SolverRequest", problems)
     return {
         "sessions": [normalize_session(s) for s in sessions],
         "rooms": [normalize_room(r) for r in rooms],
         "change_requests": [normalize_change_request(c) for c in changes],
+        "warm_starts": warm_starts,
     }
 
 

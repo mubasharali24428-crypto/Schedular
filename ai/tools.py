@@ -69,6 +69,17 @@ TOOLS = {
 FORBIDDEN_TOOL_WORDS = ("apply", "publish", "save", "commit", "delete", "write", "assign")
 
 
+# Phase 2 Enhancement: merge advanced scheduling tools into the main registry
+try:
+    from ai.advanced_scheduling import advanced_tools_spec
+    # Add advanced tools to the registry if they don't already exist
+    for name, spec in advanced_tools_spec.get("tools", {}).items():
+        if name not in TOOLS:
+            TOOLS[name] = spec
+except ImportError:
+    pass  # Advanced tools are optional
+
+
 def names() -> list:
     return sorted(TOOLS)
 

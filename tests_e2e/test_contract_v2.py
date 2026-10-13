@@ -7,16 +7,9 @@ change entries, and the persisted DisruptionEvent JSON columns.
 
 from __future__ import annotations
 
-import os
-
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from solver.reschedule import plan_reschedule  # noqa: E402
-from solver.samples import load_request  # noqa: E402
-from solver.solver import solve  # noqa: E402
+from solver.reschedule import plan_reschedule
+from solver.samples import load_request
+from solver.solver import solve
 
 EVENT_KEYS = {"kind", "room", "teacher", "session", "day", "days", "allow_day_move"}
 ROOM_EVENT_KINDS = {"room_unavailable", "equipment_failure"}

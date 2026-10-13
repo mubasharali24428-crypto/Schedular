@@ -1,22 +1,16 @@
 """P17 (A3) — /import/ routes: preview dry-run, confirm write, guards. A5 adopts into e2e."""
-import os
 import re
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth.models import User
+from django.test import Client
+from django.urls import reverse
 
-from django.core.cache import cache  # noqa: E402
-from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
-
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_version import TimetableVersion
 
 ROOM_CSV = ("room_id,erp_id,capacity,type,home_dept,windows\n"
             "IMP-R1,,40,theory,CSE,MOCK:freshers Mon 11:00-13:00\n"
@@ -26,21 +20,18 @@ SES_CSV = ("session_id,course,duration_min,teacher,section_ids,combined_strength
            "IMP-S1,CS101,90,t-rao,IMP-A1,60,false,,\n")
 
 
-@pytest.fixture(scope="module")
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
 def client():
-    call_command("migrate", verbosity=0)
+    cache.clear()  # one-time import tokens live in the file cache, not the DB
     published = list(TimetableVersion.objects.filter(state="published").values_list("id", flat=True))
     TimetableVersion.objects.filter(id__in=published).update(state="draft")  # UI never sends --allow-published
     admin = User.objects.create(username="IMP-admin", is_staff=True, is_superuser=True)
     logged = Client()
     logged.force_login(admin)  # P43 hides preview/confirm controls from non-writers
-    yield logged
-    User.objects.filter(username="IMP-admin").delete()
-    TimetableVersion.objects.filter(id__in=published).update(state="published")
-    Room.objects.filter(code__startswith="IMP-").delete()
-    Session.objects.filter(code__startswith="IMP-").delete()
-    TimetableVersion.objects.filter(semester="IMP-TEST").delete()
-    cache.clear()
+    return logged
 
 
 def _file(text):

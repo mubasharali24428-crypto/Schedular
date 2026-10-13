@@ -1,6 +1,10 @@
-"""A1 S2 — core tables mirroring frozen contracts. No solver imports."""
+"""A1 S2 — core tables mirroring frozen contracts. No solver imports.
+
+Enhanced with OfficialLabWindow model for official lab schedule support.
+"""
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
 
 ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"))
 CR_STATUS = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))
@@ -35,6 +39,11 @@ class Session(models.Model):
     windows_group = models.CharField(max_length=32, null=True, blank=True)
     # Owning teacher (name, matches AppUser for teachers): null => teacher-overlap rule cannot fire.
     teacher = models.CharField(max_length=128, null=True, blank=True)
+    # Solver S5 additive-optional: owning department, driving the soft
+    # home-room preference (solver session key "dept"). Same code space
+    # as Room.home_dept (CharField 32) so home_cost's == is string-vs-
+    # string; null => no home preference applied.
+    dept = models.CharField(max_length=32, null=True, blank=True)
 
     def __str__(self) -> str:
         return self.code
@@ -69,3 +78,157 @@ from .models_audit import AuditLog  # noqa: E402,F401
 from .models_section import Section  # noqa: E402,F401
 from .models_version import AppUser, TimetableVersion  # noqa: E402,F401
 from .models_windows import RoomWindow  # noqa: E402,F401
+from .models_llm import LLMCredential  # noqa: E402,F401
+from .models_ai_conversation import (  # noqa: E402,F401
+    Conversation,
+    ConversationMessage,
+    ToolUsageLog,
+    ToolUsageAggregate,
+)
+
+# =============================================================================
+# STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)
+# =============================================================================
+class Student(models.Model):
+    """Student record for ERP integration and timetable access."""
+    
+    # Identity
+    erp_id = models.CharField(max_length=64, unique=True)  # ERP student ID
+    roll_number = models.CharField(max_length=32, unique=True)  # Roll number
+    name = models.CharField(max_length=128)
+    email = models.EmailField(max_length=254, blank=True)
+    
+    # Academic info
+    department = models.CharField(max_length=32)  # Department code
+    semester = models.CharField(max_length=16)  # "Fall 2024", "Spring 2025"
+    year = models.PositiveSmallIntegerField()  # 1, 2, 3, 4 (year of study)
+    program = models.CharField(max_length=64, blank=True)  # "B.Tech", "M.Tech", "PhD"
+    
+    # Enrollment
+    section_ids = models.JSONField(default=list)  # Sections student is enrolled in
+    is_active = models.BooleanField(default=True)
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        indexes = [
+            models.Index(fields=["department", "semester"]),
+            models.Index(fields=["is_active"]),
+            models.Index(fields=["roll_number"]),
+        ]
+        ordering = ["department", "semester", "roll_number"]
+    
+    def __str__(self) -> str:
+        return f"{self.roll_number} - {self.name} ({self.department}/{self.semester})"
+    
+    def to_contract(self) -> dict:
+        """Contract representation for API responses."""
+        return {
+            "erp_id": self.erp_id,
+            "roll_number": self.roll_number,
+            "name": self.name,
+            "email": self.email,
+            "department": self.department,
+            "semester": self.semester,
+            "year": self.year,
+            "program": self.program,
+            "section_ids": list(self.section_ids),
+            "is_active": self.is_active,
+        }
+
+
+class StudentEnrollment(models.Model):
+    """Student enrollment in specific sections/courses."""
+    
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="enrollments")
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="enrollments")
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="enrollments")
+    
+    # Enrollment metadata
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=True)
+    grade = models.CharField(max_length=4, null=True, blank=True)  # Final grade
+    
+    class Meta:
+        unique_together = ["student", "section", "session"]
+        indexes = [
+            models.Index(fields=["student", "is_active"]),
+            models.Index(fields=["section", "is_active"]),
+            models.Index(fields=["session", "is_active"]),
+        ]
+        ordering = ["-enrolled_at"]
+    
+    def __str__(self) -> str:
+        return f"{self.student.roll_number} in {self.section.code} ({self.session.code})"
+    
+    def to_contract(self) -> dict:
+        """Contract representation for API responses."""
+        return {
+            "student_id": self.student_id,
+            "section_id": self.section_id,
+            "session_id": self.session_id,
+            "enrolled_at": self.enrolled_at.isoformat(),
+            "is_active": self.is_active,
+            "grade": self.grade,
+        }
+
+
+# =============================================================================
+# OFFICIAL LAB WINDOWS MODEL (Phase 2 Enhancement)
+# =============================================================================
+class OfficialLabWindow(models.Model):
+    """Official lab windows with department/semester specificity."""
+    
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="official_lab_windows")
+    department = models.CharField(max_length=32)  # Which department this belongs to
+    semester = models.CharField(max_length=16)  # "Fall 2024", "Spring 2025", etc.
+    day = models.PositiveSmallIntegerField()  # 0-6 (Monday-Sunday)
+    start = models.CharField(max_length=5)  # HH:MM
+    end = models.CharField(max_length=5)
+    
+    # Metadata
+    purpose = models.CharField(max_length=32, choices=[
+        ("lecture", "Lecture"), ("lab", "Lab"), ("tutorial", "Tutorial"), 
+        ("practical", "Practical"), ("recitation", "Recitation")
+    ])
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    valid_from = models.DateField(null=True, blank=True)  # When this window becomes valid
+    valid_until = models.DateField(null=True, blank=True)  # When this window expires
+    
+    class Meta:
+        unique_together = ['room', 'department', 'semester', 'day', 'start', 'end']
+        indexes = [
+            models.Index(fields=['department', 'semester'], name="offic_lab_dept_sem_idx"),
+            models.Index(fields=['is_active'], name="offic_lab_is_act_idx"),
+            models.Index(fields=['valid_from'], name="offic_lab_val_from_idx"),
+            models.Index(fields=['valid_until'], name="offic_lab_val_until_idx"),
+        ]
+        ordering = ["-is_active", "department", "semester", "day"]
+    
+    def __str__(self) -> str:
+        return f"{self.room.code} {self.department}/{self.semester} {self.day} {self.start}-{self.end} ({self.purpose})"
+    
+    def to_contract(self) -> dict:
+        """Contract representation for solver integration."""
+        return {
+            "room_id": self.room_id,
+            "department": self.department,
+            "semester": self.semester,
+            "day": self.day,
+            "start": self.start,
+            "end": self.end,
+            "purpose": self.purpose,
+            "is_official": True,
+            "valid": self.is_active and (
+                (self.valid_from is None or timezone.now().date() >= self.valid_from) and
+                (self.valid_until is None or timezone.now().date() <= self.valid_until)
+            ),
+        }
+
+
+# =============================================================================
+# END OF ENHANCED MODELS
+# ============================================================================

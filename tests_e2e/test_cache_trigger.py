@@ -6,20 +6,14 @@ the trigger has fired — build the cache_page plan in the trigger doc.
 """
 from __future__ import annotations
 
-import os
 import time
 
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import pytest  # noqa: E402
-from django.test import Client  # noqa: E402
+import pytest
+from django.test import Client
 
 
 @pytest.fixture()
-def client():
+def client(db):
     return Client()
 
 TRIGGER_P95_MS = 500.0

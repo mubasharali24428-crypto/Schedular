@@ -9,21 +9,16 @@ defaults off when DEBUG), so the anonymous Client idiom matches R5 exactly.
 from __future__ import annotations
 import csv
 import io
-import os
-import django  # noqa: E402
-import pytest  # noqa: E402
+import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
+from django.test import Client
+from django.urls import reverse
+from export.build import to_csv
+from export.formats import build_ics
+from scheduler.models_version import TimetableVersion
 
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
-from export.build import to_csv  # noqa: E402
-from export.formats import build_ics  # noqa: E402
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_section import Section  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 SEM, DEPT = "rehearsal-p18", "REH"
 DAY = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -50,8 +45,7 @@ def _rows(version):
 
 
 def test_rehearsal_week(tmp_path):
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
+    call_command("seed_mock", verbosity=0)
     seed = TimetableVersion.objects.get(semester="2026-ODD", department="CSE", state="published")
     seed_rows = _rows(seed)
     rooms_csv, sessions_csv = tmp_path / "rooms.csv", tmp_path / "sessions.csv"
@@ -61,25 +55,21 @@ def test_rehearsal_week(tmp_path):
     call_command("import_sessions", str(sessions_csv), "--confirm", "--allow-published",
                  "--semester", SEM, "--department", DEPT)
     draft = TimetableVersion.objects.create(semester=SEM, department=DEPT, state="draft")
-    try:
-        assert Client().post(reverse("ui:publish", args=[draft.pk])).status_code == 204
-        draft.refresh_from_db()
-        assert draft.state == "published"
-        stored = _rows(draft)
-        assert len(stored) == len(seed_rows) + 15  # every rehearsal session placed, seed rows ride along
-        assert {f"REH-S{n:02d}" for n in range(1, 16)} <= {s for s, _, _, _, _ in stored}
-        shape = [{"session_id": s, "day": d, "start": st, "end": e, "room_id": r}
-                 for s, d, st, e, r in stored]
-        csv_rows = list(csv.DictReader(io.StringIO(to_csv(shape, version=f"{SEM}/{DEPT}"))))
-        assert len(csv_rows) == len(stored)  # counts == placed
-        assert {(r["session"], r["day"], r["start"], r["room"]) for r in csv_rows} == \
-            {(s, DAY[d], st, r) for s, d, st, _, r in stored}
-        ics = build_ics(shape, version=f"{SEM}/{DEPT}")
-        assert ics.count("BEGIN:VEVENT") == len(stored) == ics.count("RRULE:FREQ=WEEKLY")
-    finally:
-        Room.objects.filter(code__startswith="REH-").delete()
-        Session.objects.filter(code__startswith="REH-").delete()
-        Section.objects.filter(code__startswith="REH-").delete()
-        TimetableVersion.objects.filter(semester=SEM).delete()
+    assert Client().post(reverse("ui:publish", args=[draft.pk])).status_code == 204
+    draft.refresh_from_db()
+    assert draft.state == "published"
+    stored = _rows(draft)
+    assert len(stored) == len(seed_rows) + 15  # every rehearsal session placed, seed rows ride along
+    assert {f"REH-S{n:02d}" for n in range(1, 16)} <= {s for s, _, _, _, _ in stored}
+    shape = [{"session_id": s, "day": d, "start": st, "end": e, "room_id": r}
+             for s, d, st, e, r in stored]
+    csv_rows = list(csv.DictReader(io.StringIO(to_csv(shape, version=f"{SEM}/{DEPT}"))))
+    assert len(csv_rows) == len(stored)  # counts == placed
+    assert {(r["session"], r["day"], r["start"], r["room"]) for r in csv_rows} == \
+        {(s, DAY[d], st, r) for s, d, st, _, r in stored}
+    ics = build_ics(shape, version=f"{SEM}/{DEPT}")
+    assert ics.count("BEGIN:VEVENT") == len(stored) == ics.count("RRULE:FREQ=WEEKLY")
+    # Every REH-* row the import created above is rolled back with the test, so
+    # the seed published version is still readable here and still untouched.
     seed.refresh_from_db()
     assert seed.state == "published" and _rows(seed) == seed_rows  # seed published still intact

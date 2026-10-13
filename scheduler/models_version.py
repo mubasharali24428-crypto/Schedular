@@ -74,6 +74,65 @@ class AppUser(models.Model):
             return ""
         return getattr(profile, "department", "") or ""
 
+    # --- one resolution per question, shared by every read gate --------------
+    # Adding can_view_department forced this block. Two answers to "which role
+    # is this caller" or "which department is this caller in" is how the next
+    # authorization incident happens, so both gates below answer those two
+    # questions HERE and nowhere else, and both fail closed the same way.
+
+    @classmethod
+    def _viewer_role(cls, user) -> str:
+        """role_of(user), or "" when it cannot be resolved (fail closed).
+
+        Anonymous, None and a role lookup that raises all collapse to one
+        deny-by-default value, so no gate can re-implement that entry test and
+        drift away from it.
+        """
+        if user is None or not getattr(user, "is_authenticated", False):
+            return ""
+        try:
+            from .security import role_of  # A0-owned; read-only use
+            return role_of(user) or ""
+        except Exception:
+            return ""
+
+    @classmethod
+    def _viewer_department(cls, user) -> str:
+        """The viewer's department code, "" when unknown (fail closed).
+
+        The ONLY answer to "which department is this viewer in". It reads the
+        linked AppUser row, and for_user() creates a lazy row carrying
+        department="" for a user who was never linked -- so a legacy name-only
+        AppUser is NOT adopted by a same-named username. That is the P41
+        carried risk can_view_request already documents; here it lands on "",
+        i.e. denied, which is the safe direction for it to land in.
+        """
+        try:
+            return cls.department_of(user) or ""
+        except Exception:
+            return ""
+
+    @classmethod
+    def own_names(cls, user) -> list:
+        """Every name `user` may be matched by, in P42 order.
+
+        Linked AppUser.name first, then the auth username; either is accepted
+        because fresh lazy profiles carry the username while legacy rows carry
+        the display name. Compared exactly (no trimming) because that is what
+        can_view_request has always compared -- a gate and the helper that
+        produces its input must not disagree about what "my name" is.
+        """
+        try:
+            profile = cls.for_user(user)
+        except Exception:
+            profile = None
+        linked = (getattr(profile, "name", "") or "") if profile is not None else ""
+        try:
+            username = (user.get_username() if hasattr(user, "get_username") else "") or ""
+        except Exception:
+            username = ""
+        return list(dict.fromkeys(name for name in (linked, username) if name))
+
     @classmethod
     def can_view_request(cls, user, change_request):
         """Dept-scoped read gate for a ChangeRequest (P42; fail-closed).
@@ -84,15 +143,15 @@ class AppUser(models.Model):
         auth username matches request.teacher (either accepted: fresh lazy
         profiles carry the username while legacy rows carry the display
         name). Anonymous/None/unknown role -> False.
+
+        Semantics are unchanged since the audit that wired this into the queue.
+        It now reaches for its role / department / name answers through the
+        shared helpers above so it and can_view_department cannot drift apart.
         """
-        if user is None or not getattr(user, "is_authenticated", False):
+        role = cls._viewer_role(user)
+        if not role:
             return False
         if change_request is None:
-            return False
-        try:
-            from .security import role_of  # A0-owned; read-only use
-            role = role_of(user)
-        except Exception:
             return False
         if role == "admin":
             return True
@@ -101,10 +160,10 @@ class AppUser(models.Model):
             return False
         if role == "hod":
             try:
-                viewer_dept = cls.department_of(user)
+                viewer_dept = cls._viewer_department(user)
                 # Request dept derives from the teacher's AppUser row when
                 # resolvable, else "" (fail-closed). NOTE (P41 carried risk):
-                # exact AppUser.name match only — pre-P41 same-name seed rows
+                # exact AppUser.name match only -- pre-P41 same-name seed rows
                 # never auto-merge, and no name-based adoption happens here.
                 row_dept = cls.objects.filter(name=teacher).values_list(
                     "department", flat=True).first()
@@ -112,17 +171,42 @@ class AppUser(models.Model):
                 return False
             return bool(viewer_dept) and bool(row_dept) and viewer_dept == row_dept
         if role == "teacher":
-            try:
-                profile = cls.for_user(user)
-            except Exception:
-                profile = None
-            linked = (getattr(profile, "name", "") or "") if profile is not None else ""
-            try:
-                username = (user.get_username() if hasattr(user, "get_username") else "") or ""
-            except Exception:
-                username = ""
-            return teacher == linked or teacher == username
+            return teacher in cls.own_names(user)
         return False
+
+    @classmethod
+    def can_view_department(cls, user, dept) -> bool:
+        """Dept-scoped read gate for any object that belongs to ONE department.
+
+        can_view_request cannot gate a Session, an AppUser row or a
+        TimetableVersion: those carry a department code and nothing personal, so
+        "is this change request yours?" is the wrong question for them and a
+        request-shaped gate would answer it by accident. Same posture and the
+        same fail-closed rules as its sibling:
+
+        admin -> True for every department, including an unmapped/empty one.
+        hod -> True iff the viewer's department equals `dept`.
+        teacher -> True iff the viewer's own department equals `dept`.
+        `dept` empty/unmapped, viewer department empty, anonymous, None or an
+        unknown role -> False.
+
+        Department codes are free text and compared exactly, the same way
+        can_view_request compares them. A list view filters its queryset on
+        this value, so the test that asserts list == predicate on a mixed
+        dataset is what keeps the two spellings from drifting.
+        """
+        role = cls._viewer_role(user)
+        if role == "admin":
+            # Unconditional, dept="" and None included: an admin must still see
+            # a Session whose dept is NULL because its sections span
+            # departments. Failing closed here would hide unmapped rows from
+            # the one role that can reconcile them.
+            return True
+        if role not in ("hod", "teacher"):
+            return False
+        viewer_dept = cls._viewer_department(user)
+        target = dept or ""
+        return bool(viewer_dept) and bool(target) and viewer_dept == target
 
     def __str__(self) -> str:
         return f"{self.name}:{self.role}"

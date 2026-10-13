@@ -1,35 +1,29 @@
 """A1 S11-R3 — preview/apply against the published snapshot (decisions D1/D2).
 
 Written A0-unblock inside A5's tests_e2e so the R3 API is covered from day one; A5
-adopts and extends it into the full R5 e2e suite. Follows the `test_ui_routes.py`
-pattern: real SQLite, migrate + seed_mock once per module, own teardown for the draft
-versions this file creates.
+adopts and extends it into the full R5 e2e suite. Real SQLite via pytest-django:
+`db` creates the test database and rolls every test back, so `seed_mock` runs per
+test and the draft versions this file creates need no teardown of their own.
 """
 
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
 
-from django.core.management import call_command  # noqa: E402
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import RescheduleError, apply, preview, published_version
+from solver.types import ContractError
 
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import RescheduleError, apply, preview, published_version  # noqa: E402
-from solver.types import ContractError  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture()
 def seeded():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
-    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
-    yield
-    TimetableVersion.objects.filter(state="draft").exclude(id__in=drafts_before).delete()
+    """seed_mock writes DATA. The `db` fixture rolls the transaction back, so the
+    drafts `apply` creates below need no teardown."""
+    call_command("seed_mock", verbosity=0)
 
 
 def _snapshot(version):

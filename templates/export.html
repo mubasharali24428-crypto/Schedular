@@ -12,7 +12,7 @@
   Exports reflect published rows; lab-window prefill is MOCK data — never official timings.
 </p>
 
-<div class="grid grid-cols-3 gap-4">
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
   <div class="card text-center">
     <h3 class="font-medium mb-2">CSV</h3>
     <p class="text-sm text-gray-500 mb-4">Spreadsheet export</p>
@@ -30,6 +30,62 @@
   </div>
 </div>
 
+<div class="mb-6">
+  <h3 class="text-xl font-bold text-gray-900 mb-4">Enhanced Exports (Phase 2)</h3>
+  <p class="text-sm text-gray-600 mb-4">Professional PDF with analytics and enhanced CSV with additional columns.</p>
+  
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <h4 class="font-medium text-lg">Enhanced PDF with Analytics</h4>
+        <span class="badge badge-success">NEW</span>
+      </div>
+      <p class="text-sm text-gray-600 mb-4">
+        Professional timetable export with room utilization charts, day coverage, peak hours, and intelligent recommendations.
+      </p>
+      <div class="space-y-3">
+        <div class="flex items-center">
+          <input type="checkbox" id="enhanced-pdf-analytics" checked class="form-checkbox">
+          <label for="enhanced-pdf-analytics" class="text-sm ml-2">Include schedule analytics</label>
+        </div>
+        <div class="flex items-center">
+          <select id="enhanced-pdf-department" class="form-input text-sm flex-1">
+            <option value="">Department: All</option>
+            <option value="CSE">Computer Science</option>
+            <option value="ECE">Electronics</option>
+            <option value="MECH">Mechanical</option>
+            <option value="CIVIL">Civil</option>
+          </select>
+        </div>
+        <div class="flex items-center">
+          <select id="enhanced-pdf-semester" class="form-input text-sm flex-1">
+            <option value="">Semester: All</option>
+            <option value="Fall 2024">Fall 2024</option>
+            <option value="Spring 2025">Spring 2025</option>
+            <option value="Fall 2025">Fall 2025</option>
+          </select>
+        </div>
+        <button class="btn btn-primary w-full" onclick="exportEnhancedPDF()">
+          Export Enhanced PDF
+        </button>
+      </div>
+    </div>
+    
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <h4 class="font-medium text-lg">Enhanced CSV</h4>
+        <span class="badge badge-success">NEW</span>
+      </div>
+      <p class="text-sm text-gray-600 mb-4">
+        Extended CSV with course names, teacher assignments, room types, durations, and part indices.
+      </p>
+      <button class="btn btn-secondary w-full" hx-get="{% url 'ui:export_enhanced_csv' %}" hx-target="#export-output" hx-swap="innerHTML">
+        Export Enhanced CSV
+      </button>
+    </div>
+  </div>
+</div>
+
 <div class="card mt-4" id="export-output">
   <p class="text-gray-500 text-sm">Click a button to export. Exports read the published version's saved snapshot.</p>
 </div>
@@ -40,8 +96,29 @@
     <li>A5 owns export/ — A3 calls it, never implements it</li>
     <li>CSV: saved snapshot, or a live solve labelled draft when nothing is published</li>
     <li>PDF: print-ready HTML (no binary writer — new libs need an A0 sign)</li>
+    <li>Enhanced PDF: professional formatting with analytics and recommendations</li>
     <li>ICS: weekly-recurring calendar feed (RFC 5545)</li>
     <li>Published timetables only · no PII in exports</li>
   </ul>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function exportEnhancedPDF() {
+  const analytics = document.getElementById('enhanced-pdf-analytics').checked;
+  const department = document.getElementById('enhanced-pdf-department').value;
+  const semester = document.getElementById('enhanced-pdf-semester').value;
+  
+  let url = "{% url 'ui:export_pdf_enhanced' %}";
+  const params = new URLSearchParams();
+  params.set('analytics', analytics ? 'true' : 'false');
+  if (department) params.set('department', department);
+  if (semester) params.set('semester', semester);
+  url += '?' + params.toString();
+  
+  // Open in new tab for print preview
+  window.open(url, '_blank');
+}
+</script>
 {% endblock %}

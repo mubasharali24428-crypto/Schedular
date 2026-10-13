@@ -270,6 +270,60 @@ def _public(placement: dict) -> dict:
 def solve(request: dict) -> dict:
     """Place every session for the week. Raises ContractError on payload drift."""
     payload = normalize_request(request)  # gate: drift raises before any placement work
+
+    # Warm-start: pre-place any sessions with provided initial placements
+    warm_started = 0
+    warm_starts = payload.get("warm_starts", [])
+    if warm_starts:
+        warm_map = {p["session_id"]: p for p in warm_starts if "session_id" in p}
+        state = _State(payload)
+        placements: list = []
+        conflicts: list = []
+
+        placed_sessions = set()
+        for session in _ordered(payload["sessions"]):
+            if session["id"] in warm_map:
+                ws = warm_map[session["id"]]
+                parts = _parts(session)
+                if len(parts) == 1:
+                    if state.can_place(session, ws["day"], ws["start"], ws["end"], ws["room_id"]) is None:
+                        placement = {
+                            "session_id": session["id"],
+                            "day": ws["day"],
+                            "start": ws["start"],
+                            "end": ws["end"],
+                            "room_id": ws["room_id"],
+                        }
+                        state.add(session, ws["day"], ws["start"], ws["end"], ws["room_id"])
+                        placements.append(placement)
+                        placed_sessions.add(session["id"])
+                        warm_started += 1
+                        continue
+
+        for session in _ordered(payload["sessions"]):
+            if session["id"] in placed_sessions:
+                continue
+            session_placements, reason = _place_session(state, session)
+            if session_placements is None:
+                conflicts.append(
+                    {
+                        "code": "unplaced_session",
+                        "session_id": session["id"],
+                        "detail": f"no free slot this week; first blocker: {reason}{_mock_note(state, session)}",
+                    }
+                )
+                continue
+            placements.extend(session_placements)
+
+        _improve(state, payload["sessions"], placements)
+        index = {s["id"]: s for s in payload["sessions"]}
+        conflicts.extend(repair.apply_requests(state, index, placements, payload["change_requests"]))
+
+        result = {"assignments": [_public(p) for p in placements], "conflicts": conflicts, "score": 0}
+        result["score"] = score.total(request, result)
+        result["warm_started"] = warm_started
+        return result
+
     state = _State(payload)
     placements: list = []
     conflicts: list = []
@@ -294,3 +348,122 @@ def solve(request: dict) -> dict:
     # can always be re-derived by A4 from what was stored.
     result["score"] = score.total(request, result)
     return result
+
+
+# A2 S13 — solver state checkpointing
+
+_solver_snapshots: dict = {}
+
+
+def checkpoint(name: str, request: dict) -> None:
+    """Snapshot solver request state for later restoration.
+
+    Stores a copy of the request dict and soft-parameter values so that
+    profiling/benchmark workflows can restore the exact state without
+    re-reading from the caller.
+
+    Args:
+        name: snapshot key (e.g. "profile-42-small")
+        request: the solver request dict to checkpoint
+    """
+    import copy
+    from solver import soft
+    _solver_snapshots[name] = {
+        "request": copy.deepcopy(request),
+        "home_strength": soft.home_weight(),
+        "timestamp": __import__("time").time(),
+    }
+
+
+def restore_checkpoint(name: str) -> dict:
+    """Restore a previously checkpointed solver request.
+
+    Args:
+        name: the snapshot key from a prior `checkpoint` call
+
+    Returns:
+        The stored request dict
+
+    Raises:
+        KeyError if no checkpoint exists under that name
+    """
+    if name not in _solver_snapshots:
+        raise KeyError(f"no solver checkpoint named {name!r}")
+    from solver import soft
+    snap = _solver_snapshots[name]
+    soft.set_home_strength(snap["home_strength"])
+    return snap["request"]
+
+
+def list_checkpoints() -> list:
+    """Return names of all active solver checkpoints."""
+    return list(_solver_snapshots.keys())
+
+
+def solve_pareto(request: dict, weight_profiles: list = None) -> dict:
+    """Generate a Pareto frontier of solutions across multiple weight profiles.
+
+    Runs `solve()` for each weight profile, returning non-dominated solutions.
+    A solution A dominates B if A has fewer conflicts AND lower score, or equal
+    on one and better on the other.
+
+    Args:
+        request: solver request dict (same as `solve`)
+        weight_profiles: list of weight dicts, e.g. [{"home_strength": 0.5}, {"home_strength": 4.0}]
+                         If None, uses a default spread of home_strength values.
+
+    Returns:
+        {solutions: [...], pareto_front: [...], dominated: [...]}
+    """
+    from solver import soft
+
+    if weight_profiles is None:
+        weight_profiles = [
+            {"home_strength": 0.0},
+            {"home_strength": 0.5},
+            {"home_strength": 1.0},
+            {"home_strength": 2.0},
+            {"home_strength": 4.0},
+        ]
+
+    solutions = []
+    original_strength = soft.home_weight()
+
+    try:
+        for profile in weight_profiles:
+            if "home_strength" in profile:
+                soft.set_home_strength(profile["home_strength"])
+
+            result = solve(request)
+            solutions.append({
+                "weights": profile,
+                "score": result["score"],
+                "conflicts": len(result["conflicts"]),
+                "placed": len(result["assignments"]),
+            })
+    finally:
+        soft.set_home_strength(original_strength)
+
+    # Compute Pareto front (non-dominated solutions)
+    pareto_front = []
+    dominated = []
+    for i, sol_i in enumerate(solutions):
+        dominated_j = False
+        for j, sol_j in enumerate(solutions):
+            if i != j:
+                # j dominates i if j is better or equal on all metrics and strictly better on one
+                if (sol_j["conflicts"] <= sol_i["conflicts"] and
+                    sol_j["score"] <= sol_i["score"] and
+                    (sol_j["conflicts"] < sol_i["conflicts"] or sol_j["score"] < sol_i["score"])):
+                    dominated_j = True
+                    break
+        if dominated_j:
+            dominated.append(sol_i)
+        else:
+            pareto_front.append(sol_i)
+
+    return {
+        "solutions": solutions,
+        "pareto_front": pareto_front,
+        "dominated": dominated,
+    }

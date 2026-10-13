@@ -1,24 +1,17 @@
 """P52 — erp_sync_check: missing/mismatch/orphan buckets, rejects, empty export, --confirm refused, zero writes."""
 from __future__ import annotations
 
-import os
 from io import StringIO
 
-import django
 import pytest
+from django.core.management import call_command
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.core.management import call_command  # noqa: E402
-
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_audit import AuditLog
 
 
-@pytest.fixture(scope="module")
-def data():
-    call_command("migrate", verbosity=0)
+@pytest.fixture
+def data(db):
     Room.objects.create(code="ES-R1", capacity=10, type="theory", home_dept="CSE")
     Room.objects.create(code="ES-R2", capacity=10, type="theory", home_dept="CSE", erp_id="ERP-R2")
     Session.objects.create(code="ES-S1", course="C", duration_min=60, section_ids=["A"], combined_strength=5)

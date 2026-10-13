@@ -1,29 +1,22 @@
 """Tests for DisruptionEvent model and apply_reschedule integration (P35)."""
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
 
-from django.core.management import call_command  # noqa: E402
+from scheduler.models_assignments import Assignment, DisruptionEvent
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import apply, preview, published_version
+from solver.reschedule import plan_reschedule
 
-from scheduler.models_assignments import Assignment, DisruptionEvent  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import apply, preview, published_version  # noqa: E402
-from solver.reschedule import plan_reschedule  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def seeded():
-    call_command("migrate", verbosity=0)
+    """A data seeder, not a migration, so it stays: pytest-django owns the schema."""
     call_command("seed_mock")
-    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
-    yield
-    TimetableVersion.objects.filter(state="draft").exclude(id__in=drafts_before).delete()
 
 
 def _snapshot(version):

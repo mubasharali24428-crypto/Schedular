@@ -1,17 +1,10 @@
 """A5 P54 — weekly export email: one message, CSV+ICS attached (locmem backend)."""
 from __future__ import annotations
 
-import os
+from django.core import mail
+from django.test import override_settings
 
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.core import mail  # noqa: E402
-from django.test import override_settings  # noqa: E402
-
-from export.weekly_email import send_weekly  # noqa: E402
+from export.weekly_email import send_weekly
 
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
 HOST = {"EMAIL_BACKEND": LOCMEM, "EMAIL_HOST": "smtp.weekly.test"}

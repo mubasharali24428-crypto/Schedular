@@ -1,19 +1,15 @@
 """P45 — one locmem message per notifier; bogus backend raises (fail-loud)."""
 
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core import mail
+from django.test import override_settings
 
-from django.core import mail  # noqa: E402
-from django.test import override_settings  # noqa: E402
-
-from scheduler import notify  # noqa: E402
+from scheduler import notify
 
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
+
 
 def _outbox():
     if not hasattr(mail, "outbox"):

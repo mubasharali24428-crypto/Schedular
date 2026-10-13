@@ -8,23 +8,17 @@ network + WSGI — real load waits for staging on a box.
 from __future__ import annotations
 
 import math
-import os
 import time
 
-import django
+import pytest
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client, override_settings
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import pytest  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_section import Section  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.models_windows import RoomWindow  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_section import Section
+from scheduler.models_version import TimetableVersion
+from scheduler.models_windows import RoomWindow
 
 SEMESTER = "2026-ODD"
 TOKEN = "pilot-load-token"
@@ -39,11 +33,15 @@ ROUTE_MIX = (
 P95_LIMIT_MS = 500.0
 TOTAL_LIMIT_S = 60.0
 
+pytestmark = pytest.mark.django_db
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture()
 def pilot_db():
-    """seed_mock's CSE+MECH, plus the pilot's third dept (ECE) via direct ORM."""
-    call_command("migrate", verbosity=0)
+    """seed_mock's CSE+MECH, plus the pilot's third dept (ECE) via direct ORM.
+
+    Function-scoped: `db` rolls the transaction back, so the ECE rows and the
+    teacher's rename below never outlive the test."""
     call_command("seed_mock", verbosity=0)
     Section.objects.get_or_create(code="ECE-A", defaults={"semester": SEMESTER, "department": "ECE"})
     for code, capacity, kind in (("ECE-R1", 60, "theory"), ("ECE-L1", 40, "lab")):
@@ -62,7 +60,6 @@ def pilot_db():
                       "windows_group": "seniors" if lab else None})
     TimetableVersion.objects.get_or_create(semester=SEMESTER, department="ECE", state="draft")
     Session.objects.filter(code__in=("S1", "S2")).update(teacher="t-cse-1")  # /my/ serves real rows
-    yield
 
 
 @pytest.fixture()
@@ -75,9 +72,7 @@ def authed_client(client):
     User.objects.filter(username="t-cse-1").delete()
     user = User.objects.create_user("t-cse-1", password="Load-Pilot-2026!")
     client.force_login(user)
-    yield client
-    client.logout()
-    User.objects.filter(username="t-cse-1").delete()
+    return client
 
 
 def test_pilot_shape_is_three_departments(pilot_db):

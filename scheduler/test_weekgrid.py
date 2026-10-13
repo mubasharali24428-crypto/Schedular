@@ -1,16 +1,9 @@
 """Phase A1 — weekgrid partial contract: blocks land on the right grid lines."""
 from __future__ import annotations
 
-import os
+from django.template.loader import render_to_string
 
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.template.loader import render_to_string  # noqa: E402
-
-from scheduler.views_ui import build_weekgrid  # noqa: E402
+from scheduler.views_ui import build_weekgrid
 
 
 def _grid():

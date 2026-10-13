@@ -2,31 +2,27 @@
 
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client
+from django.urls import reverse
 
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
-
-from scheduler.models_assignments import DisruptionEvent  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import published_version  # noqa: E402
+from scheduler.models_assignments import DisruptionEvent
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import published_version
 
 
-@pytest.fixture(scope="module")
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture()
 def client():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
-    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
-    yield Client()
-    TimetableVersion.objects.filter(state="draft").exclude(id__in=drafts_before).delete()
+    """seed_mock writes DATA; the `db` fixture rolls it back, so the drafts the
+    apply tests create need no teardown."""
+    call_command("seed_mock", verbosity=0)
+    return Client()
 
 
 def _snapshot_room_day():
@@ -40,9 +36,7 @@ def admin_user(client):
     User.objects.filter(username="rsv-admin").delete()
     user = User.objects.create_superuser("rsv-admin", password="Rsv-Admin-2026!")
     client.force_login(user)
-    yield user
-    client.logout()
-    user.delete()
+    return user
 
 
 def test_page_renders_with_published_snapshot(client, admin_user):

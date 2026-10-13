@@ -1,26 +1,21 @@
 """P44 (A3) — teacher "my timetable": own published blocks only + per-teacher ICS."""
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.contrib.auth.models import User
+from django.test import Client
+from django.urls import reverse
 
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_assignments import Assignment
+from scheduler.models_version import AppUser, TimetableVersion
+from scheduler.reschedule_api import apply
 
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_version import AppUser, TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import apply  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def setup():
-    call_command("migrate", verbosity=0)
     Room.objects.create(code="MT-R1", capacity=40, type="theory", home_dept="MT")
     Session.objects.create(code="MT-S1", course="MT-Algebra", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-1")
     Session.objects.create(code="MT-S2", course="MT-Calculus", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-2")
@@ -33,12 +28,7 @@ def setup():
     c1, c2 = Client(), Client()
     c1.force_login(linked)
     c2.force_login(User.objects.get(username="t-cse-2"))
-    yield c1, c2
-    TimetableVersion.objects.filter(semester__startswith="MT-").delete()
-    Session.objects.filter(code__startswith="MT-").delete()
-    Room.objects.filter(code__startswith="MT-").delete()
-    AppUser.objects.filter(user__username__in=("MT-auth1", "t-cse-2")).delete()
-    User.objects.filter(username__in=("MT-auth1", "t-cse-2")).delete()
+    return c1, c2
 
 
 def _my(client, semester="MT-TERM"):

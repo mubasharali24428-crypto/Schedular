@@ -215,7 +215,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .sidebar-brand { padding: 1.25rem 1rem; border-bottom: 1px solid var(--border-color); }
 .brand-name { font-size: 1.05rem; font-weight: 700; color: var(--primary-600); }
 .brand-sub { font-size: 0.7rem; color: var(--text-secondary); margin: 0.15rem 0 0.5rem; }
-.sidebar-nav { flex: 1; padding: 0.75rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.25rem; }
+.sidebar-nav { flex: 1; min-height: 0; padding: 0.75rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.25rem; }
 .nav-link {
   display: flex;
   align-items: center;
@@ -453,3 +453,51 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .flash.error { background: rgba(239, 68, 68, 0.12); color: #b91c1c; border-color: rgba(239, 68, 68, 0.35); }
 .dark .flash.success { color: #6ee7b7; }
 .dark .flash.error { color: #fca5a5; }
+
+/* U1b: keyboard navigation for timetable grid. */
+.timetable-grid {
+  --cell-size: 60px;
+  --hour-height: 56px;
+}
+.timetable-grid .day-col {
+  position: relative;
+}
+.timetable-grid .session-cell {
+  outline-offset: 2px;
+  transition: outline-color 0.15s ease;
+}
+.timetable-grid .session-cell:focus-within {
+  outline: 2px solid var(--primary-500);
+  outline-offset: 1px;
+  z-index: 2;
+}
+.timetable-grid .session-cell .nav-prev,
+.timetable-grid .session-cell .nav-next {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.timetable-grid .session-cell:focus-within .nav-prev,
+.timetable-grid .session-cell:focus-within .nav-next {
+  opacity: 1;
+}
+
+/* Focus-visible polyfill — reduce motion support. */
+@media (prefers-reduced-motion: reduce) {
+  .timetable-grid .session-cell {
+    transition: none;
+  }
+  .hx-spinner-dot {
+    animation: none;
+    border-top-color: var(--primary-500);
+  }
+}
+
+/* U1c: room-use heatmap cell intensity bands (0-100%). */
+.heat-0 { background: rgba(99, 102, 241, 0.05); }
+.heat-25 { background: rgba(99, 102, 241, 0.15); }
+.heat-50 { background: rgba(99, 102, 241, 0.35); }
+.heat-75 { background: rgba(99, 102, 241, 0.65); }
+.heat-100 { background: var(--primary-500); }

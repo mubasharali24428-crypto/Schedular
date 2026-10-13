@@ -6,6 +6,8 @@ halves; `config/urls.py` includes this module at the site root.
 from django.urls import path
 
 from scheduler import views_ui as views
+from scheduler import views_student as student_views
+from scheduler import views_advanced_ai as advanced_ai_views
 
 app_name = "ui"
 
@@ -37,6 +39,9 @@ urlpatterns = [
     path("export/", views.export_page, name="export"),
     path("export/csv/", views.export_csv, name="export_csv"),
     path("export/pdf/", views.export_pdf, name="export_pdf"),
+    path("export/pdf/enhanced/", views.export_pdf_enhanced, name="export_pdf_enhanced"),
+    path("export/pdf/download/", views.export_pdf_download, name="export_pdf_download"),
+    path("export/csv/enhanced/", views.export_enhanced_csv, name="export_enhanced_csv"),
     path("export/ics/", views.export_ics, name="export_ics"),
     # P51: signed per-teacher subscription (sessionless; token is the auth).
     path("my/ics/<str:token>/", views.export_ics_subscribed, name="my_ics_subscribed"),
@@ -49,4 +54,12 @@ urlpatterns = [
     path("disruptions/", views.disruptions_page, name="disruptions_page"),
     path("notifications/", views.notifications_page, name="notifications"),
     path("setup/", views.setup_wizard, name="setup_wizard"),
+    path("llm-keys/", views.llm_keys, name="llm_keys"),
+    # Student ERP Integration (Phase 2)
+    path("students/", student_views.student_list, name="student_list"),
+    path("students/<int:student_id>/", student_views.student_timetable, name="student_timetable"),
+    path("students/<int:student_id>/courses/", student_views.student_courses, name="student_courses"),
+    path("students/<int:student_id>/share/", student_views.student_schedule_share, name="student_share"),
+    # Advanced AI Scheduling (Phase 2)
+    path("advanced-ai/", advanced_ai_views.advanced_ai_scheduling, name="advanced_ai_scheduling"),
 ]

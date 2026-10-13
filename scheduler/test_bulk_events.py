@@ -1,19 +1,17 @@
 """P38 — bulk teacher-absence: N teachers absent -> one preview / one apply."""
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
+from scheduler.models import Session
+from scheduler.models_assignments import DisruptionEvent
+from scheduler.models_version import TimetableVersion
+from scheduler.reschedule_api import apply, preview
 
-from django.core.management import call_command  # noqa: E402
-from scheduler.models import Session  # noqa: E402
-from scheduler.models_assignments import DisruptionEvent  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.reschedule_api import apply, preview  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 T1, T2 = "t-bulk-1", "t-bulk-2"
+
 
 def _day_with_two_sessions():
     """A day with >=2 placed sessions + their codes (seed-proof: derived live)."""
@@ -31,19 +29,16 @@ def _singles(day):
     return [{"kind": "instructor_absent", "teacher": t, "day": day, "allow_day_move": True}
             for t in (T1, T2)]
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture
 def bulk_setup():
-    call_command("migrate", verbosity=0)
+    """A data seeder, not a migration, so it stays: pytest-django owns the schema."""
     call_command("seed_mock")
     day, (code_a, code_b) = _day_with_two_sessions()
-    orig = {s.code: s.teacher for s in Session.objects.all()}
     Session.objects.filter(code=code_a).update(teacher=T1)
     Session.objects.filter(code=code_b).update(teacher=T2)
-    drafts_before = set(TimetableVersion.objects.filter(state="draft").values_list("id", flat=True))
-    yield day, code_a, code_b
-    for code, teacher in orig.items():  # restore: seed never writes Session.teacher
-        Session.objects.filter(code=code).update(teacher=teacher)
-    TimetableVersion.objects.filter(state="draft").exclude(id__in=drafts_before).delete()
+    return day, code_a, code_b
+
 
 def test_preview_combines_without_writing(bulk_setup):
     day, code_a, code_b = bulk_setup
@@ -51,6 +46,7 @@ def test_preview_combines_without_writing(bulk_setup):
     plan = preview(_singles(day))
     assert (TimetableVersion.objects.count(), DisruptionEvent.objects.count()) == (drafts, events)
     assert {c["session_id"] for c in plan["changes"]} == {code_a, code_b}
+
 
 def test_apply_writes_one_draft_one_bulk_row(bulk_setup):
     day, code_a, code_b = bulk_setup
@@ -60,10 +56,12 @@ def test_apply_writes_one_draft_one_bulk_row(bulk_setup):
     assert row.scope == {"teacher_ids": [T1, T2]}
     assert {code_a, code_b} <= set(row.affected_sessions)
 
+
 def test_bulk_order_independent(bulk_setup):
     day, _, _ = bulk_setup
     base = preview(_singles(day))
     assert preview(list(reversed(_singles(day))))["changes"] == base["changes"]
+
 
 def test_single_teacher_path_unchanged(bulk_setup):
     day, _, _ = bulk_setup

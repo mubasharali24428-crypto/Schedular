@@ -1,0 +1,86 @@
+"""A4 S9 — Advanced AI scheduling views (Phase 2 Enhancement).
+
+Views for the advanced AI scheduling interface: conflict resolution,
+optimization, and semester-wide planning.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render, redirect
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods
+
+from ai import advanced_scheduling as adv
+
+
+@login_required
+def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
+    """Main advanced AI scheduling interface."""
+    # Get available advanced tools
+    tools = adv.advanced_tools_spec
+
+    # Get execution context from request
+    context = {
+        "tools": tools.get("tools", {}),
+        "tool_names": tools.get("names", []),
+        "tool_descriptions": tools.get("descriptions", []),
+        "page_title": "Advanced AI Scheduling",
+    }
+
+    return render(request, "advanced_ai_scheduling.html", context)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
+    """Execute an advanced AI scheduling tool."""
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+        tool_name = data.get("tool_name")
+        args = data.get("args", {})
+        user_context = data.get("user_context", {})
+
+        if not tool_name:
+            return JsonResponse({
+                "success": False,
+                "error": "Tool name is required"
+            }, status=400)
+
+        # Validate tool call
+        validation = adv.validate_advanced_tool_call(tool_name, args)
+        if not validation["ok"]:
+            return JsonResponse({
+                "success": False,
+                "error": "; ".join(validation["problems"])
+            }, status=400)
+
+        # Execute the tool via the centralized dispatcher
+        result = adv.execute_advanced_tool_by_name(tool_name, args)
+
+        return JsonResponse({
+            "success": True,
+            "tool": tool_name,
+            "result": result,
+            "execution_time": result.get("execution_time", 0),
+        })
+
+    except Exception as e:
+        return JsonResponse({
+            "success": False,
+            "error": f"Tool execution failed: {str(e)}"
+        }, status=500)
+
+
+def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:
+    """Delegate to the centralized implementation in advanced_scheduling."""
+    import time
+    execution_start = time.time()
+    result = adv.execute_advanced_tool_by_name(tool_name, args)
+    execution_time = time.time() - execution_start
+    result["execution_time"] = execution_time
+    return result

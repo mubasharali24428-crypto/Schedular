@@ -9,7 +9,7 @@
     // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
     try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=2">
   <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -40,6 +40,7 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
         {% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:llm_keys' %} active{% endif %}" href="{% url 'ui:llm_keys' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>AI keys</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Notifications</a>
       </nav>
 

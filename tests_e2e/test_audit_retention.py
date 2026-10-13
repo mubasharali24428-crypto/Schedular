@@ -3,20 +3,16 @@ from __future__ import annotations
 
 import csv
 import io
-import os
 
-import django
+from datetime import timedelta
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+import pytest
 
-from datetime import timedelta  # noqa: E402
+from django.utils import timezone
 
-from django.utils import timezone  # noqa: E402
-
-from export.audit_export import HEADER, to_csv  # noqa: E402
-from export.audit_retention import retention_cutoff, select_for_delete  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
+from export.audit_export import HEADER, to_csv
+from export.audit_retention import retention_cutoff, select_for_delete
+from scheduler.models_audit import AuditLog
 
 ACTOR = "p47-retention-probe"
 
@@ -29,6 +25,7 @@ def test_cutoff_math_exact_boundary_tz_aware():
     assert timezone.is_aware(retention_cutoff(7))  # default now branch
 
 
+@pytest.mark.django_db
 def test_select_flags_old_keeps_new_orm():
     cutoff = retention_cutoff(30)
     old = AuditLog.objects.create(actor=ACTOR, action="noop", entity="Probe", entity_id="old")

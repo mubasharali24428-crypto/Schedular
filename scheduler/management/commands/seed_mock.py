@@ -15,7 +15,15 @@ from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
-from scheduler.seed import MOCK_MECH_ROOMS, MOCK_MECH_SESSIONS, MOCK_ROOMS, MOCK_SESSIONS
+from scheduler.dept_seed import teacher_department_map
+from scheduler.seed import (
+    MOCK_MECH_ROOMS,
+    MOCK_MECH_SESSIONS,
+    MOCK_ROOMS,
+    MOCK_SESSIONS,
+    repair_teacher_row,
+    seed_teacher_row,
+)
 
 SEMESTER = "2026-ODD"
 SECTIONS = [
@@ -25,6 +33,13 @@ SECTIONS = [
     ("MECH-C", "MECH"),
 ]
 TEACHERS = ["t-rao", "t-iyer", "t-menon", "t-shah"]
+# These four are the CSE roster's first four names, and COURSES in dept_seed is
+# the only fixture data in this project that places any of them in a department
+# (the MOCK payloads here belong to t-cse-1/t-cse-2/t-mech-1, different people).
+# So the department is DERIVED from that dataset rather than hand-written here:
+# one map, one derivation, no second copy to drift. A name the dataset cannot
+# place resolves to "" and stays denied.
+TEACHER_DEPARTMENTS = teacher_department_map(TEACHERS)
 REQUESTS = [
     {"teacher": "t-rao", "proposed_day": 2, "proposed_start": "09:30", "proposed_duration": 90,
      "proposed_room": "R101", "reason": "department meeting on Monday", "status": "pending"},
@@ -38,7 +53,8 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0, "requests": 0, "versions": 0}
+        counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0,
+                  "teachers_dept_repaired": 0, "teachers_linked": 0, "requests": 0, "versions": 0}
 
         for payload in MOCK_ROOMS + MOCK_MECH_ROOMS:
             room, created = Room.objects.get_or_create(
@@ -62,6 +78,11 @@ class Command(BaseCommand):
                 counts["windows"] += made
 
         for payload in MOCK_SESSIONS + MOCK_MECH_SESSIONS:
+            # The fixtures name the owning teacher `teacher_id`; the column the
+            # solver reads is `teacher`. Mapping it here is what makes the
+            # teacher-overlap rule live on a fresh seed, exactly as persisting
+            # `dept` is what makes the home-room weighting live.
+            teacher = payload.get("teacher_id")
             session, created = Session.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -70,21 +91,32 @@ class Command(BaseCommand):
                     "is_merged": payload.get("is_merged", False),
                     "section_ids": payload["section_ids"],
                     "combined_strength": payload["combined_strength"],
+                    "teacher": teacher,
                     "required_room_type": payload.get("required_room_type"),
                     "windows_group": payload.get("windows_group"),
+                    "dept": payload.get("dept"),
                 },
             )
             counts["sessions"] += created
             if not created:
                 # Backfill rows created before the columns existed: get_or_create
                 # leaves an existing row's nulls alone, so the seed re-applies the
-                # payload's proposal fields when they are missing.
-                changed = []
-                for field in ("required_room_type", "windows_group"):
-                    value = payload.get(field)
-                    if getattr(session, field) != value:
-                        setattr(session, field, value)
-                        changed.append(field)
+                # payload's proposal fields when they are missing. Without `dept`
+                # and `teacher` in this tuple a re-seed of a pre-fix database keeps
+                # them NULL -- the migration only backfills rows present at
+                # migrate time, and get_or_create never touches an existing row.
+                optional = {
+                    "teacher": teacher,
+                    "required_room_type": payload.get("required_room_type"),
+                    "windows_group": payload.get("windows_group"),
+                    "dept": payload.get("dept"),
+                }
+                changed = [
+                    field for field, value in optional.items()
+                    if getattr(session, field) != value
+                ]
+                for field in changed:
+                    setattr(session, field, optional[field])
                 if changed:
                     session.save(update_fields=changed)
 
@@ -95,8 +127,18 @@ class Command(BaseCommand):
             counts["sections"] += created
 
         for name in TEACHERS:
-            _, created = AppUser.objects.get_or_create(name=name, defaults={"role": "teacher"})
+            department = TEACHER_DEPARTMENTS.get(name, "")
+            _, created = seed_teacher_row(name, department)
             counts["teachers"] += created
+            if not created:
+                # get_or_create leaves an existing row alone, so a re-seed is the
+                # ONLY path that reaches a row written before `department` and
+                # `user` were populated -- and that row is exactly the one every
+                # non-admin currently cannot see. Repair, then report it: a
+                # silent repair is how this stayed invisible for five batches.
+                fixed_dept, linked = repair_teacher_row(name, department)
+                counts["teachers_dept_repaired"] += int(fixed_dept)
+                counts["teachers_linked"] += int(linked)
 
         for payload in REQUESTS:
             _, created = ChangeRequest.objects.get_or_create(
@@ -128,7 +170,8 @@ class Command(BaseCommand):
                 version.save(update_fields=["state"])
                 self._stored = (placed, conflicts)
 
-        summary = ", ".join(f"{name}+{count}" for name, count in counts.items())
+        summary = ", ".join(
+            f"{name}+{count}" for name, count in counts.items() if count or not name.startswith("teachers_"))
         stored = getattr(self, "_stored", None)
         if stored:
             summary += f"; published snapshot: {stored[0]} assignments, {stored[1]} conflicts"

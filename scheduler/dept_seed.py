@@ -2,6 +2,11 @@
 
 This is a data module only; import it in a management command to write rows.
 All times are MOCK until official timings replace them.
+
+It is also the authoritative teacher->department map for the whole project
+(`teacher_department_map` below): COURSES + SECTIONS are the only fixture data
+that places a teacher name in a department, so seed_mock derives its four names
+from here rather than repeating a second, hand-maintained copy.
 """
 from __future__ import annotations
 
@@ -87,6 +92,39 @@ COURSES = [
     ("CS304-LAB", "ML Lab (Elective)", 120, False, ["C1"], 40, "t-singh", "lab", "seniors"),
     ("CS304-LAB", "ML Lab (Elective)", 120, False, ["C2"], 40, "t-singh", "lab", "seniors"),
 ]
+
+
+def teacher_department_map(names=None) -> dict:
+    """teacher name -> department code, derived from THIS module's dataset.
+
+    The chain is teacher -> COURSES -> section codes -> SECTIONS -> department,
+    i.e. exactly the chain migration 0014's ``backfill_session_dept`` walks when
+    it stamps ``Session.dept``, and it obeys the same rule: unanimous known
+    sections resolve the code; a teacher whose sections span two departments, or
+    who teaches nothing in this dataset at all (``t-joshi`` is the case in the
+    fixture as it stands), resolves to ``""`` and is therefore denied by
+    ``AppUser.can_view_department``. A teacher with no evidence stays unmapped;
+    the alternative -- park everyone in one department -- would hand every
+    seeded teacher the same read scope, which is worse than the empty value.
+
+    `names` defaults to TEACHERS. Pure data in, pure data out: no DB, no
+    defaults, no guessing.
+    """
+    dept_by_code = {code: dept for code, dept in SECTIONS}
+    evidence: dict = {}
+    for course in COURSES:
+        teacher = course[6]
+        if not teacher:
+            continue
+        for section in course[4]:
+            dept = dept_by_code.get(section)
+            if dept:
+                evidence.setdefault(teacher, set()).add(dept)
+    out = {}
+    for name in (TEACHERS if names is None else names):
+        depts = evidence.get(name, set())
+        out[name] = next(iter(depts)) if len(depts) == 1 else ""
+    return out
 
 
 def sessions_from_courses() -> list[dict]:

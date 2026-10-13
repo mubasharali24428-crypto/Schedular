@@ -1,30 +1,25 @@
 """P23 — per-department grids: dept resolution without new columns + solver seam."""
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.management import call_command
+from django.db import IntegrityError, transaction
 
-from django.core.management import call_command  # noqa: E402
-from django.db import IntegrityError, transaction  # noqa: E402
-
-from scheduler.assignments_api import solver_request_from_db  # noqa: E402
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_dept import rooms_for, sessions_for  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.assignments_api import solver_request_from_db
+from scheduler.models import Room, Session
+from scheduler.models_dept import rooms_for, sessions_for
+from scheduler.models_version import TimetableVersion
 
 SEM = "2026-ODD"
 
+pytestmark = pytest.mark.django_db
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture
 def seeded():
-    call_command("migrate", verbosity=0)
+    """A data seeder, not a migration, so it stays: pytest-django owns the schema."""
     call_command("seed_mock")
-    yield
 
 
 def test_sessions_resolve_via_section_department(seeded):

@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Scheduling Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        
+        .nav-tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            color: #6c757d;
+        }
+        
+        .tab:hover {
+            background: #e9ecef;
+            color: #495057;
+        }
+        
+        .tab.active {
+            background: #007bff;
+            color: white;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .tool-selection, .proposal-review, .ai-chat {
+            display: none;
+        }
+        
+        .tool-selection.active, .proposal-review.active, .ai-chat.active {
+            display: block;
+        }
+        
+        .tool-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .tool-card {
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+        }
+        
+        .tool-card:hover {
+            border-color: #007bff;
+            box-shadow: 0 5px 15px rgba(0,123,255,0.1);
+            transform: translateY(-2px);
+        }
+        
+        .tool-card.selected {
+            border-color: #007bff;
+            background: #f8f9ff;
+        }
+        
+        .tool-icon {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .tool-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #495057;
+        }
+        
+        .tool-description {
+            color: #6c757d;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+        
+        .tool-arguments {
+            margin-top: 15px;
+        }
+        
+        .argument-input {
+            margin-bottom: 10px;
+        }
+        
+        .argument-input label {
+            display: block;
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #495057;
+        }
+        
+        .argument-input input, .argument-input textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        
+        .argument-input input:focus, .argument-input textarea:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+        }
+        
+        .execute-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        
+        .execute-button:hover {
+            background: #0056b3;
+            transform: translateY(-2px);
+        }
+        
+        .execute-button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .proposal-list {
+            margin-bottom: 20px;
+        }
+        
+        .proposal-card {
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+            background: white;
+        }
+        
+        .proposal-header {
+            display: flex;
+            justify-content: between;
+            align-items: start;
+            margin-bottom: 15px;
+        }
+        
+        .proposal-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .proposal-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-left: 10px;
+        }
+        
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-approved { background: #d4edda; color: #155724; }
+        .status-rejected { background: #f8d7da; color: #721c24; }
+        .status-executing { background: #bee5eb; color: #0c5460; }
+        .status-completed { background: #d4edda; color: #155724; }
+        
+        .proposal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-approve {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-approve:hover {
+            background: #218838;
+        }
+        
+        .btn-reject {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-reject:hover {
+            background: #c82333;
+        }
+        
+        .btn-execute {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-execute:hover {
+            background: #0056b3;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+        }
+        
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        
+        .refresh-button {
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        
+        .refresh-button:hover {
+            background: #5a6268;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧠 AI Scheduling Assistant</h1>
+            <p>Generate and review AI-powered scheduling proposals</p>
+        </div>
+        
+        <div class="nav-tabs">
+            <button class="tab active" onclick="switchTab('tools')">Tool Selection</button>
+            <button class="tab" onclick="switchTab('proposals')">Proposals</button>
+            <button class="tab" onclick="switchTab('chat')">AI Chat</button>
+        </div>
+        
+        <div class="content">
+            <div id="tools-section" class="tool-selection active">
+                <h2>AI Scheduling Tools</h2>
+                <p>Select a tool to generate scheduling suggestions:</p>
+                
+                <div class="tool-grid" id="tool-grid">
+                    <!-- Tools will be populated here -->
+                </div>
+                
+                <div id="tool-arguments" style="display: none;">
+                    <h3>Tool Arguments</h3>
+                    <div id="arguments-form">
+                        <!-- Arguments will be populated here -->
+                    </div>
+                    <button class="execute-button" onclick="executeTool()">Execute Tool</button>
+                </div>
+                
+                <div id="loading-message" class="loading" style="display: none;">
+                    Executing tool with AI...
+                </div>
+                
+                <div id="result-message" style="display: none;">
+                    <!-- Tool execution results -->
+                </div>
+            </div>
+            
+            <div id="proposals-section" class="proposal-review">
+                <h2>Proposal Review</h2>
+                <button class="refresh-button" onclick="loadProposals()">Refresh Proposals</button>
+                
+                <div id="proposals-list" class="proposal-list">
+                    <!-- Proposals will be populated here -->
+                </div>
+            </div>
+            
+            <div id="chat-section" class="ai-chat">
+                <h2>AI Chat</h2>
+                <p>Ask the AI assistant for scheduling help:</p>
+                
+                <div id="chat-messages">
+                    <div class="message bot">
+                        <p>Hello! I can help you with scheduling tasks. What would you like to do?</p>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <textarea 
+                        id="chat-input" 
+                        placeholder="Ask about scheduling, conflicts, free slots, or request custom solutions..."
+                        style="width: 100%; height: 100px; padding: 12px; border: 1px solid #ced4da; border-radius: 4px;">
+                    </textarea>
+                    <button class="execute-button" onclick="sendChatMessage()" style="margin-top: 10px;">Send Message</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let selectedTool = null;
+        let currentProposers = [];
+        
+        // Switch between tabs
+        function switchTab(tabName) {
+            // Update tabs
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Show content
+            document.querySelectorAll('.tool-selection, .proposal-review, .ai-chat').forEach(section => {
+                section.classList.remove('active');
+            });
+            
+            document.getElementById(tabName + '-section').classList.add('active');
+            
+            // Load data for active tab
+            if (tabName === 'tools') {
+                loadTools();
+            } else if (tabName === 'proposals') {
+                loadProposals();
+            }
+        }
+        
+        // Load available tools
+        async function loadTools() {
+            try {
+                const response = await fetch('/ai/tools/', {
+                    method: 'GET',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    }
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load tools');
+                }
+                
+                const data = await response.json();
+                populateToolGrid(data.tools);
+                
+            } catch (error) {
+                console.error('Error loading tools:', error);
+                document.getElementById('tool-grid').innerHTML = 
+                    '<div class="error">Failed to load tools. Please try again.</div>';
+            }
+        }
+        
+        // Populate tool grid
+        function populateToolGrid(tools) {
+            const toolGrid = document.getElementById('tool-grid');
+            toolGrid.innerHTML = '';
+            
+            tools.forEach(tool => {
+                const toolCard = document.createElement('div');
+                toolCard.className = 'tool-card';
+                toolCard.onclick = () => selectTool(tool);
+                
+                toolCard.innerHTML = `
+                    <div class="tool-icon">🔧</div>
+                    <div class="tool-title">${tool.name}</div>
+                    <div class="tool-description">${tool.description || 'No description available'}</div>
+                    <div class="tool-arguments">
+                        <strong>Arguments:</strong> ${Object.keys(tool.spec?.args || {}).join(', ') || 'None'}
+                    </div>
+                `;
+                
+                toolGrid.appendChild(toolCard);
+            });
+        }
+        
+        // Select a tool
+        function selectTool(tool) {
+            selectedTool = tool;
+            
+            // Update tool cards
+            document.querySelectorAll('.tool-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            event.target.closest('.tool-card').classList.add('selected');
+            
+            // Show arguments form
+            document.getElementById('tool-arguments').style.display = 'block';
+            populateArgumentsForm(tool.spec?.args || {});
+        }
+        
+        // Populate arguments form
+        function populateArgumentsForm(args) {
+            const formContainer = document.getElementById('arguments-form');
+            formContainer.innerHTML = '';
+            
+            Object.entries(args).forEach(([key, spec]) => {
+                const inputGroup = document.createElement('div');
+                inputGroup.className = 'argument-input';
+                
+                const label = document.createElement('label');
+                label.textContent = `${key} (${spec.type})`;
+                if (spec.required) label.textContent += ' *';
+                
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.placeholder = spec.type === 'day' ? '0-6 (0=Monday)' : 
+                                    spec.type === 'hhmm' ? 'HH:MM' : 
+                                    spec.type === 'int' ? 'Number' : 'Value';
+                
+                inputGroup.appendChild(label);
+                inputGroup.appendChild(input);
+                formContainer.appendChild(inputGroup);
+            });
+        }
+        
+        // Execute tool
+        async function executeTool() {
+            if (!selectedTool) {
+                alert('Please select a tool first');
+                return;
+            }
+            
+            // Collect arguments
+            const args = {};
+            document.querySelectorAll('.argument-input input').forEach((input, index) => {
+                const labels = Array.from(document.querySelectorAll('.argument-input label'));
+                const key = labels[index].textContent.replace(' *', '').split(' (')[0];
+                args[key] = input.value;
+            });
+            
+            // Validate required arguments
+            const spec = selectedTool.spec?.args || {};
+            for (const [key, spec] of Object.entries(spec)) {
+                if (spec.required && !args[key]) {
+                    alert(`Required argument '${key}' is missing`);
+                    return;
+                }
+            }
+            
+            // Show loading
+            document.getElementById('loading-message').style.display = 'block';
+            document.getElementById('tool-arguments').style.display = 'none';
+            
+            try {
+                const response = await fetch('/ai/tools/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({
+                        tool: selectedTool.name,
+                        args: args,
+                        user_context: {
+                            user_id: 1,
+                            department: 'Computer Science',
+                            semester: 'Fall 2024'
+                        }
+                    })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Tool execution failed');
+                }
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showResult(result);
+                    loadProposals(); // Refresh proposals
+                } else {
+                    showError(result.errors || [result.error]);
+                }
+                
+            } catch (error) {
+                showError([error.message]);
+            }
+            
+            finally {
+                document.getElementById('loading-message').style.display = 'none';
+            }
+        }
+        
+        // Show result
+        function showResult(result) {
+            const resultDiv = document.getElementById('result-message');
+            resultDiv.innerHTML = `
+                <div class="success">
+                    <h3>✅ Tool Executed Successfully</h3>
+                    <p><strong>Tool:</strong> ${result.tool}</p>
+                    <p><strong>Proposal ID:</strong> ${result.proposal_id}</p>
+                    <p><strong>Execution Time:</strong> ${result.execution_time.toFixed(2)}s</p>
+                    ${result.result ? `<pre style="margin-top: 10px;">${JSON.stringify(result.result, null, 2)}</pre>` : ''}
+                </div>
+            `;
+            resultDiv.style.display = 'block';
+        }
+        
+        // Show error
+        function showError(errors) {
+            const resultDiv = document.getElementById('result-message');
+            resultDiv.innerHTML = `
+                <div class="error">
+                    <h3>❌ Tool Execution Failed</h3>
+                    <ul>
+                        ${errors.map(error => `<li>${error}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+            resultDiv.style.display = 'block';
+        }
+        
+        // Load proposals
+        async function loadProposals() {
+            try {
+                const response = await fetch('/ai/proposals/', {
+                    method: 'GET',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    }
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load proposals');
+                }
+                
+                const data = await response.json();
+                populateProposals(data.proposals);
+                
+            } catch (error) {
+                console.error('Error loading proposals:', error);
+                document.getElementById('proposals-list').innerHTML = 
+                    '<div class="error">Failed to load proposals. Please try again.</div>';
+            }
+        }
+        
+        // Populate proposals list
+        function populateProposals(proposals) {
+            const proposalsList = document.getElementById('proposals-list');
+            proposalsList.innerHTML = '';
+            
+            if (proposals.length === 0) {
+                proposalsList.innerHTML = '<p>No proposals found.</p>';
+                return;
+            }
+            
+            proposals.forEach(proposal => {
+                const proposalCard = document.createElement('div');
+                proposalCard.className = 'proposal-card';
+                
+                const statusClass = proposal.status === 'pending_review' ? 'status-pending' :
+                                   proposal.status === 'approved' ? 'status-approved' :
+                                   proposal.status === 'rejected' ? 'status-rejected' :
+                                   proposal.status === 'executing' ? 'status-executing' :
+                                   'status-completed';
+                
+                proposalCard.innerHTML = `
+                    <div class="proposal-header">
+                        <div class="proposal-title">${proposal.tool_name} Tool Proposal</div>
+                        <div class="proposal-status ${statusClass}">${proposal.status.replace('_', ' ').toUpperCase()}</div>
+                    </div>
+                    <p><strong>Created:</strong> ${new Date(proposal.created_at).toLocaleString()}</p>
+                    ${proposal.can_be_reviewed() ? `
+                        <div class="proposal-actions">
+                            <button class="btn btn-approve" onclick="reviewProposal(${proposal.id}, 'approved', this)">Approve</button>
+                            <button class="btn btn-reject" onclick="reviewProposal(${proposal.id}, 'rejected', this)">Reject</button>
+                            ${proposal.can_be_executed() ? `<button class="btn btn-execute" onclick="executeProposal(${proposal.id}, this)">Execute</button>` : ''}
+                        </div>
+                    ` : ''}
+                    ${proposal.execution_result ? `
+                        <div style="margin-top: 10px;">
+                            <strong>Execution Result:</strong>
+                            <pre style="margin-top: 5px;">${JSON.stringify(proposal.execution_result, null, 2)}</pre>
+                        </div>
+                    ` : ''}
+                    ${proposal.execution_errors ? `
+                        <div style="margin-top: 10px;">
+                            <strong>Errors:</strong>
+                            <pre style="margin-top: 5px; color: #721c24;">${JSON.stringify(proposal.execution_errors, null, 2)}</pre>
+                        </div>
+                    ` : ''}
+                `;
+                
+                proposalsList.appendChild(proposalCard);
+            });
+        }
+        
+        // Review proposal
+        async function reviewProposal(proposalId, status, button) {
+            try {
+                const response = await fetch(`/ai/proposals/${proposalId}/`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({
+                        proposal_id: proposalId,
+                        status: status,
+                        reviewer_id: 1,
+                        comments: `Proposal ${status} by reviewer 1`
+                    })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to review proposal');
+                }
+                
+                const result = await response.json();
+                alert(`Proposal ${status} successfully!`);
+                loadProposals(); // Refresh
+                
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+        
+        // Execute approved proposal
+        async function executeProposal(proposalId, button) {
+            // This would integrate with the reschedule API
+            alert(`Proposal ${proposalId} would be executed via reschedule API`);
+            button.textContent = 'Executing...';
+            button.disabled = true;
+            
+            setTimeout(() => {
+                button.textContent = 'Execute';
+                button.disabled = false;
+                loadProposals(); // Refresh to show updated status
+            }, 2000);
+        }
+        
+        // Send chat message
+        async function sendChatMessage() {
+            const input = document.getElementById('chat-input');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            // Add user message to chat
+            addMessageToChat('user', message);
+            input.value = '';
+            
+            // Show loading
+            addMessageToChat('bot', 'Thinking...');
+            
+            try {
+                const response = await fetch('/ai/chat/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to send message');
+                }
+                
+                const data = await response.json();
+                
+                // Remove loading message
+                const messages = document.getElementById('chat-messages');
+                const botMessages = messages.querySelectorAll('.message.bot');
+                if (botMessages.length > 0 && botMessages[botMessages.length - 1].textContent.includes('Thinking')) {
+                    botMessages[botMessages.length - 1].remove();
+                }
+                
+                // Add AI response
+                addMessageToChat('bot', data.response || 'Sorry, I couldn\'t generate a response.');
+                
+            } catch (error) {
+                addMessageToChat('bot', 'Sorry, I encountered an error. Please try again.');
+            }
+        }
+        
+        // Add message to chat
+        function addMessageToChat(sender, text) {
+            const messages = document.getElementById('chat-messages');
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            
+            const p = document.createElement('p');
+            p.textContent = text;
+            
+            messageDiv.appendChild(p);
+            messages.appendChild(messageDiv);
+            
+            messages.scrollTop = messages.scrollHeight;
+        }
+        
+        // Get CSRF token
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+        }
+        
+        // Load initial data
+        document.addEventListener('DOMContentLoaded', function() {
+            loadTools();
+            loadProposals();
+        });
+    </script>
+</body>
+</html>

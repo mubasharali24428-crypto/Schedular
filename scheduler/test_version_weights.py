@@ -1,34 +1,26 @@
 """P26 — versioned runtime soft weights: profile -> solve seam."""
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
+from django.core.management import call_command
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.core.management import call_command  # noqa: E402
-
-import solver.engine as engine_mod  # noqa: E402
-from scheduler.assignments_api import (  # noqa: E402
+import solver.engine as engine_mod
+from scheduler.assignments_api import (
     resolve_home_strength,
     solve_and_store,
     solver_request_from_db,
 )
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_version import DEFAULT_WEIGHTS, TimetableVersion  # noqa: E402
-from solver.engine import solve_current  # noqa: E402
-from solver.fixtures import room, session  # noqa: E402
-from solver.soft import home_weight, set_home_strength  # noqa: E402
+from scheduler.models_assignments import Assignment
+from scheduler.models_version import DEFAULT_WEIGHTS, TimetableVersion
+from solver.engine import solve_current
+from solver.fixtures import room, session
+from solver.soft import home_weight, set_home_strength
 
 SEM = "P26-TEST"
 
 
-@pytest.fixture(scope="module")
-def seeded():
-    call_command("migrate", verbosity=0)
+@pytest.fixture
+def seeded(db):
     call_command("seed_mock")
     yield
     TimetableVersion.objects.filter(semester=SEM).delete()

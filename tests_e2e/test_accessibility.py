@@ -6,21 +6,14 @@ Contrast ratios stay a human check (needs a real browser at pilot).
 
 from __future__ import annotations
 
-import os
-
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import pytest  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.test import Client  # noqa: E402
-from html.parser import HTMLParser  # noqa: E402
+import pytest
+from django.contrib.auth.models import User
+from django.test import Client
+from html.parser import HTMLParser
 
 
 @pytest.fixture()
-def admin_client():
+def admin_client(db):
     client = Client()
     User.objects.filter(username="a11y-admin").delete()
     user = User.objects.create_superuser("a11y-admin", password="A11y-Admin-2026!")

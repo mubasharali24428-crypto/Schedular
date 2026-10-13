@@ -1,22 +1,16 @@
 """P46 (A3) — notification prefs page + wiring (locmem outbox, fail-safe)."""
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.contrib.auth.models import User
+from django.core import mail
+from django.test import Client, override_settings
+from django.urls import reverse
 
-from django.contrib.auth.models import User  # noqa: E402
-from django.core import mail  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
-
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_assignments import Assignment
+from scheduler.models_audit import AuditLog
+from scheduler.models_version import TimetableVersion
 
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
 
@@ -27,9 +21,11 @@ def _outbox():
     return mail.outbox
 
 
+pytestmark = pytest.mark.django_db
+
+
 @pytest.fixture
 def data():
-    call_command("migrate", verbosity=0)
     user = User.objects.create_user("np-user", email="np-user@example.test")
     Room.objects.create(code="NP-R1", capacity=40, type="theory", home_dept="NP")
     Session.objects.create(code="NP-S1", course="NP-Algebra", duration_min=60,
@@ -39,11 +35,7 @@ def data():
                               start="11:00", end="12:00", room_id="NP-R1")
     client = Client()
     client.force_login(user)
-    yield client, user, draft
-    TimetableVersion.objects.filter(semester="NP-TERM").delete()
-    Session.objects.filter(code="NP-S1").delete()
-    Room.objects.filter(code="NP-R1").delete()
-    User.objects.filter(username="np-user").delete()
+    return client, user, draft
 
 
 def test_page_renders_toggles_and_email_form(data):

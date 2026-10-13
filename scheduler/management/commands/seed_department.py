@@ -13,8 +13,9 @@ from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
 from scheduler.dept_seed import (
     ROOMS, SECTIONS, TEACHERS, SEMESTER, DEPARTMENT,
-    sessions_from_courses, change_requests_for_dept
+    sessions_from_courses, change_requests_for_dept, teacher_department_map
 )
+from scheduler.seed import repair_teacher_row, seed_teacher_row
 
 
 class Command(BaseCommand):
@@ -22,7 +23,8 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0, "requests": 0}
+        counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0,
+                  "teachers_dept_repaired": 0, "teachers_linked": 0, "requests": 0}
 
         # Rooms + windows
         for payload in ROOMS:
@@ -48,6 +50,17 @@ class Command(BaseCommand):
 
         # Sessions (from dept_seed courses)
         for payload in sessions_from_courses():
+            # Two silent mismatches, both of which leave a NULL behind instead of
+            # raising:
+            #   * sessions_from_courses() names the owning teacher `teacher_id`
+            #     (the fixtures' key); the column is `teacher`. Reading
+            #     payload.get("teacher") misses, and re-seeding then writes NULL
+            #     over a good value -- data loss, not a no-op.
+            #   * the payloads carry no `dept` key at all; this dataset is one
+            #     department, so the owning department is the module constant.
+            #     A NULL `dept` silently disables the home-room weighting.
+            teacher = payload.get("teacher_id")
+            dept = payload.get("dept") or DEPARTMENT
             session, created = Session.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -56,19 +69,32 @@ class Command(BaseCommand):
                     "is_merged": payload.get("is_merged", False),
                     "section_ids": payload["section_ids"],
                     "combined_strength": payload["combined_strength"],
-                    "teacher": payload.get("teacher_id"),
+                    "teacher": teacher,
                     "required_room_type": payload.get("required_room_type"),
                     "windows_group": payload.get("windows_group"),
+                    "dept": dept,
                 },
             )
             counts["sessions"] += created
             if not created:
-                changed = []
-                for field in ("teacher", "required_room_type", "windows_group"):
-                    value = payload.get(field)
-                    if getattr(session, field) != value:
-                        setattr(session, field, value)
-                        changed.append(field)
+                # get_or_create leaves an existing row's nulls alone, so re-apply
+                # the payload's proposal fields when they differ -- that is what
+                # repairs a row written before `dept`/`teacher` were populated.
+                # Both belong in this tuple: the migration only backfills rows
+                # present at migrate time, and this is the only path that
+                # reaches an existing row.
+                optional = {
+                    "teacher": teacher,
+                    "required_room_type": payload.get("required_room_type"),
+                    "windows_group": payload.get("windows_group"),
+                    "dept": dept,
+                }
+                changed = [
+                    field for field, value in optional.items()
+                    if getattr(session, field) != value
+                ]
+                for field in changed:
+                    setattr(session, field, optional[field])
                 if changed:
                     session.save(update_fields=changed)
 
@@ -79,10 +105,23 @@ class Command(BaseCommand):
             )
             counts["sections"] += created
 
-        # Teachers
+        # Teachers. The department comes from this module's own dataset
+        # (COURSES -> SECTIONS), never from a literal: `t-joshi` teaches nothing
+        # in COURSES, so it resolves to "" and is denied, which is the correct
+        # outcome for an undeterminable teacher.
         for name in TEACHERS:
-            _, created = AppUser.objects.get_or_create(name=name, defaults={"role": "teacher"})
+            department = teacher_department_map([name])[name]
+            _, created = seed_teacher_row(name, department)
             counts["teachers"] += created
+            if not created:
+                # get_or_create never touches an existing row, so this repair
+                # branch is what fixes a deployed DB's teachers -- both the
+                # empty `department` that hides them from every non-admin and
+                # the missing `user` link that makes a logged-in teacher resolve
+                # to department="" no matter what the seed says.
+                fixed_dept, linked = repair_teacher_row(name, department)
+                counts["teachers_dept_repaired"] += int(fixed_dept)
+                counts["teachers_linked"] += int(linked)
 
         # Change requests
         for payload in change_requests_for_dept():
@@ -91,5 +130,6 @@ class Command(BaseCommand):
             )
             counts["requests"] += created
 
-        summary = ", ".join(f"{name}+{count}" for name, count in counts.items())
+        summary = ", ".join(
+            f"{name}+{count}" for name, count in counts.items() if count or not name.startswith("teachers_"))
         self.stdout.write(self.style.SUCCESS(f"CSE department seed complete ({summary} created; existing rows left alone)"))

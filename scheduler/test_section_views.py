@@ -1,25 +1,20 @@
 """P50 (A3) — section timelines: published blocks per section only."""
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.test import Client
+from django.urls import reverse
 
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from scheduler.models import Room, Session
+from scheduler.models_assignments import Assignment
+from scheduler.models_section import Section
+from scheduler.models_version import TimetableVersion
 
-from scheduler.models import Room, Session  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_section import Section  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def setup():
-    call_command("migrate", verbosity=0)
     Section.objects.create(code="SV-A", semester="SV-TERM", department="SV")
     Section.objects.create(code="SV-B", semester="SV-TERM", department="SV")
     Room.objects.create(code="SV-R1", capacity=40, type="theory", home_dept="SV")
@@ -31,11 +26,7 @@ def setup():
     Assignment.objects.create(version=pub, session_id="SV-S2", day=1, start="09:00", end="10:00", room_id="SV-R1")
     draft = TimetableVersion.objects.create(semester="SV-TERM", department="SV", state="draft")
     Assignment.objects.create(version=draft, session_id="SV-S3", day=3, start="09:00", end="10:00", room_id="SV-R1")
-    yield Client()
-    TimetableVersion.objects.filter(semester="SV-TERM").delete()
-    Session.objects.filter(code__startswith="SV-").delete()
-    Room.objects.filter(code__startswith="SV-").delete()
-    Section.objects.filter(code__startswith="SV-").delete()
+    return Client()
 
 
 def _timeline(client, code, query=""):

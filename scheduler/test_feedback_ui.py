@@ -1,29 +1,21 @@
 """P21 (A3) — flag-from-placement: prefill read-only, submit queues, guards."""
-import os
-
-import django
 import pytest
+from django.test import Client, override_settings
+from django.urls import reverse
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.core.management import call_command  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
-
-from scheduler.models import ChangeRequest  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.models import ChangeRequest
+from scheduler.models_assignments import Assignment
+from scheduler.models_audit import AuditLog
+from scheduler.models_version import TimetableVersion
 
 
-@pytest.fixture(scope="module")
-def client():
-    call_command("migrate", verbosity=0)
+@pytest.fixture
+def client(db):
     version = TimetableVersion.objects.create(semester="FB-TEST", department="FB", state="published")
     Assignment.objects.create(version=version, session_id="FB-S1", day=1, start="09:00", end="10:30",
                               room_id="FB-R1")
     yield Client()
+    # pytest-django rolls back the transaction, but explicit cleanup for safety
     TimetableVersion.objects.filter(semester="FB-TEST").delete()
     ChangeRequest.objects.filter(teacher__startswith="FB-T").delete()
 
