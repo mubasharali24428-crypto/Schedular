@@ -88,6 +88,7 @@
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
 - [x] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R5 done 2026-09-30/10-01 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`, `1b7d92d`)**; R-chain complete, next P09 (E0)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
+- [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite: **824 passed** (core) + 68 new tests.
 
 ## Handoff Notes
 
@@ -220,11 +221,11 @@
   - Named verify (A0 re-ran): new → 2 passed (deterministic ×2); check clean. Commit above.
   - Next: **P74** (A1 DB index review + query-plan pass).
 - 2026-10-02 (P72 done, A5 + A0 audit) — **Phase 7 exits.**
-  - `docs/dr_runbook.md` (38 lines): RPO 0 (deploy-path hot-copy) / RTO 15min targets, 4-scenario table, quarterly drill, escalation-by-role. Measured rollback core 0.0094s (~95,000x under RTO). Off-box backup = human action (carried, stated).
+  - `docs/dr_runbook.md` (50 lines, targets restated 2026-10-03): RPO 0 for the **deploy path only**, via the pre-deploy `scripts/backup.sh` snapshot (WAL-safe online backup API + `integrity_check`) — not a hot-copy; RTO 15min. Lost-box RPO is **unbounded while `BACKUP_REMOTE` is unset** (the off-box push is optional), and any failure mode with no scheduled `backup.sh` is bounded by the age of the last backup — see `docs/dr_runbook.md` §1, not a single flat "RPO 0". Also 4-scenario table, quarterly drill, escalation-by-role. Measured rollback core 0.0094s (~95,000x under RTO).
   - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
   - Next: **Phase 8** P73 (Performance & capacity — check roadmap).
 - 2026-10-02 (P71 done, A5 + A0 audit) — deploy/rollback scripts land.
-  - `scripts/deploy.sh` (72 lines, fail-fast): preflight → hot-copy backup → git pull → migrate → collectstatic-if-configured → seed-only-if-empty → smoke probes. `scripts/rollback.sh` (52): backup-current-first → restore latest → smoke. Tests: bash -n + exec-bit + ordered-step presence + rollback core dry-run on tmp copies.
+  - `scripts/deploy.sh` (72 lines, fail-fast): preflight → ~~hot-copy backup~~ **`scripts/backup.sh` snapshot (fix #59, 2026-10-03): WAL-safe online-backup-API copy + `PRAGMA integrity_check`** → git pull → migrate → collectstatic-if-configured → seed-only-if-empty → smoke probes. `scripts/rollback.sh` (52): backup-current-first → restore latest → smoke. Tests: bash -n + exec-bit + ordered-step presence + rollback core dry-run on tmp copies.
   - Carried: backups stay on-box (gitignored; off-box = human action); probes assume 127.0.0.1:8001 (P64 port); .env absent → preflight fails fast by design.
   - Named verify (A0 re-ran): new → 6 passed; bash -n OK; check clean. Commit above.
   - Next: **P72** (A5 DR runbook with RPO/RTO — closes Phase 7).
@@ -239,15 +240,15 @@
   - Named verify (A0 re-ran): health 4 + smoke 6 + alignment 14 green; `scheduler/` **169 passed**; e2e **123 passed, 2 skipped**; check clean. Commit above.
   - Next: **P70** (A5 secrets management guide).
 - 2026-10-02 (P68 done, A5 + A0 audit) — error-reporting decided.
-  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. Emitters still unwired (honest, not hidden).
+  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. ~~Emitters still unwired~~ — **live since fix #51/#52 (2026-10-03)**: the middleware mints a request id, echoes it as an `X-Request-ID` response header and emits one `scheduler.access` line per request, and `LOGGING` is JSON formatter + rotating file + `mail_admins` + request-id filter. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`; same gap recorded at P67).
   - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
   - Next: **P69** (A1 health/readiness probes + degraded mode — owns the P64 probe-exemption decision).
 - 2026-10-02 (P67 done, A1 + A0 audit) — log payloads land (build-only).
-  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. P63 LOGGING untouched (shape-pinned); zero emitters yet — wiring (handler + middleware hook) is P68's job.
+  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. ~~P63 LOGGING untouched (shape-pinned); zero emitters yet~~ — **superseded by fix #51/#52 (2026-10-03)**: LOGGING is now `_build_logging()` in `config/settings.py` (JSON formatter, rotating file handler, `mail_admins`, request-id filter), the middleware hook + `X-Request-ID` response header + one access-log line per request are live, and the emitters are no longer zero. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`).
   - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **165 passed**; check clean. Commit above.
   - Next: **P68** (A5 error-reporting decision + wiring).
 - 2026-10-02 (P66 done, A5 + A0 audit) — backup drill lands.
-  - Drill on a COPY (live DB read-only; quiesce documented): per-table counts + published/assignments parity across backup→restore; skips on fresh checkout, fails on flushed DB (= re-seed signal, by design). `docs/backups.md`: hot-copy/restore/keep-7 + pg_dump post-trigger-only.
+  - Drill on a COPY (live DB read-only; quiesce documented): per-table counts + published/assignments parity across backup→restore; skips on fresh checkout, fails on flushed DB (= re-seed signal, by design). `docs/backups.md`: ~~hot-copy/restore/keep-7~~ — **WAL-safe `scripts/backup.sh` (fix #58, 2026-10-03): online-backup-API copy + `PRAGMA integrity_check` + 7-daily/4-weekly retention + optional off-box `BACKUP_REMOTE` push**; restore via `scripts/rollback.sh` + pg_dump post-trigger-only.
   - Named verify (A0 re-ran): drill → 1 passed; check clean. Commit above.
   - Next: **P67** (A1 structured logging).
 - 2026-10-02 (P65 done, A1+A5 + A0 touchup) — postgres trigger doc lands.

@@ -25,7 +25,13 @@ is **unmeasured** — do not promise it; measure first (bench harness exists).
   Known levers if it hurts: CP-SAT engine path (flag-gated, P09–P13) or
   per-department scoped solves (P24/P30 mechanism already exists).
 - **DB rows**: one `Assignment` row per placed block (~300 rows/college-term).
-  SQLite is comfortable into the hundreds of thousands; backups stay file copies.
+  SQLite is comfortable into the hundreds of thousands; backups are single-file
+  copies taken through the online backup API (`scripts/backup.sh`), so they stay
+  one file per snapshot.
+- **Container timeout**: gunicorn's worker timeout must exceed the 23s publish
+  wall. The shipped image uses `--timeout 120`; the previous command had none and
+  fell back to the 30s default, which kills the worker mid-solve past ~300
+  sessions. Any future port of this image must keep that flag.
 
 ## Stamp
 

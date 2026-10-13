@@ -144,7 +144,7 @@
 | P69 | A1 | Health/readiness probes wired to the orchestrator + degraded-mode behavior — ✅ DONE 2026-10-02 (ready contract + probe exemption, e2e 123) | tests |
 | P70 | A5 | Secrets management guide (.env → secret store) — ✅ DONE 2026-10-02 (inventory + rotation + leak response, 6 pins) | doc reviewed |
 | P71 | A5 | One-command deploy + one-command rollback scripts — ✅ DONE 2026-10-02 (fail-fast, backup-first, smoke-gated, 6 tests) | staging drill |
-| P72 | A5 | DR runbook with RPO/RTO targets — ✅ DONE 2026-10-02 (**Phase 7 exits**; RPO 0/RTO 15min, 5 pins) | stamped |
+| P72 | A5 | DR runbook with RPO/RTO targets — ✅ DONE 2026-10-02 (**Phase 7 exits**; RPO 0 on the deploy path only, lost-box RPO **unbounded while `BACKUP_REMOTE` is unset**, RTO 15min, 5 pins; restated 2026-10-03 against the WAL-safe `scripts/backup.sh` path per `docs/dr_runbook.md` §1) | stamped |
 
 ## Phase 8 — Performance & capacity (P73–P78)
 

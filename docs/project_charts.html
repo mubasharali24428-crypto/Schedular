@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduler — Components, Algorithms, Progress</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2.2rem; border-bottom: 2px solid #4f46e5; padding-bottom: .3rem; }
+  .bar-row { display: flex; align-items: center; gap: .6rem; margin: .35rem 0; }
+  .bar-label { width: 220px; flex-shrink: 0; font-size: .85rem; }
+  .bar-track { flex-grow: 1; background: #e5e7eb; border-radius: 4px; height: 20px; position: relative; }
+  .bar-fill { background: #4f46e5; border-radius: 4px; height: 100%; }
+  .bar-fill.done { background: #16a34a; } .bar-fill.active { background: #f59e0b; } .bar-fill.gated { background: #94a3b8; }
+  .bar-num { width: 110px; flex-shrink: 0; font-size: .8rem; color: #555; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { border: 1px solid #d1d5db; padding: .4rem .6rem; text-align: left; }
+  th { background: #eef2ff; }
+  .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; color: #fff; }
+  .ok { background: #16a34a; } .flag { background: #f59e0b; } .gate { background: #64748b; }
+  .note { font-size: .8rem; color: #555; } code { font-size: .8rem; background: #f3f4f6; padding: .1rem .3rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>Scheduler — Components, Algorithms &amp; Progress</h1>
+<p class="note">Generated 2026-10-02. Test counts are live <code>--collect-only</code> totals. Session status per <code>docs/next_100_sessions.md</code> (P01–P73 done, P58 gated, P74 active).</p>
+
+<h2>1 · Program progress — 73 of 100 sessions</h2>
+<div class="bar-row"><div class="bar-label"><strong>Overall</strong></div>
+<div class="bar-track"><div class="bar-fill done" style="width:73%"></div></div>
+<div class="bar-num">73 / 100 · P58 gated</div></div>
+
+<h2>2 · Progress by phase</h2>
+<div class="bar-row"><div class="bar-label">P0 S11 upgrades (13)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">13/13 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P1 Pilot data (9)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">9/9 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P2 Solver scale (10)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">10/10 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P3 Disruption v2 (7)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">7/7 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P4 Users/roles (9)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">9/9 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P5 ERP/integrations (7)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">7/7 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P6 AI lane v2 (7)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">7/7 · exited, P58 ⏸</div></div>
+<div class="bar-row"><div class="bar-label">P7 Deploy &amp; ops (10)</div><div class="bar-track"><div class="bar-fill done" style="width:100%"></div></div><div class="bar-num">10/10 · exited</div></div>
+<div class="bar-row"><div class="bar-label">P8 Performance (6)</div><div class="bar-track"><div class="bar-fill active" style="width:17%"></div></div><div class="bar-num">1/6 · P74 active</div></div>
+<div class="bar-row"><div class="bar-label">P9 QA/release (10)</div><div class="bar-track"><div class="bar-fill gated" style="width:100%"></div></div><div class="bar-num">0/10 · queued</div></div>
+<div class="bar-row"><div class="bar-label">P10 Docs (6)</div><div class="bar-track"><div class="bar-fill gated" style="width:100%"></div></div><div class="bar-num">0/6 · queued</div></div>
+<div class="bar-row"><div class="bar-label">P11 Launch gate (6)</div><div class="bar-track"><div class="bar-fill gated" style="width:100%"></div></div><div class="bar-num">0/6 · queued</div></div>
+
+<h2>3 · Test suites (collected totals, 2026-10-02)</h2>
+<div class="bar-row"><div class="bar-label"><code>solver/</code> heuristic + CP-SAT + repair</div><div class="bar-track"><div class="bar-fill" style="width:92%"></div></div><div class="bar-num">133 tests</div></div>
+<div class="bar-row"><div class="bar-label"><code>scheduler/</code> models/views/API/auth</div><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><div class="bar-num">170 tests</div></div>
+<div class="bar-row"><div class="bar-label"><code>ai/</code> ingest + tools + limits</div><div class="bar-track"><div class="bar-fill" style="width:62%"></div></div><div class="bar-num">106 tests</div></div>
+<div class="bar-row"><div class="bar-label"><code>tests_e2e/</code> flows + matrix + ops</div><div class="bar-track"><div class="bar-fill" style="width:85%"></div></div><div class="bar-num">144 tests</div></div>
+<p class="note">Last full runs: e2e 123 passed / 2 skipped; scheduler 169 passed / 1 skipped. Bars scaled to largest suite (170).</p>
+
+<h2>4 · Components &amp; status</h2>
+<table>
+<tr><th>Component</th><th>Lives in</th><th>Status</th></tr>
+<tr><td>Scheduler UI (HTMX)</td><td><code>templates/</code>, <code>scheduler/views_ui.py</code></td><td><span class="pill ok">done thru P50</span></td></tr>
+<tr><td>Django backend + API v1</td><td><code>scheduler/api.py</code>, <code>reschedule_api.py</code></td><td><span class="pill ok">Phase 5 exit</span></td></tr>
+<tr><td>Security (gate/roles/audit/lockout)</td><td><code>scheduler/security.py</code></td><td><span class="pill ok">Phase 4 exit</span></td></tr>
+<tr><td>Solver engine (heuristic)</td><td><code>solver/</code></td><td><span class="pill ok">default</span></td></tr>
+<tr><td>CP-SAT engine</td><td><code>solver/cpsat_engine.py</code></td><td><span class="pill flag">flag-gated</span></td></tr>
+<tr><td>AI ingest + assistant tools</td><td><code>ai/</code></td><td><span class="pill ok">done · P58 ⏸</span></td></tr>
+<tr><td>Export + ERP (CSV/ICS/PDF/email)</td><td><code>export/</code></td><td><span class="pill ok">Phase 5 exit</span></td></tr>
+<tr><td>SQLite store</td><td><code>scheduler/models*.py</code></td><td><span class="pill ok">P65 trigger unfired</span></td></tr>
+<tr><td>Ops (deploy/rollback/probes/DR)</td><td><code>scripts/</code>, <code>docs/dr_runbook.md</code></td><td><span class="pill ok">Phase 7 exit</span></td></tr>
+<tr><td>QA harness (e2e + bench)</td><td><code>tests_e2e/</code>, <code>bench/</code></td><td><span class="pill ok">P73 report</span></td></tr>
+</table>
+
+<h2>5 · Algorithms in use</h2>
+<table>
+<tr><th>Algorithm</th><th>Function</th><th>Status</th></tr>
+<tr><td>Heuristic timetable solve (default)</td><td><code>solve_current</code> → <code>solve</code></td><td><span class="pill ok">production</span></td></tr>
+<tr><td>CP-SAT full model (OR-Tools, 1 worker + seed + tie-break)</td><td><code>solve_feasibility</code> + full model</td><td><span class="pill flag">flag-gated</span></td></tr>
+<tr><td>Disruption repair planner (same-day move, closure exclusion, escalation)</td><td><code>plan_reschedule</code></td><td><span class="pill ok">production</span></td></tr>
+<tr><td>Seeded instance + disruption generator</td><td><code>gen.solve</code>-shapes, <code>disruption</code></td><td><span class="pill ok">test harness</span></td></tr>
+<tr><td>Dept scoping / room-util / split templates / soft weights</td><td><code>for_department</code>, <code>utilization</code>, <code>apply_template</code>, <code>set_home_strength</code></td><td><span class="pill ok">production</span></td></tr>
+<tr><td>Shadow block-set diff (manual vs solved)</td><td><code>shadow.compare</code></td><td><span class="pill ok">rehearsal tool</span></td></tr>
+<tr><td>Confidence calibration</td><td>—</td><td><span class="pill gate">P58 gated · needs pilot corrections</span></td></tr>
+</table>
+<p class="note">See also the interactive map: <code>docs/scheduler_progress_map.html</code>.</p>
+</body>
+</html>

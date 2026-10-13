@@ -21,8 +21,24 @@ Dependency audit: `pip-audit -r requirements.txt` → **no known vulnerabilities
 | 12 | HSTS 1yr default (opt-out 0), secure cookies, CSRF from ALLOWED_HOSTS | `test_security_settings.py` (P85) |
 | 13 | Secrets never in repo (`.env` gitignored, scaffold key confined) | `test_secrets_doc.py` |
 
+## Batch 3 additions (2026-10-07)
+
+| 14 | AI assistant API key bypass (X-API-Key header skips CSRF) | `test_assistant_api.py` API key tests |
+| 15 | Tool usage logged to audit table (ToolUsageLog) | `ToolUsageLog` model + executor logging |
+| 16 | Async tool execution with job tracking | `ai_assistant_async_status` endpoint |
+
 ## Open / human-owned
 
 - Contrast ratios + real-device touch targets (P82/P83 human checks at pilot).
 - Real-browser DOM pass (P81 human action at pilot).
-- Off-box backup copy (human action, P66/P72).
+- Off-box backup copy — **implemented, but not enforced; the risk is OPEN.**
+  `scripts/backup.sh` pushes to `BACKUP_REMOTE` and checksum-verifies it, and
+  prints a banner plus `off_box_copy : SKIPPED — BACKUP_REMOTE is unset` in the
+  manifest when it is not set. That is all it does: nothing blocks a deploy.
+  A deploy with `BACKUP_REMOTE` unset still completes with no off-box copy at
+  all, exit code `0`, and the only signal is text in the log. Enforcement is
+  opt-in via `BACKUP_REQUIRE_REMOTE=1` (then exit `3`), which nothing sets
+  today. No remote is configured and no scheduled job runs `backup.sh` outside
+  `deploy.sh`, so the lost-box RPO remains **unbounded**
+  (`docs/backups.md`, `docs/dr_runbook.md` §1). Human action: set the var,
+  install the cron line, set `BACKUP_REQUIRE_REMOTE=1`, run the §3 drill.

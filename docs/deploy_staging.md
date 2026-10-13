@@ -43,7 +43,28 @@ python manage.py check
 | `SCHED_WEBHOOK_URL` | `fire_publish` returns False, nothing sent |
 | `SCHED_WEBHOOK_SECRET` (+ URL set) | `ValueError` — unsigned webhooks refused |
 
-## 5. Teardown
+## 5. Ports and the Docker profile
+
+One port project-wide: **8001**. `runserver`, the Dockerfile `CMD`, the compose
+mapping and the `scripts/deploy.sh` / `scripts/rollback.sh` probes all use it;
+the scripts honour `APP_URL` if the box moves. (The Docker files used to say
+8000 while everything else said 8001 — that inconsistency is closed.)
+
+Docker is a *separate* profile from this staging recipe, and differs in three
+ways that matter:
+
+- `DJANGO_SECRET_KEY` is supplied at **runtime** (`env_file: .env`). The image
+  bakes only a throwaway build-stage value, used to satisfy the `>=32 chars`
+  check for `collectstatic`; it is not in any published layer.
+- The container runs as a non-root user (uid/gid 10001 by default). On a Linux
+  host build with `--build-arg APP_UID=$(id -u) --build-arg APP_GID=$(id -g)` so
+  it can write the bind-mounted `db.sqlite3`.
+- gunicorn runs with `--timeout 120 --worker-class gthread --threads 4` and a
+  `WEB_CONCURRENCY`-driven worker count. The 30s default timeout is below the
+  22.87s measured college-scale solve plus overhead — it killed workers
+  mid-solve (fix #2).
+
+## 6. Teardown
 
 Ctrl-C runserver, then fresh shell (vars unset) or `unset DJANGO_SECRET_KEY
 DJANGO_DEBUG DJANGO_ALLOWED_HOSTS SCHED_REQUIRE_LOGIN SCHED_API_TOKEN

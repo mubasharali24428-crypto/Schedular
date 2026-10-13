@@ -6,7 +6,7 @@ of truth — never copy procedures here).
 ## Install
 
 ```
-pip install -r requirements.txt
+pip install -r requirements.txt        # requirements-lock.txt is the pinned form
 python manage.py check
 python manage.py migrate && python manage.py seed_mock   # MOCK fixtures only
 ```
@@ -20,8 +20,10 @@ Write `.env` on the box (never in repo): `DJANGO_SECRET_KEY` (≥32 chars),
 
 ## Deploy
 
-`scripts/deploy.sh` — preflight → hot-copy backup → pull → migrate →
-smoke (`/healthz/`, `/readyz/`). Probes must 200 anonymously (P69).
+`scripts/deploy.sh` — preflight (and export `.env`) → verified backup via
+`scripts/backup.sh` → pull → migrate → smoke on port **8001** (`/healthz/`,
+`/readyz/`). Probes must 200 anonymously (P69). It refuses to continue if the
+backup or its integrity check fails.
 
 ## Operate
 
@@ -30,7 +32,8 @@ smoke (`/healthz/`, `/readyz/`). Probes must 200 anonymously (P69).
 - Repair: `/reschedule/` preview → apply (new draft) → publish.
 - Exports read the published snapshot (`/export/` CSV/ICS/PDF).
 - Teachers: request queue + signed ICS (`docs/teacher_quickstart.md`).
-- Retention: `docs/backups.md` + audit purge one-liner (see §16 of v1 below).
+- Backups/retention: `scripts/backup.sh` (7 daily + 4 weekly, verified,
+  optional off-box push) + audit purge one-liner (see §16 of v1 below).
 
 ## Upgrade
 
@@ -41,8 +44,10 @@ smoke (`/healthz/`, `/readyz/`). Probes must 200 anonymously (P69).
 
 ## Rollback
 
-- Code/DB: `scripts/rollback.sh` (restores latest backup, backups current
-  first, smokes probes). RPO 0 / RTO 15min targets: `docs/dr_runbook.md`.
+- Code/DB: `scripts/rollback.sh` (integrity-checks the backup, preserves current
+  state via `backup.sh`, restores, smokes probes, tells you to restart the
+  server). Honest RPO/RTO table — including the unbounded lost-box RPO until
+  `BACKUP_REMOTE` is set: `docs/dr_runbook.md`.
 - Publish: re-publish archived version. Scenarios table: `docs/dr_runbook.md`.
 
 ## V1 pilot steps (kept, still valid)
