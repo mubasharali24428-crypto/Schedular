@@ -7,49 +7,12 @@ and semester-wide planning.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 import re
-import hashlib
 import json
 import time
 
 from ai.tools import validate_tool_call
-
-
-# Simple in-memory cache for deterministic tool results (TTL-based)
-_CACHE: Dict[str, Tuple[float, Any]] = {}
-_CACHE_TTL = 300  # 5 minutes
-
-
-def _cache_key(tool_name: str, args: Dict) -> str:
-    """Generate a stable cache key from tool name and args."""
-    arg_str = json.dumps(args, sort_keys=True, default=str)
-    return hashlib.md5(f"{tool_name}:{arg_str}".encode()).hexdigest()
-
-
-def _cache_get(tool_name: str, args: Dict) -> Optional[Any]:
-    """Check cache for a tool result. Returns None if not cached or expired."""
-    key = _cache_key(tool_name, args)
-    if key not in _CACHE:
-        return None
-    timestamp, result = _CACHE[key]
-    if time.time() - timestamp > _CACHE_TTL:
-        del _CACHE[key]
-        return None
-    return result
-
-
-def _cache_set(tool_name: str, args: Dict, result: Any) -> None:
-    """Store a tool result in cache."""
-    key = _cache_key(tool_name, args)
-    _CACHE[key] = (time.time(), result)
-
-
-def clear_cache() -> int:
-    """Clear the tool result cache. Returns number of entries cleared."""
-    count = len(_CACHE)
-    _CACHE.clear()
-    return count
 
 
 def time_to_minutes(hhmm: str) -> int:
@@ -1201,12 +1164,6 @@ def prefer_home_dept_val(room_dept: str, session_dept: str) -> bool:
 def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:
     """Execute an advanced AI tool by name, dispatching to the correct implementation."""
 
-    # Check cache for read-only tools (deterministic results)
-    cached = _cache_get(tool_name, args)
-    if cached is not None:
-        cached["from_cache"] = True
-        return cached
-
     start_time = time.time()
 
     if tool_name == "resolve_conflicts":
@@ -1284,10 +1241,6 @@ def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:
 
     result["execution_time"] = time.time() - start_time
 
-    # Cache read-only tools (those that don't modify state)
-    if not ADVANCED_TOOLS[tool_name].get("writes_timetable", False):
-        _cache_set(tool_name, args, dict(result))
-
     return result
 
 
@@ -1348,61 +1301,6 @@ def describe_advanced_tools() -> List[str]:
     """Get human-readable descriptions of advanced tools."""
     return [f"{name}({', '.join(sorted(spec['args']))}) - {spec['summary']}"
             for name, spec in sorted(ADVANCED_TOOLS.items())]
-
-
-# =============================================================================
-# ASYNC SUPPORT
-# =============================================================================
-_ASYNC_JOBS: Dict[str, Dict] = {}
-_ASYNC_DONE_TTL = 3600  # 1 hour
-
-
-def async_execute_tool(tool_name: str, args: Dict, job_id: str) -> str:
-    """Start an async tool execution. Returns job_id."""
-    if job_id in _ASYNC_JOBS:
-        raise ValueError(f"Job {job_id} already exists")
-
-    _ASYNC_JOBS[job_id] = {
-        "tool_name": tool_name,
-        "args": args,
-        "status": "queued",
-        "result": None,
-        "started_at": None,
-        "completed_at": None,
-    }
-    return job_id
-
-
-def get_async_status(job_id: str) -> Dict:
-    """Check the status of an async tool execution."""
-    job = _ASYNC_JOBS.get(job_id)
-    if not job:
-        return {"status": "not_found", "job_id": job_id}
-    return job
-
-
-def _async_worker(job_id: str) -> Dict:
-    """Background worker for async tool execution (call from a thread/process)."""
-    import time
-
-    job = _ASYNC_JOBS.get(job_id)
-    if not job:
-        return {"error": "job not found"}
-
-    job["status"] = "running"
-    job["started_at"] = time.time()
-
-    try:
-        result = execute_advanced_tool_by_name(job["tool_name"], job["args"])
-        job["result"] = result
-        job["status"] = "completed"
-        job["completed_at"] = time.time()
-        return result
-    except Exception as e:
-        job["result"] = {"error": str(e)}
-        job["status"] = "failed"
-        job["completed_at"] = time.time()
-        return {"error": str(e)}
 
 
 # =============================================================================

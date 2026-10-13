@@ -104,10 +104,6 @@ def test_run_benchmark_suite():
 async def test_async_solve_not_blocking():
     """Async tool execution doesn't block."""
     import asyncio
-    from ai import advanced_scheduling as adv
-
-    adv.clear_cache()
-
     async def run():
         request = gen.instance(seed=41, size="small")
         profile = await asyncio.to_thread(profile_solve, "async-test", request)

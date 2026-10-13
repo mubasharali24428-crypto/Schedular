@@ -12,7 +12,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ai import advanced_scheduling as adv
@@ -35,7 +34,6 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
     return render(request, "advanced_ai_scheduling.html", context)
 
 
-@csrf_exempt
 @require_http_methods(["POST"])
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
     """Execute an advanced AI scheduling tool."""

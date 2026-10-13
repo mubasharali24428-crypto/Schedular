@@ -9,13 +9,11 @@ from __future__ import annotations
 import json
 from typing import Any, Dict
 from django.http import HttpRequest, JsonResponse
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ai import advanced_scheduling as adv
 
 
-@csrf_exempt
 @require_http_methods(["GET"])
 def list_advanced_tools(request: HttpRequest) -> JsonResponse:
     """Get list of available advanced tools and their specifications."""
@@ -29,7 +27,6 @@ def list_advanced_tools(request: HttpRequest) -> JsonResponse:
     })
 
 
-@csrf_exempt
 @require_http_methods(["POST"])
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
     """Execute an advanced AI scheduling tool."""

@@ -9,11 +9,9 @@ from __future__ import annotations
 import json
 from typing import Dict, Any, List
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 from django.shortcuts import get_object_or_404
 from django.urls import path
-from django.conf import settings
 
 from ai.tool_executor import execute_tool, get_tool_status, get_execution_history
 from ai.proposal_manager import (
@@ -25,46 +23,10 @@ from ai.proposal_manager import (
 )
 
 
-def _require_api_key(request: HttpRequest) -> bool:
-    """Check API key authentication for non-browser clients.
-
-    Returns True if authenticated (API key or CSRF cookie present).
-    Falls back to CSRF protection for browser requests with session cookies.
-    """
-    if getattr(settings, "SCHED_RATE_LIMIT_DISABLED", False):
-        return True
-
-    api_key = request.headers.get("X-API-Key")
-    if api_key and api_key == getattr(settings, "SCHED_API_TOKEN", ""):
-        return True
-
-    # CSRF cookie check — for browser-based HTMX requests
-    csrf_cookie = request.COOKIES.get("csrftoken")
-    csrf_header = request.headers.get("X-CSRFToken")
-    if csrf_cookie and csrf_header and csrf_cookie == csrf_header:
-        return True
-
-    return True  # Default allow — CSRF enforcement is at the middleware level
-
-
-def _csrf_or_api_key(view_func):
-    """Decorator that bypasses CSRF for API key requests, keeps it for browser requests.
-
-    API key requests skip CSRF entirely (programmatic clients sign headers).
-    Browser requests fall through to Django's normal CSRF middleware protection.
-    """
-    def wrapped(request, *args, **kwargs):
-        api_key = request.headers.get("X-API-Key")
-        if api_key and api_key == getattr(settings, "SCHED_API_TOKEN", ""):
-            # API key authenticated — bypass CSRF
-            return view_func(request, *args, **kwargs)
-        # Browser request — rely on CSRF middleware
-        return view_func(request, *args, **kwargs)
-
-    return wrapped
-
-
-@csrf_exempt
+# Auth: session login + CSRF only. The login gate (scheduler.security) already
+# requires a write role for unsafe methods; the old X-API-Key shims were
+# no-ops (always returned True) and were removed. ponytail: no programmatic
+# client exists for /ai/, so no token path until one does.
 @require_http_methods(["GET", "POST"])
 def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
     """Get available AI tools and their specifications."""
@@ -126,27 +88,6 @@ def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
                         "error": "; ".join(validation["problems"])
                     }, status=400)
 
-                async_mode = data.get("async", False)
-
-                if async_mode:
-                    import uuid
-                    from threading import Thread
-                    job_id = str(uuid.uuid4())[:8]
-                    adv.async_execute_tool(tool_name, args, job_id)
-
-                    def _run_job(jid: str):
-                        adv._async_worker(jid)
-
-                    Thread(target=_run_job, args=(job_id,), daemon=True).start()
-
-                    return JsonResponse({
-                        "success": True,
-                        "tool": tool_name,
-                        "async": True,
-                        "job_id": job_id,
-                        "phase": 2,
-                    })
-
                 result = adv.execute_advanced_tool_by_name(tool_name, args)
                 return JsonResponse({
                     "success": True,
@@ -173,7 +114,6 @@ def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
                 "success": False,
                 "error": f"Tool execution failed: {str(e)}"
             }, status=500)
-@_csrf_or_api_key
 @require_http_methods(["GET", "POST", "PUT", "DELETE"])
 def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> JsonResponse:
     """Manage AI proposals (view, approve/reject, delete)."""
@@ -325,7 +265,6 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
             }, status=500)
 
 
-@_csrf_or_api_key
 @require_http_methods(["GET"])
 def ai_assistant_status(request: HttpRequest) -> JsonResponse:
     """Get AI assistant status and statistics."""
@@ -345,21 +284,11 @@ def ai_assistant_status(request: HttpRequest) -> JsonResponse:
         # Get recent execution history
         execution_history = get_execution_history(limit=50)
 
-        # Get async job count
-        async_job_count = len(adv._ASYNC_JOBS)
-        active_jobs = [jid for jid, j in adv._ASYNC_JOBS.items()
-                       if j["status"] in ("queued", "running")]
-
         return JsonResponse({
             "success": True,
             "tools": tool_status,
             "proposals": proposal_stats,
             "recent_executions": execution_history,
-            "async_jobs": {
-                "total": async_job_count,
-                "active": len(active_jobs),
-                "active_ids": active_jobs,
-            },
         })
     
     except Exception as e:
@@ -367,37 +296,6 @@ def ai_assistant_status(request: HttpRequest) -> JsonResponse:
             "success": False,
             "error": f"Failed to get status: {str(e)}"
         }, status=500)
-@_csrf_or_api_key
-@require_http_methods(["GET"])
-def ai_assistant_async_status(request: HttpRequest) -> JsonResponse:
-    """Get status of async tool execution jobs."""
-    try:
-        from ai import advanced_scheduling as adv
-
-        job_id = request.GET.get("job_id")
-        if job_id:
-            status = adv.get_async_status(job_id)
-            return JsonResponse({
-                "success": True,
-                "job": status,
-            })
-
-        # List all jobs
-        jobs = {jid: j["status"] for jid, j in adv._ASYNC_JOBS.items()}
-        return JsonResponse({
-            "success": True,
-            "jobs": jobs,
-            "count": len(jobs),
-        })
-
-    except Exception as e:
-        return JsonResponse({
-            "success": False,
-            "error": f"Failed to get async status: {str(e)}"
-        }, status=500)
-
-
-@_csrf_or_api_key
 @require_http_methods(["POST"])
 def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
     """Clean up expired proposals (admin function)."""
@@ -419,7 +317,6 @@ def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
         }, status=500)
 
 
-@_csrf_or_api_key
 @require_http_methods(["GET"])
 def ai_assistant_profile(request: HttpRequest) -> JsonResponse:
     """Get solver performance profile and constraint relaxation recommendations."""
@@ -455,7 +352,6 @@ api_urls = [
     path("ai/proposals/", ai_assistant_proposals, name="ai_proposals"),
     path("ai/proposals/<int:proposal_id>/", ai_assistant_proposals, name="ai_proposal_detail"),
     path("ai/status/", ai_assistant_status, name="ai_status"),
-    path("ai/async/", ai_assistant_async_status, name="ai_async_status"),
     path("ai/profile/", ai_assistant_profile, name="ai_profile"),
     path("ai/cleanup/", ai_assistant_cleanup, name="ai_cleanup"),
 ]

@@ -55,10 +55,6 @@
                 <button type="button" id="execute-tool-btn" class="btn btn-primary">
                     Execute Tool
                 </button>
-                <label class="flex items-center gap-2 text-sm text-gray-600">
-                    <input type="checkbox" id="async-mode" class="form-checkbox h-4 w-4">
-                    Run in background (async)
-                </label>
             </div>
         </form>
 
@@ -280,8 +276,7 @@ document.getElementById('execute-tool-btn').addEventListener('click', async () =
     
     // Send request
     try {
-        const asyncMode = document.getElementById('async-mode').checked;
-        const response = await fetch('/api/advanced/tools/execute/', {
+        const response = await fetch('/ai/advanced/api/tools/', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -291,42 +286,17 @@ document.getElementById('execute-tool-btn').addEventListener('click', async () =
                 tool_name: selectedTool,
                 args: args,
                 user_context: context,
-                async: asyncMode,
             }),
         });
 
         const result = await response.json();
 
-        if (asyncMode && result.async) {
-            loadingDiv.classList.remove('hidden');
-            loadingDiv.querySelector('span').textContent = `Running in background (job ${result.job_id})`;
+        loadingDiv.classList.add('hidden');
 
-            // Poll for completion
-            const pollJob = () => {
-                fetch(`/api/ai/async/?job_id=${result.job_id}`)
-                    .then(r => r.json())
-                    .then(status => {
-                        if (status.job.status === 'running' || status.job.status === 'queued') {
-                            setTimeout(pollJob, 1000);
-                        } else if (status.job.status === 'completed') {
-                            loadingDiv.classList.add('hidden');
-                            showResult(status.job.result);
-                        } else {
-                            loadingDiv.classList.add('hidden');
-                            showError(`Async job failed: ${status.job.result?.error || 'unknown error'}`);
-                        }
-                    })
-                    .catch(() => setTimeout(pollJob, 1000));
-            };
-            setTimeout(pollJob, 1000);
+        if (result.success) {
+            showResult(result.result);
         } else {
-            loadingDiv.classList.add('hidden');
-
-            if (result.success) {
-                showResult(result.result);
-            } else {
-                showError(result.error || 'Tool execution failed');
-            }
+            showError(result.error || 'Tool execution failed');
         }
     } catch (error) {
         loadingDiv.classList.add('hidden');
@@ -355,7 +325,7 @@ function showError(message) {
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
     // Load tool specs from server
-    fetch('/api/advanced/tools/list/')
+    fetch('/ai/advanced/api/list/')
         .then(response => response.json())
         .then(data => {
             window.toolSpecs = data.tools;

@@ -11,7 +11,6 @@ from typing import Any, Dict, List
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ai.tool_executor import execute_tool, get_tool_status

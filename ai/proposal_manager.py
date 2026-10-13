@@ -15,7 +15,6 @@ from datetime import datetime
 from django.db import models
 from django.utils import timezone
 
-from ai.tools import TOOLS
 
 
 class ProposalStatus(str, Enum):
@@ -102,7 +101,7 @@ class ProposalManager:
             tool_args=proposal_data["args"],
             ai_result=proposal_data["result"],
             execution_time=proposal_data.get("execution_time", 0),
-            user_id=proposal_data.get("user_context", {}).get("user_id", 1),
+            user_id=proposal_data["user_context"]["user_id"],  # no default: an anonymous proposal is a bug
             user_context=proposal_data.get("user_context", {}),
             expires_at=expires_at,
         )
@@ -112,8 +111,13 @@ class ProposalManager:
     @staticmethod
     def review(proposal_id: int, reviewer_id: int, status: ProposalStatus, comments: str = "") -> Proposal:
         """Review a proposal (approve or reject)."""
+        if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
+            raise ValueError(f"a review can only approve or reject, not {status.value}")
         proposal = Proposal.objects.get(id=proposal_id)
         
+        if proposal.can_be_reviewed() and proposal.is_expired():
+            proposal.status = ProposalStatus.EXPIRED.value
+            proposal.save()
         if not proposal.can_be_reviewed():
             raise ValueError(f"Proposal {proposal_id} cannot be reviewed (status: {proposal.status})")
         
@@ -125,50 +129,9 @@ class ProposalManager:
             proposal.approved_at = timezone.now()
         
         proposal.save()
-        
-        if status == ProposalStatus.APPROVED:
-            # Start execution process
-            ProposalManager._start_execution(proposal)
-        
+        # ponytail: approval is a recorded decision only. The LLM never writes the
+        # timetable; applying a move goes through the reschedule flow (new draft).
         return proposal
-    
-    @staticmethod
-    def _start_execution(proposal: Proposal) -> None:
-        """Start executing an approved proposal."""
-        proposal.status = ProposalStatus.EXECUTING.value
-        proposal.save()
-        
-        # Schedule execution (could be async in real implementation)
-        try:
-            execution_result = ProposalManager._execute_proposal_tool(proposal)
-            proposal.status = ProposalStatus.COMPLETED.value
-            proposal.execution_result = execution_result
-        except Exception as e:
-            proposal.status = ProposalStatus.REJECTED.value
-            proposal.execution_errors = [str(e)]
-        
-        proposal.save()
-    
-    @staticmethod
-    def _execute_proposal_tool(proposal: Proposal) -> Dict:
-        """Execute the tool associated with a proposal."""
-        # This would integrate with the reschedule API
-        # For now, return a mock result
-        
-        tool_spec = TOOLS.get(proposal.tool_name)
-        if not tool_spec:
-            raise ValueError(f"Unknown tool: {proposal.tool_name}")
-        
-        # For now, return the AI result
-        # In production, this would actually execute the tool
-        # and update the scheduler's state
-        return {
-            "tool": proposal.tool_name,
-            "input": proposal.tool_args,
-            "ai_output": proposal.ai_result,
-            "execution_time": proposal.execution_time,
-            "status": "completed",
-        }
     
     @staticmethod
     def get_pending_reviews(user_id: Optional[int] = None) -> List[Proposal]:
