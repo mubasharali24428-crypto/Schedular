@@ -4,6 +4,8 @@
 #   /readyz/   200  readiness
 #   /publish/  302  a gated page redirects an anonymous caller to login. A 200 here means the
 #                   access gate is OFF (DEBUG on, or SCHED_REQUIRE_LOGIN=0): the deploy is wide open.
+# When EXPECT_COMMIT is set, /healthz/ must also report that commit: the process answering is
+# running the code just deployed (a deploy whose restart never happened keeps serving old code).
 # APP_URL overrides the base URL (default http://127.0.0.1:8001); PYTHON the interpreter.
 set -euo pipefail
 
@@ -36,3 +38,16 @@ expect() {  # expect CODE PATH WHY
 expect 200 /healthz/ "liveness"
 expect 200 /readyz/ "readiness"
 expect 302 /publish/ "an anonymous caller must be redirected to login; 200 means the access gate is OFF"
+
+if [ -n "${EXPECT_COMMIT:-}" ]; then
+  got=$("$PYTHON" - "${APP_URL}/healthz/" <<'PY'
+import json, sys, urllib.request
+try:
+    print(json.load(urllib.request.urlopen(sys.argv[1], timeout=5)).get("commit", ""))
+except Exception:
+    print("")
+PY
+)
+  echo "commit ${got} (expected ${EXPECT_COMMIT})"
+  [ "$got" = "$EXPECT_COMMIT" ] || { echo "FAIL: /healthz/ reports commit '${got}', expected ${EXPECT_COMMIT} (was the app restarted?)"; exit 1; }
+fi

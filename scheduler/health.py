@@ -12,14 +12,38 @@ never 500.
 """
 from __future__ import annotations
 
+import os
+import subprocess
+from pathlib import Path
+
 from django.db import connection
 from django.http import JsonResponse
 from django.utils import timezone
 
 
+def _commit() -> str:
+    """Code this process loaded: APP_COMMIT (images have no .git), else git HEAD, else unknown.
+
+    Read once at import, so after a restart it names the code now running; deploy.sh's smoke
+    compares it with the checkout to catch a restart that never happened (R2.1).
+    """
+    if os.environ.get("APP_COMMIT"):
+        return os.environ["APP_COMMIT"]
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True, text=True, timeout=5, check=True).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+COMMIT = _commit()
+
+
 def healthz(request):
     """Liveness: process is up."""
-    return JsonResponse({"status": "ok", "service": "scheduler", "version": "pilot"})
+    return JsonResponse(
+        {"status": "ok", "service": "scheduler", "version": "pilot", "commit": COMMIT})
 
 
 def readyz(request):

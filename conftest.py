@@ -2,6 +2,8 @@ import pytest
 import os
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings_dev")
+# Tests must not append to the real logs/ (it grew to 26 MB): log into a throwaway dir.
+os.environ.setdefault("DJANGO_LOG_DIR", __import__("tempfile").mkdtemp(prefix="sched-test-logs-"))
 
 # Shared fixtures will be added by the next agent
 

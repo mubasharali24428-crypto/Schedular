@@ -21,9 +21,19 @@ Write `.env` on the box (never in repo): `DJANGO_SECRET_KEY` (≥32 chars),
 ## Deploy
 
 `scripts/deploy.sh` — preflight (and export `.env`) → verified backup via
-`scripts/backup.sh` → pull → migrate → smoke on port **8001** (`/healthz/`,
-`/readyz/`). Probes must 200 anonymously (P69). It refuses to continue if the
-backup or its integrity check fails.
+`scripts/backup.sh` → pull → migrate → **restart** (`APP_RESTART_CMD`, required, e.g.
+`APP_RESTART_CMD="sudo systemctl restart scheduler" scripts/deploy.sh`) → smoke on
+port **8001**: `/healthz/` and `/readyz/` 200, `/publish/` 302 (gate on), and `/healthz/`
+reports the commit just checked out (proves the restart took). It refuses to continue if
+the backup or its integrity check fails. MOCK data is seeded only with `--seed-mock`
+(demo/staging DBs).
+
+### SIGTERM drill (not yet run)
+
+`--graceful-timeout` is 60 s (was 30; a 300-session publish takes ~23 s). To prove it: on a
+box with a seeded 300-session DB start gunicorn as in the Dockerfile, POST a publish, send
+SIGTERM to the master mid-request. Pass = the publish returns 200 and the process exits 0
+within the timeout. Record the date and result here.
 
 ## Operate
 

@@ -5,6 +5,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+SEED_MOCK=0
+for arg in "$@"; do
+  case "$arg" in
+    --seed-mock) SEED_MOCK=1 ;;
+    *) echo "usage: deploy.sh [--seed-mock]"; exit 2 ;;
+  esac
+done
+
 echo "== preflight =="
 [ -f .env ] || { echo "FAIL: .env missing (see docs/deploy_staging.md section 1)"; exit 1; }
 # Load .env into the environment. Without this every DJANGO_* var was absent at
@@ -21,6 +29,10 @@ export DJANGO_DEBUG="${DJANGO_DEBUG:-0}"
 case "$(printf '%s' "$DJANGO_DEBUG" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes|on) echo "FAIL: DJANGO_DEBUG is on in .env — a deploy must run with DJANGO_DEBUG=0"; exit 1 ;;
 esac
+# The new code only serves traffic once the app restarts, so the restart is a required step
+# (e.g. APP_RESTART_CMD="sudo systemctl restart scheduler"). Without it the smoke below would
+# probe the OLD process and pass.
+[ -n "${APP_RESTART_CMD:-}" ] || { echo "FAIL: APP_RESTART_CMD is not set (the command that restarts the app, see docs/runbook.md)"; exit 1; }
 command -v python >/dev/null 2>&1 || { echo "FAIL: python not found"; exit 1; }
 python -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
 if [ ! -f db.sqlite3 ]; then
@@ -50,20 +62,28 @@ else
   echo "STATIC_ROOT not set in config/settings.py — skipping collectstatic"
 fi
 
-echo "== seed (only if DB empty — never re-seed over data) =="
-if [ -f db.sqlite3 ]; then
-  COUNT=$(python -c 'import sqlite3; print(sqlite3.connect("db.sqlite3").execute("SELECT COUNT(*) FROM scheduler_session").fetchone()[0])')
+echo "== seed (only with --seed-mock, and only into an empty DB — MOCK data is not for a real prod DB) =="
+if [ "$SEED_MOCK" -eq 1 ]; then
+  if [ -f db.sqlite3 ]; then
+    COUNT=$(python -c 'import sqlite3; print(sqlite3.connect("db.sqlite3").execute("SELECT COUNT(*) FROM scheduler_session").fetchone()[0])')
+  else
+    COUNT=0
+  fi
+  if [ "$COUNT" -eq 0 ]; then
+    python manage.py seed_mock
+  else
+    echo "scheduler_session has ${COUNT} rows — not re-seeding"
+  fi
 else
-  COUNT=0
-fi
-if [ "$COUNT" -eq 0 ]; then
-  python manage.py seed_mock
-else
-  echo "scheduler_session has ${COUNT} rows — not re-seeding"
+  echo "skipped (pass --seed-mock for a demo/staging DB)"
 fi
 
+echo "== restart =="
+bash -c "$APP_RESTART_CMD"
+sleep "${APP_RESTART_WAIT:-3}"
+
 echo "== smoke (probes answer, and the access gate is ON) =="
-bash scripts/smoke.sh
+EXPECT_COMMIT="$(git rev-parse --short HEAD)" bash scripts/smoke.sh
 
 echo "== done =="
 echo "deploy complete — probe URLs:"

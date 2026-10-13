@@ -16,3 +16,5 @@ tests_e2e/
 bench/
 Prompt1.md
 *.log
+logs/
+*.log.*

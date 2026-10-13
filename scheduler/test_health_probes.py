@@ -12,7 +12,9 @@ pytestmark = pytest.mark.django_db
 def test_healthz_is_pure_liveness():
     response = Client().get("/healthz/")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "scheduler", "version": "pilot"}
+    from scheduler.health import COMMIT
+    assert response.json() == {
+        "status": "ok", "service": "scheduler", "version": "pilot", "commit": COMMIT}
 
 
 def test_readyz_ok_on_live_db():

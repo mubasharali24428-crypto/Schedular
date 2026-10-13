@@ -93,7 +93,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # --timeout 120            measured solve is 22.87s; 120s leaves >5x headroom for
 #                          WSGI + DB write at college scale. The old 30s default
 #                          killed workers mid-solve past ~300 sessions.
-# --graceful-timeout 30    drain in-flight requests on SIGTERM before SIGKILL.
+# --graceful-timeout 60    drain in-flight requests on SIGTERM before SIGKILL. Was 30: a 300-session
+#                          publish solves in ~22.8s on the dev box, leaving ~7s of margin on a
+#                          slower host. 60s is >2x. The kill-during-publish drill is NOT yet run
+#                          (docs/runbook.md, "SIGTERM drill").
 # --worker-class gthread   publish is blocking CP-SAT work; threads keep health
 # --threads 4              probes and static serving responsive behind a publish.
 # --max-requests 1000      recycle workers to bound any leak. Jitter 100 stops
@@ -101,4 +104,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # --access-logfile -       the old CMD wrote NO access log and NO error log;
 # --error-logfile -        both now go to stdout/stderr for `docker logs`.
 # --capture-output         fold stray prints into the gunicorn error stream.
-CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8001", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "--graceful-timeout", "30", "--max-requests", "1000", "--max-requests-jitter", "100", "--access-logfile", "-", "--error-logfile", "-", "--capture-output"]
+CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8001", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "--graceful-timeout", "60", "--max-requests", "1000", "--max-requests-jitter", "100", "--access-logfile", "-", "--error-logfile", "-", "--capture-output"]

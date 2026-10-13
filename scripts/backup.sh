@@ -24,10 +24,22 @@
 #   BACKUP_LABEL           free-text tag printed in the manifest (default none)
 #
 # Exit codes: 0 ok (or skipped: no source db) · 1 backup/verify failed ·
-#             2 usage/config error · 3 off-box copy required but not done.
+#             2 usage/config error · 3 off-box copy required but not done,
+#             or DATABASE_URL is set (SQLite-only script).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# Backups hold every student/teacher record: owner-only (0600 files, 0700 dir).
+umask 077
+
+# This script backs up SQLite only. With DATABASE_URL set the app is not using db.sqlite3, so a
+# "backup" of it (or a SKIPPED exit 0) would silently protect nothing. Fail loudly until a
+# pg_dump path exists (docs/postgres_trigger.md: Postgres is trigger-gated).
+if [ -n "${DATABASE_URL:-}" ]; then
+  echo "FAIL: DATABASE_URL is set — backup.sh covers SQLite only; back up the database server instead"
+  exit 3
+fi
 
 DB_PATH=${DB_PATH:-db.sqlite3}
 BACKUP_DIR=${BACKUP_DIR:-backups}
@@ -54,7 +66,7 @@ if [ ! -f "${DB_PATH}" ]; then
   exit 0
 fi
 
-mkdir -p "${BACKUP_DIR}"
+mkdir -p "${BACKUP_DIR}"  # 0700 when created, via the umask above
 # Refuse to overwrite: a stale file at this path means the clock moved backwards.
 [ ! -e "${DEST}" ] || { echo "FAIL: ${DEST} already exists — refusing to overwrite"; exit 1; }
 

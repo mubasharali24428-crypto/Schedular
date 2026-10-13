@@ -6,6 +6,7 @@ The scripts are NEVER run against the real repo.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -190,3 +191,48 @@ def test_rollback_restore_core(tmp_path):
         assert con.execute("SELECT id FROM t").fetchone()[0] == 2
     finally:
         con.close()
+
+
+# --- R2.1: restart is a required step; smoke proves the new code is the code answering ---------
+
+def test_deploy_restarts_between_migrate_and_smoke_and_seeds_only_on_request():
+    text = DEPLOY.read_text()
+    assert text.index("manage.py migrate") < text.index('bash -c "$APP_RESTART_CMD"') < text.index("scripts/smoke.sh")
+    assert 'if [ "$SEED_MOCK" -eq 1 ]' in text and "EXPECT_COMMIT=" in text
+
+
+def test_deploy_refuses_without_a_restart_command(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(DEPLOY, tmp_path / "scripts" / "deploy.sh")
+    (tmp_path / ".env").write_text("DJANGO_SECRET_KEY=" + "k" * 40 + "\n")
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh")], capture_output=True,
+                          text=True, env={"PATH": os.environ["PATH"]}, timeout=60)
+    assert proc.returncode == 1 and "APP_RESTART_CMD" in proc.stdout
+    assert not (tmp_path / "backups").exists()
+
+
+@pytest.mark.parametrize("served, expected_ok", [("abc123", True), ("old999", False)])
+def test_smoke_checks_the_commit_the_process_reports(served, expected_ok):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"status": "ok", "commit": served}).encode() if self.path == "/healthz/" else b""
+            self.send_response(302 if self.path == "/publish/" else 200)
+            if self.path == "/publish/":
+                self.send_header("Location", "/accounts/login/")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        env = {"PATH": os.environ["PATH"], "APP_URL": f"http://127.0.0.1:{server.server_port}",
+               "PYTHON": sys.executable, "EXPECT_COMMIT": "abc123"}
+        proc = subprocess.run(["bash", str(SMOKE)], capture_output=True, text=True, env=env, timeout=60)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert (proc.returncode == 0) is expected_ok, proc.stdout + proc.stderr

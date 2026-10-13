@@ -1,6 +1,8 @@
 # Postgres trigger (P65, A1+A5 — 2026-10-02)
 
-> Status: **FIRED** — `DATABASE_URL` env-override path exists in `config/settings.py`.
+> Status: **UNFIRED** — production stays SQLite. The `DATABASE_URL` override exists in
+> `config/settings.py` (CI exercises it) but no migration work is approved; `scripts/backup.sh`
+> exits 3 when `DATABASE_URL` is set until a `pg_dump` path exists.
 > Mirrors the ISSUE-9 pattern (`s11_upgrade_spec` §7): trigger doc FIRST,
 > rehearsal on a copy ONLY after it fires. No pilot running, no scale pain today.
 

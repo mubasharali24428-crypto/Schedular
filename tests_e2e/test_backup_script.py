@@ -69,6 +69,7 @@ BACKUP_ENV_VARS = (
     "BACKUP_KEEP_WEEKLY",
     "BACKUP_PRUNE",
     "BACKUP_LABEL",
+    "DATABASE_URL",
     # Not read by config/settings.py today; scrubbed defensively so a future
     # settings change cannot make one of these reach out of tmp_path.
     "DJANGO_DB_NAME",
@@ -747,6 +748,28 @@ def test_missing_source_database_is_a_skip_not_a_failure(tmp_path):
     assert "no database at" in proc.stdout
     assert _produced(backups) == []
     assert not backups.exists(), "the skip path created a backup directory"
+
+
+# --------------------------------------------------------------------------
+# R2.2 -- owner-only files, and a loud refusal when the app is not on SQLite
+# --------------------------------------------------------------------------
+def test_backup_files_are_owner_only(happy):
+    dest = happy.backups / _produced(happy.backups)[0]
+    assert oct(dest.stat().st_mode & 0o777) == "0o600"
+    assert oct(happy.backups.stat().st_mode & 0o777) == "0o700"
+    assert oct((happy.backups / "LAST_BACKUP.txt").stat().st_mode & 0o777) == "0o600"
+
+
+def test_database_url_set_is_a_failure_not_a_skip(tmp_path):
+    box = _scratch_box(tmp_path)
+    proc = _run_backup(box, box / "absent.sqlite3", box / "backups", DATABASE_URL="postgres://x/y")
+    assert proc.returncode == 3 and "DATABASE_URL" in proc.stdout
+    assert not (box / "backups").exists()
+
+
+def test_dockerignore_keeps_logs_and_rotated_logs_out_of_the_image():
+    lines = (REPO / ".dockerignore").read_text().splitlines()
+    assert "logs/" in lines and "*.log.*" in lines
 
 
 # --------------------------------------------------------------------------
