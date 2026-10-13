@@ -5,7 +5,7 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
 
 ## 2026-10-13 — audit program R0–R4
 
-Tests: 0 collected, full suite green (`pytest tests_e2e/ solver/ ai/ scheduler/ export/`); fast subset
+Tests: 1274 collected, full suite green (`pytest tests_e2e/ solver/ ai/ scheduler/ export/`); fast subset
 (`-m "not slow"`) 83% line+branch coverage.
 
 **Security**
