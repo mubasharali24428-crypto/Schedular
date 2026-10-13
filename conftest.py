@@ -19,7 +19,8 @@ def live_db():
 
     path = Path(__file__).resolve().parent / "db.sqlite3"
     if path.exists():
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        # immutable: a plain read-only open of a WAL-mode DB leaves -wal/-shm files beside it
+        con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
         try:
             migrated = con.execute(
                 "SELECT 1 FROM sqlite_master WHERE name = 'scheduler_room'"
