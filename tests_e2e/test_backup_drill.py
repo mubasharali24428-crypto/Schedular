@@ -5,10 +5,6 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-import pytest
-
-DB = Path(__file__).resolve().parent.parent / "db.sqlite3"
-
 
 def _counts(path: Path) -> dict[str, int]:
     con = sqlite3.connect(path)
@@ -34,13 +30,11 @@ def _published_snapshot(path: Path) -> tuple[int, int]:
         con.close()
 
 
-def test_backup_restore_parity(tmp_path):
-    if not DB.exists():
-        pytest.skip("no dev db.sqlite3 (fresh checkout) — drill needs a seeded DB")
+def test_backup_restore_parity(tmp_path, live_db):
     backup = tmp_path / "db.backup.sqlite3"
     # Quiesce assumption: no writers run during the drill, so a plain file
     # copy is a consistent snapshot (SQLite hot-copy safe when quiescent).
-    shutil.copyfile(DB, backup)  # read-only on the live DB; all writes stay in tmp_path
+    shutil.copyfile(live_db, backup)  # read-only on the live DB; all writes stay in tmp_path
     before = _counts(backup)
     assert before, "backup copy has no tables"
     pub_before, asg_before = _published_snapshot(backup)

@@ -56,13 +56,12 @@ def test_fresh_scratch_db_migrates_from_zero(tmp_path):
     assert run_manage("makemigrations", "--check", "--dry-run", cwd=scratch).returncode == 0
 
 
-def test_prod_copy_migrates_with_row_parity(tmp_path):
+def test_prod_copy_migrates_with_row_parity(tmp_path, live_db):
     scratch = tmp_path / "prod"
     scratch.mkdir()
     make_scratch_tree(scratch)
-    live = os.path.join(os.getcwd(), "db.sqlite3")
-    shutil.copy2(live, scratch / "db.sqlite3")
-    before = row_counts(os.path.join(os.getcwd(), "db.sqlite3"))
+    shutil.copy2(live_db, scratch / "db.sqlite3")
+    before = row_counts(live_db)
     assert sum(before.values()) > 0, "rehearsal needs a seeded DB copy"
     run_manage("migrate", "--noinput", cwd=scratch)
     after = row_counts(scratch / "db.sqlite3")
