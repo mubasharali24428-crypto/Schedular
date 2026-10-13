@@ -9,16 +9,15 @@ DESIGN - why an interface and not a cipher in this file
 -------------------------------------------------------
 Authenticated encryption is the whole requirement, and **the Python standard
 library has no AEAD**: `hashlib` is a hash library, `hmac` is a MAC, `secrets`
-is a CSPRNG. Neither library that would satisfy this is in
-`requirements-lock.txt`, so the AEAD is resolved from a **backend registry** at
-call time:
+is a CSPRNG. The AEAD therefore comes from a third-party library, resolved
+from a **backend registry** at call time:
 
-  1. `cryptography` -> AES-256-GCM
-  2. `nacl` (PyNaCl / libsodium) -> XChaCha20-Poly1305
+  1. `cryptography` -> AES-256-GCM. Declared in `requirements.txt` and
+     `requirements-lock.txt`, so the production image (which installs the lock)
+     has it; `tests_e2e/test_declared_dependencies.py` fails if that lapses.
+  2. `nacl` (PyNaCl / libsodium) -> XChaCha20-Poly1305. An optional alternative,
+     deliberately NOT declared.
 
-Both are importable in the dev environment; **neither is a declared
-dependency**, and the production image (`Dockerfile` stage 1 installs
-`requirements-lock.txt` only, 9 pins, no crypto) therefore has neither.
 `backend_name()` reports which is in use, and `AEADUnavailable` is raised -
 loudly, with the one-line fix in the message - rather than degrading to
 anything hand-rolled. There is no AES/ChaCha/XOR fallback here on purpose: a

@@ -1,4 +1,5 @@
 django>=5.0,<6.0
+cryptography>=42,<51
 django-ninja>=1.0
 openpyxl>=3.1
 ortools>=9.12,<10
