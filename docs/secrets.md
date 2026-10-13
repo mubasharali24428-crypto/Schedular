@@ -39,6 +39,13 @@ configured. Generate values with `openssl rand -hex 32`.
    `SCHED_API_TOKEN` rotation = brief 401 window for old-token callers
    (documented); ERP callers update their config the same maintenance window.
 
+### 4a. API tokens (per-caller)
+
+`python manage.py api_token issue --label <caller> [--user NAME] [--scopes read] [--days N]`
+prints the plaintext once (the DB keeps only sha256). Rotate = issue new, switch the caller,
+`api_token revoke <id>`; `api_token list` shows live/expired/revoked. The legacy shared
+`SCHED_API_TOKEN` has full scopes and rotates only by env + restart (§4) - prefer per-caller tokens.
+
 ## 5. Leak response
 
 A committed secret is BURNED: rotate immediately (§4). Git-history scrub is
