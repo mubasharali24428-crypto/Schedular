@@ -8,6 +8,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  schedule:
+    - cron: "0 3 * * *"   # nightly: the full suite, slow solver-matrix tests included
 
 jobs:
   test:
@@ -44,7 +46,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
       - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py --cov=scheduler --cov=solver --cov=export --cov=ai --cov-fail-under=80
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q --ignore=tests_e2e/test_bench_harness.py ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }} --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
 
   test-postgres:
     name: Django checks + pytest (Postgres)
@@ -87,7 +89,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
       - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py --cov=scheduler --cov=solver --cov=export --cov=ai --cov-fail-under=80
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q --ignore=tests_e2e/test_bench_harness.py ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }} --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
 
   bench:
     name: Solver bench + artifact per push

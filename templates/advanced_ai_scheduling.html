@@ -18,7 +18,7 @@
             <div class="bg-white rounded-lg shadow-md p-6 cursor-pointer hover:shadow-xl transition-shadow"
                  onclick="selectTool('{{ name }}')">
                 <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ name|replace:"_"|" " }}</h3>
+                    <h3 class="text-lg font-semibold text-gray-900">{{ name }}</h3>
                     <span class="px-2 py-1 text-xs font-semibold rounded-full {% if spec.writes_timetable %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">
                         {% if spec.writes_timetable %}WRITES{% else %}READ/PROPOSE{% endif %}
                     </span>

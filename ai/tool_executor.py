@@ -28,6 +28,7 @@ class ToolExecutor:
     def execute_tool_call(self, tool_name: str, args: Dict, user_context: Dict) -> Dict:
         """Execute an AI tool call and return structured result."""
         start_time = time.time()
+        self._current_user_id = user_context.get("user_id")
         
         try:
             # Step 1: Validate tool call
@@ -45,7 +46,7 @@ class ToolExecutor:
             
             # Step 3: Execute AI completion
             prompt = self._build_tool_prompt(tool_name, args, user_context)
-            ai_response = self._call_ai_with_tools(prompt, tool_name, args)
+            ai_response = self._call_ai_with_tools(prompt, tool_name, args, user_context)
             
             # Step 4: Parse and validate results
             parsed_result = self._parse_ai_response(ai_response, tool_spec)
@@ -99,20 +100,20 @@ class ToolExecutor:
         
         return "\n".join(prompt_parts)
     
-    def _call_ai_with_tools(self, prompt: str, tool_name: str, args: Dict) -> str:
-        """Call AI with tool context and get response."""
-        # Get default LLM key for execution
-        from scheduler.services import get_default_llm_credential
-        cred = get_default_llm_credential()
+    def _call_ai_with_tools(self, prompt: str, tool_name: str, args: Dict, user_context: Dict) -> str:
+        """Call AI with tool context and get response, using the requesting user's own key."""
+        from scheduler.models import LLMCredential
+        mine = LLMCredential.objects.filter(user_id=user_context.get("user_id"))
+        cred = mine.filter(is_default=True).first() or mine.first()
         
         if not cred:
-            raise ToolExecutionError("No default LLM key configured")
+            raise ToolExecutionError("No LLM key configured for this user")
         
         # Create provider config
         provider_config = ProviderConfig(
             provider=cred.provider,
             model=cred.model,
-            key=cred.key,
+            api_key=cred.get_api_key(),
             base_url=cred.base_url,
         )
         
@@ -189,7 +190,10 @@ class ToolExecutor:
     def _persist_usage(self, tool_name: str, args: Dict, result: Dict, execution_time: float):
         """Persist tool usage to database for analytics."""
         try:
-            from scheduler.models import ToolUsageLog, User
+            from django.contrib.auth import get_user_model
+            from scheduler.models import ToolUsageLog
+
+            User = get_user_model()
 
             user_id = self._current_user_id
             if user_id:
@@ -207,7 +211,7 @@ class ToolExecutor:
                 result_summary=str(result.get("result", ""))[:500],
             )
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("tool usage row not saved", exc_info=True)
     
     def get_execution_history(self, limit: int = 100) -> List[Dict]:
         """Get recent execution history."""

@@ -73,3 +73,63 @@ def test_drafts_never_reach_a_student(term, admin):
     Assignment.objects.create(version=draft, session_id="CS101-th", day=4, start="16:00", end="17:00", room_id="R101")
     days = [c["day"] for c in admin.get(f"/api/v1/students/{term.id}/").json()["courses"]]
     assert 4 not in days
+
+
+# --- the rest of the student surface: lists, courses, share, "my own" lookup ---------------------
+
+from django.urls import reverse  # noqa: E402
+
+from scheduler.models_version import AppUser  # noqa: E402
+
+
+def test_courses_share_and_list_pages_for_an_admin(term, admin):
+    assert admin.get(reverse("ui:student_courses", args=[term.id])).status_code == 200
+    assert admin.get(reverse("ui:student_share", args=[term.id])).status_code == 200
+    page = admin.get(reverse("ui:student_list") + "?department=CSE&semester=Fall 2026&q=Stu")
+    assert page.status_code == 200 and [s.id for s in page.context["students"]] == [term.id]
+
+
+def test_student_list_page_refuses_non_staff(term):
+    user = get_user_model().objects.create_user("plain")
+    client = Client()
+    client.force_login(user)
+    assert client.get(reverse("ui:student_list")).context["students"] == []
+
+
+def test_a_student_finds_their_own_timetable_by_erp_id_but_a_name_match_alone_is_refused(term):
+    """No route passes student_id=None, so the "my own" lookup is exercised by calling the views.
+    A username that merely equals the student's name is found but not authorized (R0.2): 404."""
+    from django.http import Http404
+    from django.test import RequestFactory
+
+    from scheduler.views_student import student_timetable
+    from scheduler.views_student_api import student_timetable_api
+
+    by_erp = get_user_model().objects.create_user("someone")
+    AppUser.objects.create(user=by_erp, name="x", erp_id="E1")
+    by_name = get_user_model().objects.create_user("Stu")
+    stranger = get_user_model().objects.create_user("nobody")
+
+    def request_for(user):
+        request = RequestFactory().get("/")
+        request.user = user
+        return request
+
+    assert student_timetable_api(request_for(by_erp)).status_code == 200
+    assert student_timetable(request_for(by_erp)).status_code == 200
+    with pytest.raises(Http404):
+        student_timetable_api(request_for(by_name))
+    with pytest.raises(Http404):
+        student_timetable(request_for(by_name))
+    assert student_timetable_api(request_for(stranger)).status_code == 404  # no record at all
+
+
+def test_list_api_filters_for_admin(term, admin):
+    data = admin.get("/api/v1/students/?department=CSE&q=R1").json()
+    assert data["count"] == 1 and admin.get("/api/v1/students/?department=MECH").json()["count"] == 0
+
+
+def test_courses_api_groups_by_course(term, admin):
+    data = admin.get(f"/api/v1/students/{term.id}/courses/").json()
+    assert [c["course"] for c in data["courses"]] == ["Algorithms", "Algorithms Lab"]
+    assert data["courses"][0]["sections"] == ["S1"] and data["courses"][0]["teachers"] == ["Dr A"]

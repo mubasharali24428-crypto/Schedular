@@ -1,6 +1,6 @@
 # Scheduler — gap analysis & roadmap (read-only audit, 2026-10-13)
 
-> **Status (2026-10-13): Phase R0 is done — see §7.** R1–R5 are proposals; none starts until the owner approves a phase.
+> **Status (2026-10-13): R0–R4 done — see §7.** R5 is human-owned.
 > The audit itself changed nothing in the repo. Its throwaway probe tests lived outside the repo; each one that guards a fix is now a real test (named in §7).
 
 ## 0. Scope, substitutions, limits
@@ -163,3 +163,25 @@ From the project's own docs: LLM tools only — **the LLM never writes the timet
 ## 6. Rough sizing
 
 R0 ≈ 1–2 days · R1 ≈ 3 · R2 ≈ 2 · R3 ≈ 3 · R4 ≈ 3–4 → **≈ 12–14 working days** of engineering, excluding R5 (human-gated). If you only have time for one thing: **R0**.
+
+## 7. Execution status (2026-10-13)
+
+R0–R4 are implemented, one commit per phase batch (`git log r0-secure-baseline`). R5 is untouched (human-owned).
+
+| Item | State | Deviation from the plan |
+|---|---|---|
+| R0.1–R0.5 | done | bundle at `~/scheduler-r0.bundle`; no remote yet |
+| R1.1 | done | CSRF enforced, shims deleted; **no token path** added (no programmatic client exists) |
+| R1.2 | done, reduced | approve records the decision only; **does not create a draft** (a tool result has no defined mapping to repair events). Needs a product decision if wanted |
+| R1.3 | done (deleted) | the async checkbox *was* in a shipped template; removed with it |
+| R1.4 | done | CLI only, no admin page |
+| R1.5 | done | 19 sites -> `ai.errors.server_error` |
+| R2.1–R2.3 | done | healthz now reports `commit`; bench gate uses baseline at a blind 100% tolerance; **CI has never run** |
+| R2.4 | partial | graceful-timeout 30 -> 60; the kill-during-publish drill is **not run** |
+| R3.1 | done | also fixed F-23 class bugs (tool executor, chat, usage log, advanced page) |
+| R3.2–R3.3 | done | slow marker on 5 modules (~300 s of 365 s) |
+| R4.1–R4.4 | done | audit chain detects, cannot prevent; SQLite now uses IMMEDIATE transactions |
+
+New open findings: F-23 `ai/assistant_api.py` URLs are never routed and `templates/ai_assistant.html` calls
+`/ai/tools/`, `/ai/proposals/`, `/ai/chat/` (all 404): wire it or delete it. The dev `db.sqlite3` needs
+`manage.py migrate` (0021).

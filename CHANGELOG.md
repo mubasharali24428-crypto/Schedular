@@ -5,6 +5,9 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
 
 ## 2026-10-13 — audit program R0–R4
 
+Tests: 0 collected, full suite green (`pytest tests_e2e/ solver/ ai/ scheduler/ export/`); fast subset
+(`-m "not slow"`) 83% line+branch coverage.
+
 **Security**
 - Student records need auth and object-level authorization; anonymous reads are gone (R0.2, F-01).
 - Fail closed by default: `DJANGO_DEBUG` defaults off and the deploy smoke proves the gate is on (R0.4, F-04).
@@ -24,6 +27,10 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
 - Enhanced CSV/PDF export prints real course, teacher, room type and block length (R3.1, F-08).
 - Two latent `NameError`s removed; CI gates on undefined names (R0.5, F-06).
 - `cryptography` declared; CI installs the lock (R0.3, F-03).
+
+- AI assistant paths that never worked, found while testing them: tool execution (missing credential
+  helper, wrong `ProviderConfig` kwarg), the chat view (`cred.reasoning`), usage logging (bad `User`
+  import, silently swallowed), and the advanced-AI page (`replace` template filter does not exist).
 
 **Removed**
 - AI async-job mode and the in-process tool-result cache (per-worker state, R1.3, F-07).

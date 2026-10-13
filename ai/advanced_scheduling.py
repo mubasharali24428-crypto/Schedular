@@ -10,6 +10,12 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 import time
 
+# Load-bearing, despite looking unused: ai.tools merges this module's tools into its registry
+# inside try/except ImportError. This import is circular, so when ai.tools is imported first it
+# raises ImportError and the merge is skipped, which keeps the assistant registry at its 5 tools
+# (tests pin that). Removing it silently changes the registry to 12.
+from ai.tools import validate_tool_call  # noqa: F401,E402
+
 
 
 def time_to_minutes(hhmm: str) -> int:

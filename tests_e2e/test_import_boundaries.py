@@ -17,7 +17,7 @@ ALLOWED = {
     "ai/demo.py": {"solver"},
     "ai/errors.py": {"django", "scheduler"},   # request_id for the error envelope
     "ai/proposal_manager.py": {"django"},      # owns the Proposal model
-    "ai/tool_executor.py": {"scheduler"},
+    "ai/tool_executor.py": {"django", "scheduler"},  # user lookup for the usage log
     "export/audit_retention.py": {"django"},
     "export/weekly_email.py": {"django"},
 }

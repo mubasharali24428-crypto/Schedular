@@ -29,6 +29,8 @@ omit = ["*/migrations/*", "*/tests*", "*test*.py", "*/conftest.py"]
 branch = true
 
 [tool.coverage.report]
+# Drill tests copy the repo into tmp dirs and run it there; measure only this checkout.
+include = ["scheduler/*", "solver/*", "export/*", "ai/*"]
 fail_under = 80
 show_missing = true
 

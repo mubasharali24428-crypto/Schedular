@@ -226,12 +226,12 @@ def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
             ProviderConfig(
                 provider=cred.provider,
                 model=cred.model,
-                key=key,
+                api_key=key,
                 base_url=cred.base_url,
             ),
             system_prompt,
             question[:200_000],  # Limit question length
-            reasoning=bool(cred.reasoning),
+            reasoning=bool(data.get("reasoning")),
         )
         
         return JsonResponse({
