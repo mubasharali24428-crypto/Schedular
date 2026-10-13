@@ -217,7 +217,7 @@ def test_profiler_recommends_relaxation_for_high_conflicts():
 
 def test_profiler_benchmark_suite_runs():
     """Benchmark suite produces profiles for multiple cases."""
-    from solver.profile import get_profiles, run_benchmark_suite
+    from solver.profile import run_benchmark_suite
 
     get_profiles().clear()
     profiles = run_benchmark_suite()

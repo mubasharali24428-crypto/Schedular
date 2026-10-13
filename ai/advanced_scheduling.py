@@ -492,7 +492,6 @@ def analyze_room_patterns(assignments: List[Dict], filter_id: str = None) -> Lis
     if not assignments:
         return patterns
 
-    from collections import defaultdict
     from scheduler.models import Session as SessionModel, Room as RoomModel
 
     session_map = {s.code: s for s in SessionModel.objects.all()}
@@ -555,7 +554,6 @@ def analyze_teacher_patterns(assignments: List[Dict], filter_id: str = None) -> 
     if not assignments:
         return patterns
 
-    from collections import defaultdict
     from scheduler.models import Session as SessionModel
 
     session_map = {s.code: s for s in SessionModel.objects.all()}

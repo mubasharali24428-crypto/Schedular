@@ -116,7 +116,6 @@ def test_status_includes_advanced_tools(factory):
 @pytest.mark.django_db
 def test_cache_is_cleared():
     """Cache can be cleared between test runs."""
-    from ai import advanced_scheduling as adv
 
     adv.clear_cache()
     # Cache should be empty now
@@ -126,7 +125,6 @@ def test_cache_is_cleared():
 @pytest.mark.django_db
 def test_cache_returns_different_results_for_different_args():
     """Caching respects argument differences."""
-    from ai import advanced_scheduling as adv
 
     adv.clear_cache()
 
@@ -171,7 +169,6 @@ def test_async_execution(factory):
 def test_async_status_endpoint(factory):
     """GET /ai/async/ returns job status."""
     from ai.assistant_api import ai_assistant_async_status
-    from ai import advanced_scheduling as adv
     import uuid
 
     job_id = str(uuid.uuid4())[:8]
@@ -189,7 +186,6 @@ def test_async_status_endpoint(factory):
 @pytest.mark.django_db
 def test_tool_result_caching():
     """Verify that advanced tool results are cached."""
-    from ai import advanced_scheduling as adv
 
     # Clear cache first to ensure clean state
     adv.clear_cache()

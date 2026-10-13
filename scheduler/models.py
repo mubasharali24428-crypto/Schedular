@@ -4,6 +4,7 @@ Enhanced with OfficialLabWindow model for official lab schedule support.
 """
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"))

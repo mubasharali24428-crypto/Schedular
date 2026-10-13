@@ -49,7 +49,6 @@ def test_is_enabled_via_environment():
 
 
 def test_require_enabled():
-    from scheduler.flags import _DEFAULT_FLAGS
     for flag, val in _DEFAULT_FLAGS.items():
         if val:
             require(flag)

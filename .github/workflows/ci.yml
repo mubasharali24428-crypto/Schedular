@@ -30,6 +30,13 @@ jobs:
           pip install -r requirements-lock.txt
           pip install pytest-cov==6.0.0
 
+      # Undefined names, shadowed definitions and syntax errors are runtime bugs the suite
+      # can miss: two NameErrors sat in code no test executed (audit findings F-05/F-06).
+      - name: Lint (undefined names, redefinitions, syntax errors)
+        run: |
+          pip install ruff==0.16.10
+          ruff check --select F821,F811,E9 scheduler solver ai export config tests_e2e
+
       - name: Django system check
         run: python manage.py check
 
