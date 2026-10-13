@@ -859,6 +859,22 @@ def export_ics_subscribed(request, token):
 # =============================================================================
 # ENHANCED EXPORT (Phase 2)
 # =============================================================================
+def _enrich_rows(rows: list) -> list:
+    """Add course / teacher / room_type to solver-shaped rows (they carry only codes).
+
+    The enhanced exports used to print blank course and teacher and call every block
+    "theory"; the data lives on Session and Room, joined here by code.
+    """
+    sessions = {s.code: s for s in Session.objects.filter(code__in={r["session_id"] for r in rows})}
+    room_types = dict(Room.objects.filter(code__in={r["room_id"] for r in rows}).values_list("code", "type"))
+    return [
+        {**r, "course": sessions[r["session_id"]].course if r["session_id"] in sessions else "",
+         "teacher": (sessions[r["session_id"]].teacher or "") if r["session_id"] in sessions else "",
+         "room_type": room_types.get(r["room_id"], "theory")}
+        for r in rows
+    ]
+
+
 def export_pdf_enhanced(request):
     """Enhanced professional PDF export with analytics."""
     label, saved = _saved_assignments()
@@ -876,7 +892,7 @@ def export_pdf_enhanced(request):
     from export.enhanced import build_professional_pdf_html
     
     html_content = build_professional_pdf_html(
-        saved,
+        _enrich_rows(saved),
         version=label,
         department=department,
         semester=semester,
@@ -925,10 +941,11 @@ def export_enhanced_csv(request):
             })
         result = solve_current(payload)
         saved = result["assignments"]
+        label = "draft"  # live solve, nothing published: say so in the filename
     
     from export.enhanced import build_enhanced_csv
     
-    csv_content = build_enhanced_csv(saved, version=label)
+    csv_content = build_enhanced_csv(_enrich_rows(saved), version=label)
     audit("export", "Timetable", "enhanced-csv", f"{len(saved)} rows")
     response = HttpResponse(csv_content, content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="timetable-{label}-enhanced.csv"'

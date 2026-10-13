@@ -17,8 +17,8 @@ from django.urls import reverse
 from scheduler.models import Session, Student, StudentEnrollment
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
-from scheduler.reschedule_api import published_version, RescheduleError
 from scheduler.services import department_scope
+from scheduler.student_timetable import student_timetable_data
 
 
 @login_required
@@ -62,66 +62,7 @@ def student_timetable(request: HttpRequest, student_id: int = None) -> HttpRespo
     if not AppUser.can_view_student(request.user, student):
         raise Http404  # a hidden row looks exactly like a missing one
 
-    # Get student's enrolled courses
-    enrollments = StudentEnrollment.objects.filter(
-        student=student,
-        is_active=True
-    ).select_related('section', 'session')
-    
-    # Get the published version for the student's semester/department
-    try:
-        version = published_version(student.semester, student.department)
-    except RescheduleError:
-        version = None
-    
-    # Build timetable data
-    courses = []
-    timetable = []
-    
-    if version:
-        # Get assignments for the student's enrolled sessions
-        enrolled_session_ids = set(
-            enrollments.values_list('session_id', flat=True)
-        )
-        
-        assignments = version.assignments.filter(
-            session_id__in=enrolled_session_ids
-        ).select_related('session', 'room')
-        
-        for assignment in assignments:
-            session = assignment.session
-            room = assignment.room
-            
-            course_data = {
-                "session_id": session.id,
-                "session_code": session.code,
-                "course": session.course,
-                "teacher": session.teacher,
-                "duration_min": session.duration_min,
-                "day": assignment.day,
-                "start": assignment.start,
-                "end": assignment.end,
-                "room": room.code if room else None,
-                "room_type": room.type if room else None,
-                "part_index": assignment.part_index,
-            }
-            courses.append(course_data)
-            
-            # Group by day for timetable view
-            day_name = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][assignment.day]
-            timetable.append({
-                "day": assignment.day,
-                "day_name": day_name,
-                "start": assignment.start,
-                "end": assignment.end,
-                "course": session.course,
-                "teacher": session.teacher,
-                "room": room.code if room else "TBD",
-                "room_type": room.type if room else "theory",
-            })
-    
-    # Sort timetable by day and start time
-    timetable.sort(key=lambda x: (x["day"], x["start"]))
+    version, courses, timetable = student_timetable_data(student)
     
     # Check if user can edit (admin/teacher)
     can_edit = request.user.is_staff or request.user.is_superuser

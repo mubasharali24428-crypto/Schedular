@@ -56,6 +56,14 @@ def build_professional_pdf_html(assignments: List[Dict], version: str = "draft",
     )
 
 
+def _block_minutes(a: Dict) -> int:
+    """Length of the placed block from its own start/end (a 90- or 120-min session is not 60)."""
+    try:
+        return time_to_minutes(a["end"]) - time_to_minutes(a["start"])
+    except (KeyError, ValueError):
+        return 60
+
+
 def normalize_assignments(assignments: List[Dict]) -> List[Dict]:
     """Normalize assignment rows to standard shape."""
     normalized = []
@@ -72,7 +80,7 @@ def normalize_assignments(assignments: List[Dict]) -> List[Dict]:
             "end": a.get("end", ""),
             "room": a.get("room", a.get("room_id", "")),
             "room_type": a.get("room_type", "theory"),
-            "duration_min": a.get("duration_min", 60),
+            "duration_min": a.get("duration_min") or _block_minutes(a),
             "part_index": a.get("part_index", 0),
         })
     return normalized
