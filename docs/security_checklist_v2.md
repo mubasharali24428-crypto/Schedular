@@ -27,6 +27,10 @@ Dependency audit: `pip-audit -r requirements.txt` → **no known vulnerabilities
 | 15 | Tool usage logged to audit table (ToolUsageLog) | `ToolUsageLog` model + executor logging |
 | 16 | Async tool execution with job tracking | `ai_assistant_async_status` endpoint |
 
+## R0 additions (2026-10-13)
+
+| 17 | Student records are personal data: readable only by an admin, an HOD of the student's department, or the student themself (`AppUser.can_view_student`); anyone else gets 404 (hidden == missing), an anonymous API caller 401 | `scheduler/test_student_authz.py` |
+
 ## Open / human-owned
 
 - Contrast ratios + real-device touch targets (P82/P83 human checks at pilot).

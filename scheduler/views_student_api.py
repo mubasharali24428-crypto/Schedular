@@ -5,21 +5,37 @@ REST API for student-facing timetable access and ERP integration.
 
 from __future__ import annotations
 
+from functools import wraps
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import HttpRequest, JsonResponse
+from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from scheduler.models import Student, StudentEnrollment
 from scheduler.models_section import Section
-from scheduler.models_version import TimetableVersion
+from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.reschedule_api import published_version
 
 
-@csrf_exempt
+def _api_login_required(view):
+    """401 JSON for an anonymous caller.
+
+    `/api/` is exempt from the session gate (the Ninja API carries its own token auth), so
+    these views must authenticate themselves -- and before they look anything up, so a
+    stranger cannot probe which ids exist.
+    """
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"success": False, "error": "Authentication required"}, status=401)
+        return view(request, *args, **kwargs)
+    return wrapped
+
+
 @require_http_methods(["GET"])
+@_api_login_required
 def student_timetable_api(request: HttpRequest, student_id: int = None) -> JsonResponse:
     """Get student's timetable data.
     
@@ -49,6 +65,9 @@ def student_timetable_api(request: HttpRequest, student_id: int = None) -> JsonR
                 "error": "No student record found"
             }, status=404)
     
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
+
     # Get student's enrolled courses
     enrollments = StudentEnrollment.objects.filter(
         student=student,
@@ -124,8 +143,8 @@ def student_timetable_api(request: HttpRequest, student_id: int = None) -> JsonR
     })
 
 
-@csrf_exempt
 @require_http_methods(["GET"])
+@_api_login_required
 def student_list_api(request: HttpRequest) -> JsonResponse:
     """Get list of students with optional filtering."""
     if not (request.user.is_staff or request.user.is_superuser):
@@ -162,11 +181,13 @@ def student_list_api(request: HttpRequest) -> JsonResponse:
     })
 
 
-@csrf_exempt
 @require_http_methods(["GET"])
+@_api_login_required
 def student_courses_api(request: HttpRequest, student_id: int) -> JsonResponse:
     """Get student's enrolled courses with detailed information."""
     student = get_object_or_404(Student, id=student_id)
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
     
     # Get enrollments with related data
     enrollments = StudentEnrollment.objects.filter(

@@ -16,7 +16,7 @@ from django.urls import reverse
 
 from scheduler.models import Session, Student, StudentEnrollment
 from scheduler.models_section import Section
-from scheduler.models_version import TimetableVersion
+from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.reschedule_api import published_version, RescheduleError
 from scheduler.services import department_scope
 
@@ -59,6 +59,9 @@ def student_timetable(request: HttpRequest, student_id: int = None) -> HttpRespo
                 "can_edit": False,
             })
     
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
+
     # Get student's enrolled courses
     enrollments = StudentEnrollment.objects.filter(
         student=student,
@@ -182,6 +185,8 @@ def student_list(request: HttpRequest) -> HttpResponse:
 def student_courses(request: HttpRequest, student_id: int) -> HttpResponse:
     """Student's enrolled courses with detailed information."""
     student = get_object_or_404(Student, id=student_id)
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
     
     # Get enrollments with related data
     enrollments = StudentEnrollment.objects.filter(
@@ -221,6 +226,8 @@ def student_courses(request: HttpRequest, student_id: int) -> HttpResponse:
 def student_schedule_share(request: HttpRequest, student_id: int) -> HttpResponse:
     """Generate shareable link for student's timetable."""
     student = get_object_or_404(Student, id=student_id)
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
     
     # Generate share token (in production, this would be a secure token)
     # For now, just use the student ID

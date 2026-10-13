@@ -208,5 +208,29 @@ class AppUser(models.Model):
         target = dept or ""
         return bool(viewer_dept) and bool(target) and viewer_dept == target
 
+    @classmethod
+    def can_view_student(cls, user, student) -> bool:
+        """Read gate for one Student row (name, e-mail, roll number, ERP id: personal data).
+
+        admin -> True. hod -> True iff the viewer's department equals the student's.
+        Anyone else -> True only for their own record: the viewer's linked
+        AppUser.erp_id equals student.erp_id. Unlike can_view_department, a teacher is
+        NOT admitted by department -- this row is about a person, not a department.
+        Anonymous/None/unknown role, a missing student, or a blank ERP id on either
+        side -> False. Callers answer a refusal with 404 (a hidden row looks exactly
+        like a missing one), the same convention as can_view_request.
+        """
+        role = cls._viewer_role(user)
+        if not role or student is None:
+            return False
+        if role == "admin":
+            return True
+        if role == "hod":
+            viewer_dept = cls._viewer_department(user)
+            if viewer_dept and viewer_dept == student.department:
+                return True
+        own = cls.objects.filter(user=user).values_list("erp_id", flat=True).first() or ""
+        return bool(own) and own == student.erp_id
+
     def __str__(self) -> str:
         return f"{self.name}:{self.role}"
