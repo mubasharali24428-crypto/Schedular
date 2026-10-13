@@ -12,7 +12,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 
 TABLES = ("scheduler_room", "scheduler_session", "scheduler_section",
           "scheduler_timetableversion", "scheduler_assignment",

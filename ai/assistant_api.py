@@ -7,8 +7,7 @@ This provides the HTTP interface for the AI assistant UI.
 from __future__ import annotations
 
 import json
-from typing import Dict, Any, List
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -31,7 +30,7 @@ from ai.proposal_manager import (
 @require_http_methods(["GET", "POST"])
 def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
     """Get available AI tools and their specifications."""
-    from ai.tools import names, describe, spec
+    from ai.tools import names, spec
 
     if request.method == "GET":
         # Return combined tool registry (Phase 1 + Phase 2)
@@ -110,7 +109,7 @@ def ai_assistant_tools(request: HttpRequest) -> JsonResponse:
                 "phase": 1,
             })
             
-        except Exception as e:
+        except Exception:
             return server_error("Tool execution failed")
 @require_http_methods(["GET", "POST", "PUT", "DELETE"])
 def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> JsonResponse:
@@ -194,7 +193,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
                 }
             })
             
-        except Exception as e:
+        except Exception:
             return server_error("Failed to create proposal")
     
     elif request.method == "PUT":
@@ -235,7 +234,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
                 }
             })
             
-        except Exception as e:
+        except Exception:
             return server_error("Failed to review proposal")
     
     elif request.method == "DELETE":
@@ -250,7 +249,7 @@ def ai_assistant_proposals(request: HttpRequest, proposal_id: int = None) -> Jso
                 "message": "Proposal deleted"
             })
             
-        except Exception as e:
+        except Exception:
             return server_error("Failed to delete proposal")
 
 
@@ -280,7 +279,7 @@ def ai_assistant_status(request: HttpRequest) -> JsonResponse:
             "recent_executions": execution_history,
         })
     
-    except Exception as e:
+    except Exception:
         return server_error("Failed to get status")
 @require_http_methods(["POST"])
 def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
@@ -296,7 +295,7 @@ def ai_assistant_cleanup(request: HttpRequest) -> JsonResponse:
             "message": f"Cleaned up {count} expired proposals"
         })
     
-    except Exception as e:
+    except Exception:
         return server_error("Failed to cleanup")
 
 
@@ -322,7 +321,7 @@ def ai_assistant_profile(request: HttpRequest) -> JsonResponse:
             "recommendations": recommendations,
         })
 
-    except Exception as e:
+    except Exception:
         return server_error("Failed to get profile")
 
 

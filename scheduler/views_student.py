@@ -14,10 +14,8 @@ from django.http import HttpRequest, HttpResponse, Http404
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
-from scheduler.models import Session, Student, StudentEnrollment
-from scheduler.models_section import Section
-from scheduler.models_version import AppUser, TimetableVersion
-from scheduler.services import department_scope
+from scheduler.models import Student, StudentEnrollment
+from scheduler.models_version import AppUser
 from scheduler.student_timetable import student_timetable_data
 
 

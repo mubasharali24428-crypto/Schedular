@@ -136,6 +136,9 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
             "OPTIONS": {
                 "init_command": "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;",
+                # Take the write lock at BEGIN (waiting up to busy_timeout) instead of failing on a
+                # read->write upgrade; this is also what serialises the audit hash chain (R4.1).
+                "transaction_mode": "IMMEDIATE",
             },
             "TEST": {
                 "NAME": ":memory:",

@@ -9,11 +9,10 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from ai.tools import TOOLS, validate_tool_call
 from ai.providers import ProviderConfig, complete
-from scheduler.models import Session
 from ai.proposal_manager import Proposal, ProposalStatus
 
 

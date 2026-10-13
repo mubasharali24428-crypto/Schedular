@@ -21,6 +21,24 @@ curl -H "Authorization: Bearer $SCHED_API_TOKEN" \
   `[{session, day, start, end, room, substitute_teacher|null}]`;
   unknown term → 404, never 500.
 
+## Student endpoints (session auth)
+
+`/api/v1/students/` is exempt from the login gate but authenticates itself: anonymous -> 401.
+Admin sees every student, an HOD their own department, a student only their own record
+(linked `AppUser.erp_id`); everyone else gets 404, the same as a missing id.
+
+- `GET /api/v1/students/` (admin only) -> `{students, count}`
+- `GET /api/v1/students/{id}/` -> `{student, courses, timetable, version}` for the published
+  version of the student's term (empty lists when nothing is published; drafts never appear)
+- `GET /api/v1/students/{id}/courses/` -> enrolled courses grouped by course
+
+## AI endpoints (browser session only)
+
+`/ai/advanced/api/list/` (GET) and `/ai/advanced/api/tools/` (POST `{tool_name, args}`) need a
+logged-in `admin`/`hod` session and a CSRF token. Failures return `{success:false, error,
+request_id}`; the exception text is in the server log under that id. There is no token or
+`X-API-Key` path, and no async mode. Proposals are advisory; approving one applies nothing.
+
 ## Versioning
 
 Additive changes need no version bump; breaking changes ship a new major

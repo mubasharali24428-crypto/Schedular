@@ -7,16 +7,15 @@ from __future__ import annotations
 
 from functools import wraps
 
-from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from scheduler.models import Student, StudentEnrollment
-from scheduler.models_section import Section
-from scheduler.models_version import AppUser, TimetableVersion
+from scheduler.models_version import AppUser
 from scheduler.student_timetable import student_timetable_data
+from django.urls import path
 
 
 def _api_login_required(view):
@@ -179,7 +178,6 @@ def student_courses_api(request: HttpRequest, student_id: int) -> JsonResponse:
 
 
 # URL configuration for student API
-from django.urls import path
 
 student_api_urls = [
     path("students/", student_list_api, name="student_list_api"),

@@ -1,6 +1,5 @@
 """A2 S5c verify — multi-objective Pareto frontier."""
 
-import pytest
 from solver import gen, solver
 
 

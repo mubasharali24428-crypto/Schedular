@@ -6,7 +6,6 @@ Used by import_rooms, import_sessions, and other future import commands.
 """
 from __future__ import annotations
 
-from collections import OrderedDict
 
 
 def validate_import_schema(fieldnames: list, expected_header: list, extra_ok: bool = False) -> str:

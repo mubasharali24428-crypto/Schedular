@@ -6,11 +6,8 @@ This is the workflow layer that connects AI outputs to user review and execution
 
 from __future__ import annotations
 
-import json
-import time
 from enum import Enum
-from typing import Any, Dict, List, Optional
-from datetime import datetime
+from typing import Dict, List, Optional
 
 from django.db import models
 from django.utils import timezone
@@ -91,7 +88,6 @@ class ProposalManager:
     def create(proposal_data: Dict) -> Proposal:
         """Create a new proposal from AI tool execution."""
         # Import here to avoid circular import
-        from ai.tool_executor import execute_tool
         
         # Calculate expiration (24 hours from creation)
         expires_at = timezone.now() + timezone.timedelta(hours=24)
@@ -171,7 +167,6 @@ class ProposalManager:
     @staticmethod
     def get_stats() -> Dict:
         """Get proposal management statistics."""
-        from django.db.models import Count
         
         stats = {
             "total": Proposal.objects.count(),

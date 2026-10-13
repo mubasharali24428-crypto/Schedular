@@ -209,8 +209,8 @@ class LLMCredential(models.Model):
         """
         if self.api_key and not crypto.looks_like_envelope(self.api_key):
             raise crypto.PlaintextRejected(
-                f"LLMCredential.api_key holds a plaintext value; assign through "
-                f"set_api_key() (which encrypts it) instead of writing the column "
-                f"directly. See scheduler/crypto.py."
+                "LLMCredential.api_key holds a plaintext value; assign through "
+                "set_api_key() (which encrypts it) instead of writing the column "
+                "directly. See scheduler/crypto.py."
             )
         return super().save(*args, **kwargs)

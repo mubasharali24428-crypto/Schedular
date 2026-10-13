@@ -8,10 +8,8 @@ recommendations.
 from __future__ import annotations
 
 import time
-import json
-from typing import Dict, List, Tuple, Optional, Any
+from typing import Dict, List
 from collections import defaultdict
-from functools import wraps
 
 
 _PROFILES: Dict[str, Dict] = {}
@@ -121,7 +119,6 @@ def get_profiles() -> Dict[str, Dict]:
 def run_benchmark_suite() -> Dict:
     """Run the full benchmark suite and return combined profiles."""
     from solver import gen
-    from solver.engine import solve_current
 
     seeds = [41, 99, 1234, 555]
     sizes = ["small", "medium"]
@@ -147,7 +144,6 @@ def run_benchmark_suite() -> Dict:
 
 def get_constraint_analysis(solver_state) -> Dict:
     """Analyze solver state for constraint-level statistics."""
-    from solver.grid import overlaps
 
     analysis = {
         "hard_violations_by_type": defaultdict(int),

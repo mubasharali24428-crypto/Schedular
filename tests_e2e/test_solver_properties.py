@@ -16,6 +16,8 @@ from solver.gen import instance
 
 from tests_e2e.test_generated_matrix import _hard_violations
 
+pytestmark = pytest.mark.slow  # R3.3: excluded by `-m "not slow"`; CI nightly runs everything
+
 FUZZ_SMALL = list(range(100, 150))  # 50 small instances (~3s total)
 FUZZ_MEDIUM = list(range(200, 205))  # 5 medium instances (~11s total)
 

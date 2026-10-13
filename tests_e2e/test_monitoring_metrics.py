@@ -37,7 +37,6 @@ class TestHealthMetrics:
 
         # Temporarily break the DB
         from django.db import connection
-        orig = connection.cursor
         monkeypatch.setattr(connection, "cursor", lambda *a, **kw: raise_error())
 
         response = metrics(request)

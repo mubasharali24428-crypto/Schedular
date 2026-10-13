@@ -88,7 +88,7 @@
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
 - [x] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R5 done 2026-09-30/10-01 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`, `1b7d92d`)**; R-chain complete, next P09 (E0)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
-- [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite: **824 passed** (core) + 68 new tests.
+- [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite green at the time; current counts live in `CHANGELOG.md`.
 
 ## Handoff Notes
 

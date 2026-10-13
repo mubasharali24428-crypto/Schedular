@@ -9,7 +9,6 @@ from django.db import transaction
 
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_section import Section
-from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
 from scheduler.dept_seed import (
     ROOMS, SECTIONS, TEACHERS, SEMESTER, DEPARTMENT,

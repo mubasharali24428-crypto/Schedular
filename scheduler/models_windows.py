@@ -3,7 +3,6 @@
 Enhanced to support both MOCK and official lab schedules with department/semester specificity.
 """
 from django.db import models
-from django.utils import timezone
 class RoomWindow(models.Model):
     room = models.ForeignKey("scheduler.Room", on_delete=models.CASCADE, related_name="window_rows")
     days = models.JSONField(default=list)  # 0=Mon..6=Sun

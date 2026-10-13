@@ -10,6 +10,8 @@ from solver.samples import SAMPLES, dump, load_request
 from solver.solver import solve
 from solver.types import ContractError
 
+pytestmark = pytest.mark.slow  # R3.3: excluded by `-m "not slow"`; CI nightly runs everything
+
 
 def _req() -> dict:
     return gen.instance(seed=41, size="small")

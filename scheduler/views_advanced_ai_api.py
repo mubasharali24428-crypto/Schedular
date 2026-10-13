@@ -7,11 +7,12 @@ optimization, and semester-wide planning.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from ai import advanced_scheduling as adv
+from django.urls import path
+from ai.errors import server_error
 
 
 @require_http_methods(["GET"])
@@ -34,7 +35,7 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")
         args = data.get("args", {})
-        user_context = data.get("user_context", {})
+        data.get("user_context", {})
         
         if not tool_name:
             return JsonResponse({
@@ -63,13 +64,11 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
             "execution_time": result.get("execution_time", 0),
         })
         
-    except Exception as e:
+    except Exception:
         return server_error("Tool execution failed")
 
 
 # URL configuration for advanced AI API
-from django.urls import path
-from ai.errors import server_error
 
 advanced_ai_api_urls = [
     path("tools/list/", list_advanced_tools, name="list_advanced_tools"),

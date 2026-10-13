@@ -7,18 +7,14 @@ This connects the AI assistant to the existing scheduling system.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
-from django.contrib import messages
+from typing import Dict
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.http import require_http_methods
+from django.shortcuts import render
 
-from ai.tool_executor import execute_tool, get_tool_status
+from ai.tool_executor import execute_tool
 from ai.proposal_manager import (
-    create_proposal,
     get_pending_proposals,
     review_proposal,
-    get_proposal_stats,
     ProposalStatus
 )
 from scheduler.models import LLMCredential
@@ -26,7 +22,8 @@ from scheduler.services import decrypt_llm_key
 from ai.providers import complete, ProviderConfig
 from ai.prompts import system_prompt as get_system_prompt
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.urls import path
+from ai.errors import server_error
 
 
 @login_required
@@ -61,7 +58,7 @@ def handle_tool_execution(request: HttpRequest) -> HttpResponse:
                 "error": f"Unknown action: {action}"
             }, status=400)
             
-    except Exception as e:
+    except Exception:
         return server_error("Request processing failed")
 def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
     """Execute an AI tool and create proposal."""
@@ -100,7 +97,7 @@ def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
                 "error": f"Tool execution failed: {result.get('errors', ['Unknown error'])[0]}"
             }, status=400)
             
-    except Exception as e:
+    except Exception:
         return server_error("Tool execution error")
 
 
@@ -134,7 +131,7 @@ def execute_advanced_tool_handler(request: HttpRequest, data: Dict) -> JsonRespo
             "execution_time": result.get("execution_time", 0),
         })
 
-    except Exception as e:
+    except Exception:
         return server_error("Advanced tool execution error")
 
 
@@ -191,7 +188,7 @@ def review_proposal_handler(request: HttpRequest, data: Dict) -> JsonResponse:
             }
         })
         
-    except Exception as e:
+    except Exception:
         return server_error("Failed to review proposal")
 def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
     """Handle AI chat requests."""
@@ -242,7 +239,7 @@ def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
             "response": response,
         })
         
-    except Exception as e:
+    except Exception:
         return server_error("Chat response failed")
 def get_ai_assistant_context(request: HttpRequest) -> Dict:
     """Get context for AI assistant template."""
@@ -306,8 +303,6 @@ def get_assistant_stats(user_id: int) -> Dict:
         "success_rate": user_success_rate,
     }
 # URL patterns for AI assistant views
-from django.urls import path
-from ai.errors import server_error
 
 ai_assistant_patterns = [
     path("ai/", ai_assistant, name="ai_assistant"),

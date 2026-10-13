@@ -7,7 +7,6 @@ machinery. Every item is a command or a named test — no judgment calls.
 
 - [ ] `python manage.py check --deploy` clean under prod env (P85 pin covers it)
 - [ ] `python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q` green
-       (known: 2 pre-existing `test_bulk_events` seed-drift failures — see handoff)
 - [ ] Bench guard green: `pytest tests_e2e/test_bench_harness.py -q` (P77)
 - [ ] Migration rehearsal: `pytest tests_e2e/test_migration_rehearsal.py -q` (P86)
 - [ ] Rollback drill: `pytest tests_e2e/test_rollback_drill.py -q` (P87)

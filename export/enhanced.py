@@ -8,8 +8,7 @@ HTML (browser prints to PDF); analytics computed from existing data.
 from __future__ import annotations
 
 import html
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Dict, List
 
 
 def time_to_minutes(hhmm: str) -> int:
@@ -90,7 +89,6 @@ def compute_schedule_analytics(rows: List[Dict]) -> Dict:
     """Compute schedule analytics from assignments."""
     from collections import defaultdict
     
-    day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     
     analytics = {
         "total_hours": 0,
@@ -261,7 +259,7 @@ def generate_professional_pdf_html(rows: List[Dict], version: str = "draft",
     )
     
     # Build conflict summary
-    conflicts_html = build_conflicts_html(rows)
+    build_conflicts_html(rows)
     
     return f"""<!DOCTYPE html>
 <html lang="en">

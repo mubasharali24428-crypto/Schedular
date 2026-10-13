@@ -7,11 +7,10 @@ optimization, and semester-wide planning.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
-from django.contrib import messages
+from typing import Dict
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import render, redirect
+from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 from ai.errors import server_error
 
@@ -42,7 +41,7 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")
         args = data.get("args", {})
-        user_context = data.get("user_context", {})
+        data.get("user_context", {})
 
         if not tool_name:
             return JsonResponse({
@@ -68,7 +67,7 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
             "execution_time": result.get("execution_time", 0),
         })
 
-    except Exception as e:
+    except Exception:
         return server_error("Tool execution failed")
 
 

@@ -11,6 +11,8 @@ from solver.profile import (
     get_profiles,
 )
 
+pytestmark = pytest.mark.slow  # R3.3: excluded by `-m "not slow"`; CI nightly runs everything
+
 
 def test_profile_solve_returns_metrics():
     """Profile a small solve and verify metrics are captured."""
@@ -30,7 +32,7 @@ def test_profile_solve_returns_metrics():
 def test_identify_bottlenecks_empty_for_fast_solve():
     """Fast, clean solves have no bottlenecks."""
     request = gen.instance(seed=41, size="small")
-    result = solve_current(request)
+    solve_current(request)
     profile = {
         "case": "test",
         "sessions": 20,

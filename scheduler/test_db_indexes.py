@@ -8,7 +8,6 @@ and skip cleanly on other backends. Repo idiom: plain pytest on the dev DB.
 from __future__ import annotations
 
 import pytest
-from django.core.management import call_command
 from django.db import connection
 
 from scheduler.models import ChangeRequest, Room
@@ -25,7 +24,8 @@ def p74_rows(db):
     request = ChangeRequest.objects.create(teacher="p74-teacher", status="pending")
     user = AppUser.objects.create(name="p74-teacher", role="teacher")
     yield
-    for obj in (user, request, log, room, section):
+    AuditLog.objects.for_retention().filter(pk=log.pk).delete()  # audit rows are append-only
+    for obj in (user, request, room, section):
         obj.delete()
 
 

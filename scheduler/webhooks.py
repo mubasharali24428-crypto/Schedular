@@ -1,6 +1,8 @@
 """P53 — publish webhook, HMAC-signed (stdlib only; send-side, NOT wired)."""
 
-import hashlib, hmac, json
+import hashlib
+import hmac
+import json
 import urllib.request
 from datetime import datetime, timezone
 

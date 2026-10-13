@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 
 from solver.gen import instance
 from solver.reschedule import plan_reschedule

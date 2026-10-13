@@ -49,7 +49,7 @@ def test_report_counts_missing_per_entity(data):
 def test_dry_run_lists_would_set_and_writes_nothing(data, tmp_path):
     Room.objects.filter(code="EB-R1").update(erp_id=None)  # order-independent reset
     Session.objects.filter(code="EB-S1").update(erp_id=None)
-    AuditLog.objects.filter(actor="erp_backfill").delete()
+    AuditLog.objects.for_retention().filter(actor="erp_backfill").delete()
     text = _run("backfill", _csv(tmp_path, ["room,EB-R1,ERP-NEW", "session,EB-S1,ERP-NEW"]))
     assert "WOULD-SET room EB-R1 -> ERP-NEW" in text
     assert "WOULD-SET session EB-S1 -> ERP-NEW" in text

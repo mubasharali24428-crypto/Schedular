@@ -13,7 +13,6 @@ signature; swapping in CP-SAT later is drop-in.
 
 from __future__ import annotations
 
-from math import ceil
 
 from solver import repair, score, soft
 from solver.grid import SCHEDULABLE_DAYS, _schedulable_days, overlaps, start_times, to_hhmm

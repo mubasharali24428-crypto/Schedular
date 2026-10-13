@@ -5,7 +5,8 @@ from export.shadow import compare
 from solver.samples import load_request
 from solver.solver import solve
 
-R = lambda sid, day="Mon", st="08:00", en="09:00", room="R1": {
+def R(sid, day="Mon", st="08:00", en="09:00", room="R1"):
+    return {
     "session_id": sid, "day": day, "start": st, "end": en, "room_id": room}
 
 

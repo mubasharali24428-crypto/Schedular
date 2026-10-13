@@ -19,7 +19,6 @@ from django.test import Client
 from django.urls import reverse
 
 from scheduler.models import ChangeRequest, Room, Session
-from scheduler.models_assignments import Assignment
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
 

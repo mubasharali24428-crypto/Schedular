@@ -30,23 +30,23 @@ def test_select_flags_old_keeps_new_orm():
     cutoff = retention_cutoff(30)
     old = AuditLog.objects.create(actor=ACTOR, action="noop", entity="Probe", entity_id="old")
     new = AuditLog.objects.create(actor=ACTOR, action="noop", entity="Probe", entity_id="new")
-    AuditLog.objects.filter(pk=old.pk).update(at=cutoff - timedelta(seconds=1))
-    AuditLog.objects.filter(pk=new.pk).update(at=cutoff + timedelta(days=1))
+    AuditLog.objects.for_retention().filter(pk=old.pk).update(at=cutoff - timedelta(seconds=1))
+    AuditLog.objects.for_retention().filter(pk=new.pk).update(at=cutoff + timedelta(days=1))
     try:
         flagged = set(select_for_delete(
-            AuditLog.objects.filter(actor=ACTOR), cutoff).values_list("id", flat=True))
+            AuditLog.objects.for_retention().filter(actor=ACTOR), cutoff).values_list("id", flat=True))
         assert old.pk in flagged and new.pk not in flagged
-        AuditLog.objects.filter(pk=new.pk).update(at=cutoff)  # inclusive boundary
+        AuditLog.objects.for_retention().filter(pk=new.pk).update(at=cutoff)  # inclusive boundary
         flagged = set(select_for_delete(
-            AuditLog.objects.filter(actor=ACTOR), cutoff).values_list("id", flat=True))
+            AuditLog.objects.for_retention().filter(actor=ACTOR), cutoff).values_list("id", flat=True))
         assert new.pk in flagged
-        AuditLog.objects.filter(pk=new.pk).update(  # notify rows: same table, no special-casing
+        AuditLog.objects.for_retention().filter(pk=new.pk).update(  # notify rows: same table, no special-casing
             action="notify_failed", at=cutoff - timedelta(days=1))
         flagged = set(select_for_delete(
-            AuditLog.objects.filter(actor=ACTOR), cutoff).values_list("id", flat=True))
+            AuditLog.objects.for_retention().filter(actor=ACTOR), cutoff).values_list("id", flat=True))
         assert new.pk in flagged
     finally:
-        AuditLog.objects.filter(actor=ACTOR).delete()
+        AuditLog.objects.for_retention().filter(actor=ACTOR).delete()
 
 
 def test_select_plain_list_and_boundary():

@@ -7,12 +7,9 @@ and semester-wide planning.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
-import re
-import json
+from typing import Dict, List, Optional
 import time
 
-from ai.tools import validate_tool_call
 
 
 def time_to_minutes(hhmm: str) -> int:
@@ -313,11 +310,10 @@ def find_optimal_slot(session: Dict, assignments: Dict, goals: List[str],
                       weight_profile: Dict = None) -> Optional[Dict]:
     """Find optimal slot for a session."""
     from ai.tools import _DAY_START_MIN, _DAY_END_MIN, _SLOT_MIN
-    import random
     
     session_id = session.get("id")
     duration = session.get("duration_min", 60)
-    preferred_rooms = session.get("preferred_rooms", [])
+    session.get("preferred_rooms", [])
     preferred_days = session.get("preferred_days", [0, 1, 2, 3, 4])
     
     best_slot = None
@@ -424,7 +420,7 @@ def detect_scheduling_patterns(scope: str = "full", filter_id: str = None) -> Di
         "recommendations": [],
     }
 
-    from scheduler.models import Assignment, Room, Session, TimetableVersion
+    from scheduler.models import Assignment, TimetableVersion
 
     published_versions = TimetableVersion.objects.filter(state="published")
     assignments = list(Assignment.objects.filter(version__in=published_versions))
@@ -584,7 +580,6 @@ def detect_schedule_gaps(assignments: List[Dict] = None) -> List[Dict]:
     for (room_code, day), busy_periods in room_day_busy.items():
         busy_periods.sort()
         day_start = 480   # 08:00
-        day_end = 1140    # 19:00
 
         gaps_for_day = []
         current = day_start
@@ -846,7 +841,6 @@ def plan_semester(semester: str, departments: List[str] = None,
     from solver.types import normalize_request
     from scheduler.models import Room, Session
     from scheduler.models_windows import RoomWindow
-    from django.db.models import Q
 
     day_name_map = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
     excluded_day_ints = set()
@@ -999,12 +993,12 @@ def auto_assign_rooms(sessions: List[Dict], prefer_home_dept: bool = True,
 
     for session in sessions:
         session_id = session.get("id", session.get("code", ""))
-        duration = session.get("duration_min", 60)
+        session.get("duration_min", 60)
         required_type = session.get("required_room_type")
         combined_strength = session.get("combined_strength", session.get("strength", 0))
         dept = session.get("dept", session.get("department", ""))
-        preferred_days = session.get("preferred_days", [0, 1, 2, 3, 4])
-        avoid_mornings = session.get("avoid_mornings", False)
+        session.get("preferred_days", [0, 1, 2, 3, 4])
+        session.get("avoid_mornings", False)
 
         best_room = None
         best_score = float("-inf")
@@ -1066,7 +1060,7 @@ def find_optimal_slots(session_id: str, available_rooms: List[str] = None,
     Returns:
         List of optimal slot options ranked by suitability
     """
-    from solver.grid import SCHEDULABLE_DAYS, start_times, to_hhmm
+    from solver.grid import to_hhmm
     from scheduler.models import Room, Session
 
     if preferred_days is None:

@@ -1,8 +1,5 @@
 """P14/P15/P16 — schema validation tests for CSV import commands."""
-import csv
-import io
 import tempfile
-import pytest
 
 from scheduler.import_schema import (
     validate_import_schema,

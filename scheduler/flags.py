@@ -13,7 +13,6 @@ Usage:
 from __future__ import annotations
 
 import os
-from typing import Any
 
 _DEFAULT_FLAGS = {
     "p25_sharing": False,

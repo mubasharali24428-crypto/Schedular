@@ -92,7 +92,7 @@ def test_orm_row_with_no_scopes_has_none_and_is_denied_everything():
     row = ApiToken.objects.create(label="hand", token_hash="a" * 64)
     assert row.scopes == []
     assert not row.has_scope(SCOPE_READ)
-    assert not row.is_valid() is False  # valid as a credential, denied on scope
+    assert row.is_valid() is not False  # valid as a credential, denied on scope
 
 
 def test_generate_refuses_a_scope_it_does_not_know():

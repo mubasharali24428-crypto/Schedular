@@ -202,7 +202,8 @@ def _to_minutes(hhmm):
     try:
         hours, minutes = str(hhmm).split(":")
         return int(hours) * 60 + int(minutes)
-    except (ValueError, AttributeError): return None
+    except (ValueError, AttributeError):
+        return None
 
 
 def find_free_slot(rows, rooms, duration_min, day=None, room_type=None) -> list:

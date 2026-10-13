@@ -57,6 +57,7 @@ from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix 
 from scheduler import crypto
 from scheduler.assignments_api import solve_and_store
 from scheduler.models import ChangeRequest, Room, Session
+from scheduler.logfields import request_id
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_llm import PROVIDERS, LLMCredential
 from scheduler.models_section import Section
@@ -139,6 +140,7 @@ def audit(action: str, entity: str, entity_id, note: str = "") -> None:
     AuditLog.objects.create(
         **audit_entry(actor=actor, action=action, entity=entity, entity_id=str(entity_id), note=note),
         ip_address=ip,
+        request_id=request_id(),
     )
 
 

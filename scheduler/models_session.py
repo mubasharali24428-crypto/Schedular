@@ -8,7 +8,6 @@ Stored as nullable data, matching "absent => no constraint" solver semantics.
 """
 import math
 
-from django.db import models
 
 
 def merge_capacity_ok(combined_strength: int, room_capacity: int) -> bool:

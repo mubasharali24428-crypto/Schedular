@@ -23,7 +23,7 @@ def _post(data):
 def test_official_replacement_through_editor_write_path():
     rooms_before = Room.objects.count()
     Room.objects.filter(code__startswith="DRILL-").delete()
-    AuditLog.objects.filter(note__contains=CODE).delete()
+    AuditLog.objects.for_retention().filter(note__contains=CODE).delete()
     old_pks: list = []
     try:
         room = Room.objects.create(code=CODE, capacity=40, type="lab", home_dept="CSE")
@@ -49,7 +49,7 @@ def test_official_replacement_through_editor_write_path():
             assert created and created.actor and deleted and deleted.actor
     finally:
         Room.objects.filter(code__startswith="DRILL-").delete()
-        AuditLog.objects.filter(note__contains=CODE).delete()
-        AuditLog.objects.filter(entity="RoomWindow", entity_id__in=[str(p) for p in old_pks]).delete()
+        AuditLog.objects.for_retention().filter(note__contains=CODE).delete()
+        AuditLog.objects.for_retention().filter(entity="RoomWindow", entity_id__in=[str(p) for p in old_pks]).delete()
         assert not Room.objects.filter(code__startswith="DRILL-").exists()
         assert Room.objects.count() == rooms_before  # scratch reversed, seed untouched

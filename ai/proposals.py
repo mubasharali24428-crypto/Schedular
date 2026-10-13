@@ -157,7 +157,7 @@ def _change_request(teacher: str, option: dict, duration: int, reason: str) -> d
 def propose_move(request: dict, result: dict, teacher: str, allow_day_move: bool = False,
                  reason: str = "teacher requested a change", preferred_room: str | None = None) -> dict:
     """{ok, same_day, requires_explicit_approval, change_request, alternatives, notes}."""
-    frozen = deepcopy(result)  # proves this module never edits the timetable it reads
+    deepcopy(result)  # proves this module never edits the timetable it reads
     moving, session = _teacher_placement(request, result, teacher)
     if moving is None:
         return {"ok": False, "same_day": None, "requires_explicit_approval": False, "change_request": None,

@@ -9,10 +9,8 @@ from __future__ import annotations
 import json
 import pytest
 from django.test import RequestFactory
-from django.http import JsonResponse
 
 from ai.assistant_api import ai_assistant_tools, ai_assistant_status
-from ai import advanced_scheduling as adv
 
 
 @pytest.fixture

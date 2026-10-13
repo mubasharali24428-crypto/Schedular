@@ -5,9 +5,9 @@ import pytest
 
 from django.core.management import call_command
 
-from scheduler.models_assignments import Assignment, DisruptionEvent
+from scheduler.models_assignments import DisruptionEvent
 from scheduler.models_version import TimetableVersion
-from scheduler.reschedule_api import apply, preview, published_version
+from scheduler.reschedule_api import apply, published_version
 from solver.reschedule import plan_reschedule
 
 pytestmark = pytest.mark.django_db

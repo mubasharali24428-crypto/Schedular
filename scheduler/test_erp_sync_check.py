@@ -63,7 +63,7 @@ def test_empty_export_all_db_missing(data, tmp_path):
     Session.objects.filter(code__startswith="ES-").update(erp_id=None)
     try:
         text = _run(_csv(tmp_path, []))
-        es_missing = {l for l in text.splitlines() if l.startswith("MISSING") and "ES-" in l}
+        es_missing = {ln for ln in text.splitlines() if ln.startswith("MISSING") and "ES-" in ln}
         assert len(es_missing) == 4  # every fixture row reports missing, nothing can match
         assert "0 mismatched, 0 orphaned" in text
     finally:
