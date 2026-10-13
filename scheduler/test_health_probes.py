@@ -1,15 +1,12 @@
 """P69 — probe contracts: liveness shape, readiness ok/degraded, never-500."""
-import os
+import pytest
 
-import django
+from django.db import OperationalError
+from django.test import Client
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from scheduler import health
 
-from django.db import OperationalError  # noqa: E402
-from django.test import Client  # noqa: E402
-
-from scheduler import health  # noqa: E402
+pytestmark = pytest.mark.django_db
 
 
 def test_healthz_is_pure_liveness():

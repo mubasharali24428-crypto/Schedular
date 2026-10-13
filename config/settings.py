@@ -10,9 +10,14 @@ Security alignment with FaceScope v2, stack-locked (no new libraries):
   audit actor/IP context and the 10/min login throttle.
 * `SCHED_REQUIRE_LOGIN` defaults to `not DEBUG`: enforced in production,
   open in development so the pilot loop and existing tests stay unchanged.
+* Postgres opt-in via DATABASE_URL (dj-database-url); SQLite default with WAL.
 """
+import logging
 import os
+import sys
 from pathlib import Path
+
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -103,6 +108,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -112,7 +118,25 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+# --- Database ----------------------------------------------------------------
+# DATABASE_URL opt-in for Postgres (dj-database-url). Default = local SQLite with WAL.
+# TEST block: SQLite gets :memory:; Postgres uses Django's default test_ prefix.
+_db_url = _env("DATABASE_URL", "")
+if _db_url:
+    DATABASES = {"default": dj_database_url.parse(_db_url, conn_max_age=60)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+            "OPTIONS": {
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;",
+            },
+            "TEST": {
+                "NAME": ":memory:",
+            },
+        }
+    }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 ROOT_URLCONF = "config.urls"
@@ -135,6 +159,11 @@ TEMPLATES = [
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 # --- Security (FaceScope parity) -------------------------------------------
 # Cookie/header hardening — always on.
@@ -168,16 +197,169 @@ DATA_UPLOAD_MAX_NUMBER_OF_FIELDS = _env_int("DJANGO_DATA_UPLOAD_MAX_NUMBER_OF_FI
 ADMINS = _admin_list(_env("DJANGO_ADMINS", ""))
 MANAGERS = _admin_list(_env("DJANGO_MANAGERS", ""))
 
-# Minimal logging (P67 owns structured): console at INFO, level env-tunable.
+# --- Trusted Proxy Configuration (Fix #40) -----------------------------------
+# Proxies whose X-Forwarded-* headers this app is allowed to believe: a
+# comma-separated list of IPs or CIDRs, e.g.
+#   SCHED_TRUSTED_PROXIES=10.0.0.7,172.16.0.0/12
+# DEFAULT IS EMPTY = TRUST NOTHING. X-Forwarded-For and X-Real-IP are set by the
+# caller, so with no entry configured `client_ip()` records REMOTE_ADDR instead —
+# the one address the client cannot forge. Populate this ONLY with the real
+# reverse-proxy addresses; see scheduler/security.py::client_ip, which walks the
+# chain right-to-left and stops at the first hop outside this list.
+SCHED_TRUSTED_PROXIES = _env("SCHED_TRUSTED_PROXIES", "")
+
+# Uncomment when Django itself should honour the proxy's scheme/host/port:
+# SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# USE_X_FORWARDED_HOST = True
+# USE_X_FORWARDED_PORT = True
+
+# --- BYOK Credential Encryption (Fix #43) -------------------------------------
+# Master key for the envelope encryption of stored provider credentials
+# (scheduler/crypto.py, whose SETTING constant is this name). Mint one with
+# `manage.py generate_credential_key`, which only PRINTS it; putting the value in
+# the environment is a deployment decision (secret store, .env, compose
+# `environment:`) - never in the image or CI. Minimum 32 bytes, the same floor as
+# DJANGO_SECRET_KEY: a shorter value is refused, not stretched.
+# SECURITY CONSEQUENCE when unset (the default): the app still checks, migrates and
+# serves everything that is not a provider credential; reading or writing one
+# raises MasterKeyMissing, and save() refuses plaintext besides - so no key can
+# be stored at all. That is fail-closed by design, not a fallback to cleartext.
+SCHED_CREDENTIAL_KEY = _env("SCHED_CREDENTIAL_KEY", "")
+
+# --- Logging (P52 — structured JSON, rotation, ADMINS mail) -----------------
+# Env (all optional; no code change needed to retune):
+#   DJANGO_LOG_LEVEL        DEBUG|INFO|WARNING|ERROR|CRITICAL  (default INFO)
+#   DJANGO_LOG_DIR          log directory       (default BASE_DIR/logs)
+#   DJANGO_LOG_FILE         file name or path   (default scheduler.log)
+#   DJANGO_LOG_MAX_BYTES    rotate at           (default 5 MiB)
+#   DJANGO_LOG_BACKUP_COUNT rotated files kept  (default 5)
+#   DJANGO_LOG_TO_FILE      0 drops the file handler (console only)
+#   DJANGO_LOG_MAIL         0 drops ADMINS mail (prod-only by construction)
 _LOG_LEVEL = _env("DJANGO_LOG_LEVEL", "INFO").strip().upper()
 if _LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
     _LOG_LEVEL = "INFO"
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": _LOG_LEVEL},
-}
+_LOG_DIR = _env("DJANGO_LOG_DIR", str(BASE_DIR / "logs"))
+_LOG_FILE = _env("DJANGO_LOG_FILE", "scheduler.log")
+_LOG_PATH = _LOG_FILE if os.path.isabs(_LOG_FILE) else os.path.join(_LOG_DIR, _LOG_FILE)
+_LOG_MAX_BYTES = max(4096, _env_int("DJANGO_LOG_MAX_BYTES", 5 * 1024 * 1024))
+_LOG_BACKUP_COUNT = max(1, _env_int("DJANGO_LOG_BACKUP_COUNT", 5))
+_LOG_TO_FILE = _env_bool("DJANGO_LOG_TO_FILE", True)
+# ADMINS mail needs DEBUG=0 (Django's RequireDebugFalse), a non-empty ADMINS
+# (AdminEmailHandler no-ops otherwise) and DJANGO_LOG_MAIL=1 (default), so an
+# unset DJANGO_ADMINS stays silent exactly as docs/error_reporting.md decides.
+_LOG_MAIL = _env_bool("DJANGO_LOG_MAIL", True) and not DEBUG and bool(ADMINS)
+
+
+def _log_dir_ready(path: str) -> bool:
+    """Create + probe the log dir. False = drop the file handler, never raise."""
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        return False
+    return os.access(path, os.W_OK | os.X_OK)
+
+
+def _build_logging(log_path, level, max_bytes, backup_count,
+                   file_enabled=True, mail_enabled=False) -> dict:
+    """JSON lines on console + a rotating file + ADMINS mail, all id-filtered.
+
+    Built as a function, not a dict literal, so the failure mode is testable:
+    an unwritable log directory drops the file handler and the app still starts
+    and still logs to console. A broken logging config must never be a
+    startup outage.
+    """
+    filters = {
+        "request_id": {"()": "scheduler.logfields.RequestIdFilter"},
+        "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
+    }
+    formatters = {
+        "json": {"()": "scheduler.logfields.JsonFormatter"},
+        # Readable body for the operator's inbox; %(request_id)s resolves
+        # because the request_id filter is attached to that handler.
+        "mail": {"format": "{levelname} {name} {request_id} {message}", "style": "{"},
+    }
+    handlers = {
+        # stderr, as before — but structured JSON, so log aggregation works.
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["request_id"],
+        },
+    }
+    file_ok = bool(file_enabled) and _log_dir_ready(os.path.dirname(log_path) or ".")
+    if file_ok:
+        handlers["file"] = {
+            "class": "logging.handlers.RotatingFileHandler",
+            "formatter": "json",
+            "filters": ["request_id"],
+            "filename": log_path,
+            "maxBytes": max_bytes,
+            "backupCount": backup_count,
+            "encoding": "utf-8",
+        }
+    mail = []
+    if mail_enabled:
+        mail = ["mail_admins"]
+        handlers["mail_admins"] = {
+            "class": "django.utils.log.AdminEmailHandler",
+            "level": "ERROR",
+            "formatter": "mail",
+            "filters": ["request_id", "require_debug_false"],
+        }
+    # django.request and django.security are NOT on by default in Django, so
+    # they are pinned here; propagate=False stops one record being emitted
+    # twice on its way up to root.
+    base = ["console"] + (["file"] if file_ok else [])
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "filters": filters,
+        "formatters": formatters,
+        "handlers": handlers,
+        "loggers": {
+            "django": {"level": "INFO", "propagate": True},  # no handlers -> root
+            "django.server": {"handlers": base, "level": "INFO", "propagate": False},
+            "django.request": {"handlers": base + mail, "level": "ERROR", "propagate": False},
+            "django.security": {"handlers": base + mail, "level": "WARNING", "propagate": False},
+            "scheduler": {"level": level, "propagate": True},
+        },
+        "root": {"handlers": base, "level": level},
+    }
+
+
+LOGGING = _build_logging(
+    _LOG_PATH, _LOG_LEVEL, _LOG_MAX_BYTES, _LOG_BACKUP_COUNT,
+    file_enabled=_LOG_TO_FILE, mail_enabled=_LOG_MAIL,
+)
+
+
+def _safe_logging_config(logging_settings) -> None:
+    """dictConfig that can never take the process down (Django LOGGING_CONFIG).
+
+    A bad formatter path, an unwritable/rotated-away log file or a malformed
+    LOGGING dict degrades to plain stderr logging instead of killing startup —
+    losing JSON lines is recoverable, a dead service is not.
+    """
+    from logging.config import dictConfig
+
+    try:
+        dictConfig(logging_settings)
+    except Exception:  # noqa: BLE001 — logging must never break the app
+        detail = logging_settings.get("formatters") if isinstance(logging_settings, dict) else None
+        sys.stderr.write(
+            f"[scheduler] LOGGING config failed ({detail!r}); "
+            "falling back to plain stderr logging\n"
+        )
+        root = logging.getLogger()
+        for handler in list(root.handlers):
+            root.removeHandler(handler)
+        logging.basicConfig(
+            level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stderr
+        )
+
+
+LOGGING_CONFIG = "config.settings._safe_logging_config"
+
 
 # NIST SP 800-63B style policy — ported from FaceScope
 # services/password_policy.py: length is primary; denylist + no-runs +
@@ -205,11 +387,24 @@ SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
 
-# Cache backing the login throttle (Django built-in locmem; Redis is a
-# documented S11 step when the pilot scales beyond one process).
+# BYOK outbound policy (ai/providers.py + ai/netguard.py), read by
+# scheduler/views_ui.py. Default off (strict): a stored `base_url` that is not a
+# public https endpoint is refused at save time.
+# SECURITY CONSEQUENCE when enabled: permits LOOPBACK ONLY -- http or https, any
+# port, `localhost`/127.0.0.1/::1 -- for a model server on this same host
+# (Ollama, LM Studio, vLLM). It deliberately does NOT relax anything else:
+# cloud metadata (169.254.169.254) and the RFC1918/link-local ranges still go
+# through ai/netguard.validate_url() and are still refused. Enabling it means
+# trusting that only this host's own loopback service answers there, which is
+# the operator's call, not a default.
+ALLOW_PRIVATE_LLM_BASE_URL = _env_bool("ALLOW_PRIVATE_LLM_BASE_URL", False)
+
+# Cache backing the login throttle. File-backed (not locmem) so the 10/min
+# login throttle is shared across gunicorn workers on one box; Redis is the
+# documented S11 step when scaling past one host.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "scheduler-security",
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(BASE_DIR / ".cache" ),
     }
 }

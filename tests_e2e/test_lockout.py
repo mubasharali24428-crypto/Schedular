@@ -11,35 +11,31 @@ Contract A0 must implement in scheduler/security.py (READ-ONLY for A5):
 """
 from __future__ import annotations
 
-import os
 import time
 
-import django
 import pytest
+
+from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.management import call_command
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.cache import cache  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from django.test import Client, override_settings
+from django.urls import reverse
 
 USERS = ("lo-a", "lo-b-alice", "lo-b-bob", "lo-c-cal", "lo-c-u", "lo-d")
 PASSWORD = "Lockout-Pass-1!"
 
+pytestmark = pytest.mark.django_db
 
-@pytest.fixture(scope="module")
+
+@pytest.fixture()
 def client():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
+    """seed_mock writes DATA. `db` rolls the transaction back per test, so the
+    users this creates disappear on their own -- no teardown."""
+    call_command("seed_mock", verbosity=0)
     for name in USERS:
         User.objects.filter(username=name).delete()
         User.objects.create_user(name, password=PASSWORD)
-    yield Client()
-    for name in USERS:
-        User.objects.filter(username=name).delete()
+    return Client()
 
 
 def _post(client, username, password, ip):
@@ -81,7 +77,15 @@ def test_lockout_is_per_account_not_per_ip(client):
         cache.clear()
 
 
-@override_settings(SCHED_LOCKOUT_ATTEMPTS=5, SCHED_LOCKOUT_SECONDS=900)
+# SCHED_TRUSTED_PROXIES="127.0.0.1" is what lets this test vary its throttle key.
+# Since fix #40 `client_ip()` trusts nothing by default, so the peer (`127.0.0.1`)
+# is the key for every POST and the per-IP AUTH_TIER limit of 10/min fires on the
+# 11th - long before the lockout behaviour under test. Declaring the test client
+# as the trusted proxy restores the per-IP varying the case is written around
+# (max 10 POSTs on any one key, at the limit and still allowed). The default
+# stays closed; only this one case opts in.
+@override_settings(SCHED_LOCKOUT_ATTEMPTS=5, SCHED_LOCKOUT_SECONDS=900,
+                   SCHED_TRUSTED_PROXIES="127.0.0.1")
 def test_successful_login_resets_the_counter(client):
     cache.clear()
     try:

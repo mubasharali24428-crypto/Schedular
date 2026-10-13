@@ -11,12 +11,7 @@ import os
 import subprocess
 import sys
 
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.conf import settings  # noqa: E402
+from django.conf import settings
 
 
 def test_always_on_hardening_flags():

@@ -4,7 +4,8 @@ Proves the parity claims in docs/facescope_alignment.md:
 * health probes respond (FaceScope /api/health + /api/ready pattern)
 * SCHED_REQUIRE_LOGIN gates reads (redirect) and writes (role gate)
 * teacher role cannot mutate; admin role can, and the audit row records
-  the real actor + proxy-aware IP (FaceScope audit_service pattern)
+  the real actor + an IP the caller could not choose for itself
+  (FaceScope audit_service pattern, hardened by fix #40)
 * GET never mutates (delete/publish routes reject it)
 * login is throttled 10/min per IP (FaceScope auth tier, fail-open)
 * password policy matches the FaceScope NIST-style rules
@@ -14,49 +15,44 @@ Needs Django installed (`pip install -r requirements.txt`).
 """
 from __future__ import annotations
 
-import os
-
-import django
 import pytest
+
 from django.core.management import call_command
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.test import Client, override_settings
+from django.urls import reverse
 
-from django.conf import settings  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.cache import cache  # noqa: E402
-from django.core.exceptions import ValidationError  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
+from django.contrib.auth.password_validation import validate_password
 
-from django.contrib.auth.password_validation import validate_password  # noqa: E402
-
-from scheduler.models import Room  # noqa: E402
-from scheduler.models_audit import AuditLog  # noqa: E402
+from scheduler.models import Room
+from scheduler.models_audit import AuditLog
 
 
-@pytest.fixture(scope="module")
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture()
 def client():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
+    """seed_mock writes DATA; the `db` fixture rolls it back, so the users these
+    tests create need no teardown."""
+    call_command("seed_mock", verbosity=0)
     return Client()
 
 
 @pytest.fixture
 def admin_user():
     User.objects.filter(username="sec-admin").delete()
-    user = User.objects.create_superuser("sec-admin", password="Align-Admin-2026!")
-    yield user
-    user.delete()
+    return User.objects.create_superuser("sec-admin", password="Align-Admin-2026!")
 
 
 @pytest.fixture
 def teacher_user():
     User.objects.filter(username="sec-teacher").delete()
-    user = User.objects.create_user("sec-teacher", password="Align-Teacher-2026!")
-    yield user
-    user.delete()
+    return User.objects.create_user("sec-teacher", password="Align-Teacher-2026!")
 
 
 # --- Health probes ----------------------------------------------------------
@@ -112,8 +108,14 @@ def test_teacher_role_cannot_mutate_timetable_data(client, teacher_user):
     assert not Room.objects.filter(code="SEC-TEACHER-ROOM").exists()
     client.logout()
 
+
 @override_settings(SCHED_REQUIRE_LOGIN=True)
 def test_admin_role_can_mutate_and_the_audit_row_records_actor_and_ip(client, admin_user):
+    """Fix #40 over HTTP, and the CLOSED case: `SCHED_TRUSTED_PROXIES` is empty, so
+    nothing is trusted and the audited IP is the socket peer - the one address the
+    caller cannot forge. This assertion used to be the vulnerability: it required
+    a spoofed `X-Forwarded-For` to become the audited IP, which meant any caller
+    could choose the IP recorded against their own action."""
     Room.objects.filter(code="SEC-AUDIT-ROOM").delete()
     client.force_login(admin_user)
     response = client.post(
@@ -126,9 +128,31 @@ def test_admin_role_can_mutate_and_the_audit_row_records_actor_and_ip(client, ad
 
     entry = AuditLog.objects.filter(entity="Room", note="SEC-AUDIT-ROOM").latest("id")
     assert entry.actor == "sec-admin", "audit must record the real actor, not 'admin-ui'"
-    assert entry.ip_address == "203.0.113.9", "proxy-aware IP like FaceScope client_ip"
+    assert entry.ip_address == "127.0.0.1", "the socket peer, which the caller cannot choose"
+    assert entry.ip_address != "203.0.113.9", "a spoofed X-Forwarded-For is not the caller IP"
     client.logout()
-    Room.objects.filter(code="SEC-AUDIT-ROOM").delete()
+
+
+@override_settings(SCHED_REQUIRE_LOGIN=True, SCHED_TRUSTED_PROXIES="127.0.0.1")
+def test_a_forwarded_ip_from_behind_a_declared_proxy_is_honoured(client, admin_user):
+    """The other half of fix #40, so "trust nothing by default" does not quietly
+    become "never able to record the real client". With the immediate peer listed
+    in `SCHED_TRUSTED_PROXIES`, the header is the proxy's report of its client and
+    is believed - and it is walked RIGHT to LEFT, so the caller prepending
+    `9.9.9.9` to the chain still gets `203.0.113.9` recorded."""
+    Room.objects.filter(code="SEC-PROXY-ROOM").delete()
+    client.force_login(admin_user)
+    response = client.post(
+        reverse("ui:rooms"),
+        {"name": "SEC-PROXY-ROOM", "capacity": 46, "type": "theory"},
+        HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.9",
+    )
+    assert response.status_code == 200
+
+    entry = AuditLog.objects.filter(entity="Room", note="SEC-PROXY-ROOM").latest("id")
+    assert entry.actor == "sec-admin"
+    assert entry.ip_address == "203.0.113.9", "the address the trusted proxy saw"
+    client.logout()
 
 
 # --- Method safety: GET never mutates ---------------------------------------
@@ -172,4 +196,3 @@ def test_password_policy_rejects_trivially_guessable_secrets():
 
 def test_password_policy_accepts_a_real_passphrase():
     validate_password("correct-horse-battery-staple-42")
-

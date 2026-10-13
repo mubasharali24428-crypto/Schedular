@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from django.db import connection
 from django.http import JsonResponse
+from django.utils import timezone
 
 
 def healthz(request):
@@ -42,3 +43,55 @@ def readyz(request):
         },
         status=200 if ready else 503,
     )
+
+
+def metrics(request):
+    """Export app-level metrics for Prometheus-style scraping.
+
+    Returns counts of published versions, active proposals, and pending
+    change requests. Safe for anonymous scraping (no PII).
+    """
+    from scheduler.models import TimetableVersion
+    from scheduler.models_version import AppUser
+    from ai.proposal_manager import Proposal
+
+    now = timezone.now()
+
+    try:
+        published_count = TimetableVersion.objects.filter(state="published").count()
+        draft_count = TimetableVersion.objects.filter(state="draft").count()
+        pending_proposals = Proposal.objects.filter(status="pending").count()
+        user_count = AppUser.objects.count()
+    except Exception:
+        return JsonResponse({"status": "degraded", "error": "database unavailable"}, status=503)
+
+    return JsonResponse({
+        "scheduler_published_versions": published_count,
+        "scheduler_draft_versions": draft_count,
+        "scheduler_pending_proposals": pending_proposals,
+        "scheduler_user_count": user_count,
+        "scheduler_timestamp": now.isoformat(),
+    })
+
+
+def db_size_estimate(request):
+    """Estimate database row counts for capacity planning."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM scheduler_session")
+            session_count = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM scheduler_room")
+            room_count = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM scheduler_assignment")
+            assignment_count = cursor.fetchone()[0]
+    except Exception:
+        return JsonResponse({"status": "degraded", "error": "database unavailable"}, status=503)
+
+    return JsonResponse({
+        "sessions": session_count,
+        "rooms": room_count,
+        "assignments": assignment_count,
+        "estimated_kb": session_count * 2 + room_count * 1 + assignment_count * 0.5,
+    })

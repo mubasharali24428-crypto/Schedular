@@ -1,14 +1,9 @@
 """P51 (A1) — signed per-teacher ICS tokens: round-trip, forgery, expiry, shape."""
-import os
 
-import django
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.core.signing import TimestampSigner
 
-from django.core.signing import TimestampSigner  # noqa: E402
-
-from scheduler import ics_tokens  # noqa: E402
+from scheduler import ics_tokens
 
 
 def test_round_trip():

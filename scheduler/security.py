@@ -19,12 +19,21 @@ Django built-ins only (no new libraries):
    limiter **fails open** on cache errors, mirroring FaceScope's Redis-outage
    behaviour: availability beats throttling.
 
+4. **Correlation id + access log** — every request gets a `request_id` (an
+   inbound `X-Request-ID` when it is log-safe, else a generated hex id) held in
+   the `scheduler.logfields` ContextVar for the whole request, echoed on the
+   response as `X-Request-ID` and attached to one structured access-log line.
+   That id is the join key between a log line, an audit row and a support
+   ticket. No cookies, headers, tokens or bodies are ever logged.
+
 Off by default while `DEBUG=True`, so the pilot/dev loop and the existing
 test suite behave exactly as before; set `SCHED_REQUIRE_LOGIN=1` (or run with
 `DEBUG=0`) to enforce.
 """
 from __future__ import annotations
 
+import ipaddress
+import logging
 import time
 from contextvars import ContextVar, Token
 
@@ -85,6 +94,10 @@ class NoSequenceValidator:
 
 _audit_ctx: ContextVar[tuple[str, str]] = ContextVar("scheduler_audit_ctx", default=("system", ""))
 
+#: Module logger. `_trusted_proxies()` warns through it on an unparseable
+#: `SCHED_TRUSTED_PROXIES` entry — a silent skip would look like "no proxy".
+log = logging.getLogger("scheduler.security")
+
 # Roles that may mutate state — the locked domain rule: Admin/HR full edit.
 WRITE_ROLES = ("admin", "hod")
 # Login throttle tier — FaceScope `auth` tier: 10 requests/minute per IP.
@@ -99,18 +112,100 @@ def audit_context() -> tuple[str, str]:
     return _audit_ctx.get()
 
 
+#: Parsed `SCHED_TRUSTED_PROXIES`, memoised on the raw setting string so
+#: `override_settings` in a test is still honoured (the parse is pure, and a
+#: mis-typed CIDR must not be paid for on every audited request).
+_trusted_proxy_cache: tuple[str, tuple] = ("", ())
+
+
+def _trusted_proxies() -> tuple:
+    """`(networks,)` from `SCHED_TRUSTED_PROXIES`; empty tuple = trust nothing.
+
+    Comma-separated IPs or CIDRs. A bare IP is treated as a single-host network
+    (`strict=False`), so an operator can write `10.0.0.7` instead of
+    `10.0.0.7/32`. An entry that will not parse is logged and skipped: one bad
+    value must not silently disable the *other*, valid proxies.
+    """
+    global _trusted_proxy_cache
+    raw = str(getattr(settings, "SCHED_TRUSTED_PROXIES", "") or "")
+    cached_raw, cached = _trusted_proxy_cache
+    if cached_raw == raw:
+        return cached
+    networks = []
+    for entry in raw.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            log.warning("SCHED_TRUSTED_PROXIES: %r is not an IP or CIDR; skipped",
+                        entry)
+    _trusted_proxy_cache = (raw, tuple(networks))
+    return _trusted_proxy_cache[1]
+
+
+def _is_trusted(address: str, networks: tuple) -> bool:
+    """True when `address` parses as an IP inside one of `networks`."""
+    if not address:
+        return False
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(ip in network for network in networks)
+
+
+def _peer_address(request) -> str:
+    """The socket peer, from `META` — NOT `request.REMOTE_ADDR`.
+
+    Django 5.x `HttpRequest.__getattr__` resolves only `self._headers`, so
+    `getattr(request, "REMOTE_ADDR", "")` does not fall through to `META`; it
+    raises AttributeError and this function was silently getting `""` for every
+    request that sent no X-Forwarded-For. The access log's `"ip": ""` on a
+    plain /healthz/ probe is that bug, visible. Read `META` directly, and keep
+    the attribute path for the non-HttpRequest objects tests hand in.
+    """
+    meta = getattr(request, "META", None)
+    if isinstance(meta, dict):
+        return str(meta.get("REMOTE_ADDR", "") or "").strip()
+    return str(getattr(request, "REMOTE_ADDR", "") or "").strip()
+
+
 def client_ip(request) -> str:
-    """Best-effort caller IP (FaceScope `client_ip`): X-Forwarded-For, then
-    X-Real-IP, then the socket peer — the scheduler sits behind a proxy too."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first[:45]
-    real_ip = request.headers.get("x-real-ip")
+    """The caller IP worth writing into `AuditLog.ip_address`.
+
+    `X-Forwarded-For` and `X-Real-IP` are client-controlled: any caller can send
+    either header and choose the IP recorded against their own action. So they
+    are honoured only when the immediate peer (`REMOTE_ADDR`) is a proxy the
+    operator declared in `SCHED_TRUSTED_PROXIES`. With that setting empty — the
+    default — nothing is trusted and the answer is the socket peer, which the
+    client cannot forge.
+
+    When the peer IS trusted, the XFF chain is walked RIGHT to LEFT, skipping
+    trusted hops, and the first untrusted address is the caller. Taking the
+    leftmost entry instead (what this did before) returns whatever the client
+    prepended, since the client's own value is always leftmost.
+
+    Every path keeps the 45-character truncation the `AuditLog` column wants.
+    """
+    peer = _peer_address(request)
+    networks = _trusted_proxies()
+    if not peer or not networks or not _is_trusted(peer, networks):
+        return peer[:45]
+    forwarded = request.headers.get("x-forwarded-for") or ""
+    hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+    for hop in reversed(hops):
+        if not _is_trusted(hop, networks):
+            return hop[:45]
+    if hops:
+        # Every hop is inside our own proxy range, so the header cannot name an
+        # untrusted caller. Leftmost is the conventional answer (the address the
+        # outermost proxy saw) and is never worse than falling back to the peer.
+        return hops[0][:45]
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
     if real_ip:
-        return real_ip.strip()[:45]
-    peer = getattr(request, "REMOTE_ADDR", "") or ""
+        return real_ip[:45]
     return peer[:45]
 
 
@@ -222,6 +317,12 @@ from django.contrib.auth.signals import (  # noqa: E402 — receivers wire at im
 user_login_failed.connect(_record_login_failure, dispatch_uid="sched-lockout-fail")
 user_logged_in.connect(_clear_login_failures, dispatch_uid="sched-lockout-clear")
 
+from scheduler import logfields  # noqa: E402 — the request-id seam lives beside the audit ctx
+
+# One structured line per request. Every handler in config/settings.py LOGGING
+# carries `logfields.RequestIdFilter`, so each line is correlated by request_id.
+_access_log = logging.getLogger("scheduler.access")
+
 
 class SecurityMiddleware:
     """Request-scoped audit context + login/role gate + login throttle + per-account lockout."""
@@ -240,15 +341,48 @@ class SecurityMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        started = time.perf_counter()
         actor = request.user.username if request.user.is_authenticated else "anonymous"
-        token: Token = _audit_ctx.set((actor, client_ip(request)))
+        # Request id first, so a 401/403/429 from the guard is correlated too.
+        with logfields.request_scope(logfields.inbound_request_id(request.headers)) as rid:
+            token: Token = _audit_ctx.set((actor, client_ip(request)))
+            try:
+                blocked = self._guard(request)
+                response = blocked if blocked is not None else self.get_response(request)
+                response[logfields.REQUEST_ID_HEADER] = rid
+                self._log_access(request, response, started)
+                return response
+            finally:
+                _audit_ctx.reset(token)
+
+    # -- access log -----------------------------------------------------------
+    def _log_access(self, request, response, started: float) -> None:
+        """One JSON line per request: method/path/status/duration_ms/actor/ip.
+
+        Field values only — no cookies, no headers, no tokens, no bodies. The
+        IP is whatever `client_ip()` computed, which since fix #40 ignores
+        X-Forwarded-For / X-Real-IP unless `REMOTE_ADDR` is a configured
+        `SCHED_TRUSTED_PROXIES` peer. Actor/IP come from `event()`, i.e. from
+        the audit context, so the log line and the audit row always agree.
+        Swallowed on failure: a logging error must never turn a served request
+        into a 500.
+        """
         try:
-            blocked = self._guard(request)
-            if blocked is not None:
-                return blocked
-            return self.get_response(request)
-        finally:
-            _audit_ctx.reset(token)
+            _access_log.info(
+                "http.access",
+                extra=logfields.event(
+                    "access",
+                    "http",
+                    extra={
+                        "method": request.method,
+                        "path": request.path[:200],
+                        "status": response.status_code,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                ),
+            )
+        except Exception:  # noqa: BLE001 — observability is best-effort, never fatal
+            pass
 
     # -- guard ---------------------------------------------------------------
     def _guard(self, request):

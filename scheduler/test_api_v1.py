@@ -1,26 +1,23 @@
 """P49 (A1) — API v1 contract tests (ninja TestClient; published-only)."""
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
+from django.test import override_settings
 
-from django.test import override_settings  # noqa: E402
+from ninja.testing import TestClient
 
-from ninja.testing import TestClient  # noqa: E402
-
-from scheduler.api import api  # noqa: E402
-from scheduler.models_assignments import Assignment  # noqa: E402
-from scheduler.models_version import TimetableVersion  # noqa: E402
+from scheduler.api import api
+from scheduler.models_assignments import Assignment
+from scheduler.models_version import TimetableVersion
 
 TOKEN = "api-v1-test-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 client = TestClient(api)
 
+pytestmark = pytest.mark.django_db
 
-@pytest.fixture()
+
+@pytest.fixture
 def seed():
     version = TimetableVersion.objects.create(semester="API-TERM", department="API", state="published")
     Assignment.objects.create(version=version, session_id="API-S1", day=0, start="09:00",
@@ -29,8 +26,7 @@ def seed():
                               end="10:00", room_id="API-R1")
     TimetableVersion.objects.create(semester="API-DRAFT", department="API", state="draft")
     TimetableVersion.objects.create(semester="API-TERM", department="APIX", state="archived")
-    yield version
-    TimetableVersion.objects.filter(semester__in=("API-TERM", "API-DRAFT")).delete()
+    return version
 
 
 def test_no_token_is_401(seed):

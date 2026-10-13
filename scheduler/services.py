@@ -1,0 +1,1021 @@
+"""scheduler/services.py — the domain + ORM layer behind every mutation (fix #67).
+
+`views_ui.py` held 22 ORM mutations interleaved with request/response handling
+across ~1,630 lines. That made HTTP the only way to run one, so a plugin or MCP
+surface would have to re-implement every write, and the rules that guard those
+writes (the `dept` stamp, the bounded session-code retry, the hide-don't-confirm
+change-request gate) were invisible from outside the request.
+
+This module is that logic once: plain arguments in, plain data — or a domain
+exception — out. A view is now parse -> call -> render/redirect.
+
+RULES, all of them load-bearing and all of them pinned elsewhere:
+
+1. **No request objects.** Nothing here reads `request.POST` / `request.user` /
+   `request.headers`. A `user` argument (or None) is the whole actor context and
+   department scope is derived from it, never from a session.
+2. **D2 — published rows are immutable.** `publish_version` writes `state` only.
+   The solve that fills a snapshot goes through `solve_and_store`, which refuses
+   anything that is not a draft (`assignments_api.py:103-104`); this module
+   writes no Assignment row of its own.
+3. **Publishing supersedes by ARCHIVING, never deleting.**
+   `unique_published_per_term` (`models_version.py:23-29`) is why: the published
+   row for a (semester, department) has to still exist to be superseded, and an
+   archived version is what an export reads for the history it recorded.
+4. **Every mutation audits**, through `audit()` here, so a plugin/MCP caller gets
+   the same trail a UI caller does. Actor/IP come from the request-context
+   ContextVar (`security.audit_context`) and read "system" outside a request.
+5. **Audit action strings are a contract.** `docs/security_checklist_v2.md` pins
+   several; this extraction changed none of them, and none of the note wording.
+
+The view keeps the HTTP shape: URL, method check, template, status code, and the
+exact wording of every form error. Message assembly stayed in the view — this
+module raises `DomainError([...])` carrying the bare domain wording that the view
+prefixes exactly as it did before.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import hmac
+import io
+import ipaddress
+import os
+import secrets
+import tempfile
+from collections.abc import Mapping
+from urllib.parse import urlsplit
+
+from django.conf import settings as dj_settings
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError, transaction
+
+from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
+from scheduler import crypto
+from scheduler.assignments_api import solve_and_store
+from scheduler.models import ChangeRequest, Room, Session
+from scheduler.models_audit import AuditLog, audit_entry
+from scheduler.models_llm import PROVIDERS, LLMCredential
+from scheduler.models_section import Section
+from scheduler.models_version import AppUser, TimetableVersion
+from scheduler.models_windows import RoomWindow
+from scheduler.reschedule_api import apply as _reschedule_apply
+from scheduler.rules_api import validate_session, validate_window
+from scheduler.security import audit_context, role_of
+
+DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+#: Reasons a placement may be flagged for (P21). Free text on the flag form is
+#: validated against exactly these four.
+FLAG_REASONS = (
+    ("wrong_room", "Wrong room"),
+    ("too_early", "Too early"),
+    ("clash_suspect", "Suspected clash"),
+    ("other", "Other"),
+)
+
+
+# --- exceptions ---------------------------------------------------------------
+
+
+class DomainError(Exception):
+    """A domain rule refused a write. `errors` is the operator-facing list.
+
+    The wording is the BARE domain message; the caller owns the prefix it puts in
+    front of it ("Session not created — ...", "Window not added — ..."), so the
+    copy stays where it always lived and this module never learns the templates.
+    """
+
+    def __init__(self, errors):
+        self.errors = [str(error) for error in (errors if isinstance(errors, (list, tuple)) else [errors])]
+        super().__init__("; ".join(self.errors))
+
+
+class NotFound(Exception):
+    """No row with that pk. Carries Django's exact `get_object_or_404` wording so
+    the view's 404 body is byte-identical to the one it replaced."""
+
+
+class NotVisible(Exception):
+    """The row exists but this caller may not see it — and may not learn that.
+
+    Never raised for a row that does not exist either: hide-don't-confirm means
+    both cases produce the same 404 (fix #17).
+    """
+
+
+class AlreadySetUp(Exception):
+    """A superuser already exists, so there is no first admin to create."""
+
+
+class SetupTokenInvalid(Exception):
+    """No live, unexpired, unspent setup token matches that value."""
+
+
+class PublishConflict(Exception):
+    """Another publish won `unique_published_per_term`; this one rolled back.
+
+    The atomic block has already unwound, so nothing is half-published. The loser
+    must RELOAD rather than retry: a blind retry would archive the winner's version.
+    """
+
+
+# --- audit --------------------------------------------------------------------
+
+
+def audit(action: str, entity: str, entity_id, note: str = "") -> None:
+    """Every mutation writes one AuditLog row.
+
+    A1 S9's audit log had no writer either. Actor and IP come from the request
+    context set by SecurityMiddleware, so no call site can forget who did it
+    (FaceScope audit_service rule); outside a request (management commands, a
+    plugin host) it records as "system".
+    """
+    actor, ip = audit_context()
+    AuditLog.objects.create(
+        **audit_entry(actor=actor, action=action, entity=entity, entity_id=str(entity_id), note=note),
+        ip_address=ip,
+    )
+
+
+# --- department scope and the read gates that guard writes --------------------
+# P42: a change-request predicate cannot gate a Session, an AppUser or a
+# TimetableVersion, because those carry a department code and nothing personal.
+# `AppUser.can_view_department` is the predicate; `department_scope` is how a
+# caller asks "which single department may I read?" and it delegates the department
+# itself to `AppUser.department_of` — the same resolution `can_view_request` uses,
+# so a read path and a predicate cannot answer that question differently. None
+# means "unrestricted" and is produced by role_of(user) == "admin" ONLY; "" means
+# the caller's department could not be resolved, which every caller reads as
+# "nothing", i.e. fail closed.
+
+
+def department_scope(user) -> str | None:
+    """The one department this caller may read, or None for unrestricted.
+
+    admin -> None (every department). hod / teacher / anonymous -> their own
+    department code, or "" when it cannot be resolved. A caller with no resolvable
+    department reads nothing rather than everything.
+    """
+    if role_of(user) == "admin":
+        return None
+    return AppUser.department_of(user)
+
+
+def known_department_codes() -> set:
+    """Every department code the data actually contains.
+
+    `Section.department` is the only department field the fixtures populate
+    (dept_seed.SECTIONS, seed_mock.SECTIONS) and it is what
+    models_dept.section_codes_for filters on, so it is the authoritative
+    vocabulary. "", None and the sections view's "—" placeholder are this project's
+    spellings for "no department", never a department.
+    """
+    return {code for code in Section.objects.values_list("department", flat=True)
+            if code and code != "—"}
+
+
+def session_department(user, requested: str | None = None) -> tuple[str | None, list[str]]:
+    """The `dept` to stamp on a session this caller creates, plus any error.
+
+    A session is visible only to its own department, so a row stored without one
+    is invisible to everybody but an admin: the HOD who pressed "Create" reads
+    "Session S4 created" and watches it vanish on the next page load, and cannot
+    even delete it, because session_delete's response is scoped by the same rule.
+    The stamp therefore comes from the caller's own resolved department scope —
+    `department_scope`, the exact value the listing filters on — so a row a user
+    creates is a row that user can see.
+
+    A non-admin never chooses: `requested` is ignored for them, so a writer cannot
+    file a row into another department's namespace even where the role gate lets
+    them reach the write at all.
+
+    An admin has no department of their own, so the stamp is explicit: the
+    requested code when supplied, else None. None is the honest "unmapped" value
+    (migration 0014 uses exactly that for a session whose sections span
+    departments) rather than "", and admins bypass the gate — admin is
+    unconditional in AppUser.can_view_department — so the row stays findable and
+    deletable by the one role that can reconcile it. No default department is
+    invented for them.
+
+    An unrecognised department code is rejected instead of stored: a typo would
+    mint a row that no department's list can show, which is the exact failure this
+    function exists to remove.
+    """
+    scope = department_scope(user)
+    if scope:
+        return scope, []
+    wanted = (requested or "").strip()
+    if not wanted:
+        return None, []
+    known = known_department_codes()
+    if wanted in known:
+        return wanted, []
+    return None, [
+        f"department {wanted!r} is not a seeded department "
+        f"({', '.join(sorted(known)) or 'none seeded'}) — leave dept empty for an unmapped session"
+    ]
+
+
+def visible_sessions(user):
+    """Sessions in the caller's department (admin: every session).
+
+    A queryset filter, not Python iteration: Session.dept is a plain column, so the
+    whole list is one .filter() with no per-row query at pilot scale. The SQL
+    spelling and AppUser.can_view_department must remain the SAME decision, which
+    test_session_list_matches_predicate pins against the live DB rather than
+    assuming — that test is the reason this can be a filter at all.
+
+    NULL/"" dept is excluded for everyone but an admin. A session whose sections
+    span departments carries no department of its own, so it is visible to the role
+    that can reconcile it and to nobody else until it is mapped. The solver is
+    unaffected: it reads every session regardless of this gate.
+    """
+    scope = department_scope(user)
+    queryset = Session.objects.all()
+    if scope is None:
+        return queryset
+    return queryset.filter(dept=scope) if scope else queryset.none()
+
+
+def visible_requests(user) -> list:
+    """The change requests this caller may see, newest first.
+
+    The per-row decision is AppUser.can_view_request, NOT a queryset filter. A
+    .filter() equivalent would be a second, untested copy of the same authorization
+    decision — the gate resolves the viewer's department AND the request teacher's
+    department per row — and two sources of truth for an authorization decision is
+    how the next incident happens. admin short-circuits because the predicate
+    returns True for every non-None row at that role; a test pins that equivalence
+    rather than assuming it. Cost is one predicate call per queued row, which is the
+    honest price of a single authority on a teacher's queue.
+    """
+    queryset = ChangeRequest.objects.all().order_by("-id")
+    if role_of(user) == "admin":
+        return list(queryset)
+    return [change for change in queryset if AppUser.can_view_request(user, change)]
+
+
+def visible_change_request(user, pk):
+    """The ChangeRequest at `pk` when this caller may see it, else None.
+
+    None covers both "no such row" and "not yours" so the caller cannot tell them
+    apart either; turning that into a response is the view's job (it needs the
+    HX-Request header to decide 404 vs HX-Redirect).
+    """
+    change = ChangeRequest.objects.filter(pk=pk).first()
+    if change is None:
+        return None
+    if not AppUser.can_view_request(user, change):
+        audit("authz_denied", "ChangeRequest", pk, "not visible to this caller")
+        return None
+    return change
+
+
+def teacher_names(user) -> list:
+    """Caller-owned teacher names in P42 match order.
+
+    Delegates to AppUser.own_names, the single definition of that order. The old
+    local copy also .strip()ed the linked name while can_view_request compared it
+    untrimmed; folding the two together removes that disagreement instead of
+    preserving it, since the gate has to agree with whatever feeds it.
+    """
+    return AppUser.own_names(user)
+
+
+# --- sessions -----------------------------------------------------------------
+# fix #19: the old code was `f"S{Session.objects.count() + 1}"` — count-then-insert
+# against a unique column. Two concurrent creates both read the same count and one
+# died on IntegrityError (a 500), and after any delete the count went BACKWARDS, so
+# the generator handed out a code that was already taken.
+
+SESSION_CODE_ATTEMPTS = 5
+
+
+class SessionCodeExhausted(RuntimeError):
+    """No free `S<n>` code in SESSION_CODE_ATTEMPTS tries. A form error, never a 500."""
+
+
+def next_session_code() -> str:
+    """The next free `S<n>` code: one past the highest existing numeric suffix.
+
+    Not all live codes match `S<int>` — the seed carries `MECH-S1` and `ECE-S1`.. —
+    so only codes that actually match the shape contribute to the maximum. A
+    non-numeric code is skipped, not parsed and not rejected, so this degrades
+    gracefully on a DB that never had a numeric code at all (then it returns "S1").
+    Max-derivation, not count-derivation: deleting a row can never make this
+    re-emit a code that is still taken.
+    """
+    highest = 0
+    for code in Session.objects.values_list("code", flat=True):
+        suffix = code[1:] if code[:1] == "S" else ""
+        if suffix.isdigit():
+            highest = max(highest, int(suffix))
+    return f"S{highest + 1}"
+
+
+def insert_session(code_factory=None, **fields) -> Session:
+    """Create a Session under a collision-free code, retrying a lost race.
+
+    The candidate is derived before the insert, so two concurrent creates can
+    still pick the same one; the unique constraint is the arbiter and the loser
+    re-derives (the winner's row has by then raised the maximum) and tries again.
+    Each attempt is its own atomic block so the failed insert cannot poison an
+    enclosing transaction. Bounded: past the bound SessionCodeExhausted reaches the
+    caller, which renders it as a form error.
+
+    `code_factory` is the seam the race tests drive and it defaults to
+    `next_session_code`; passing one is how a caller makes the generator collide on
+    purpose.
+    """
+    derive = code_factory or next_session_code
+    for _ in range(SESSION_CODE_ATTEMPTS):
+        code = derive()
+        try:
+            with transaction.atomic():
+                return Session.objects.create(code=code, **fields)
+        except IntegrityError:
+            continue  # lost the race for this candidate; take the next one
+    raise SessionCodeExhausted(f"no free session code after {SESSION_CODE_ATTEMPTS} attempts")
+
+
+def create_session(*, course, duration_min, section_ids, is_merged=False, combined_strength=0,
+                   required_room_type=None, windows_group=None, user=None, dept=None,
+                   code_factory=None) -> Session:
+    """Validate, stamp `dept` and store one Session.
+
+    `duration_min`/`combined_strength` arrive already parsed (the view turns form
+    text into ints and words its own parse errors); what is checked HERE is the
+    domain: a course is required, the duration/section rules of
+    `rules_api.validate_session` hold, and the department the row lands in is one
+    this caller may file it under.
+
+    Raises `DomainError` carrying every reason at once so the form shows all of
+    them; an unknown `dept` is in that list, which is why nothing is written when
+    it is present. `SessionCodeExhausted` is deliberately NOT folded into
+    DomainError: a lost race is a different outcome from a bad form and the caller
+    words it differently.
+    """
+    errors = []
+    if not course:
+        errors.append("course is required")
+    if duration_min is not None:
+        errors.extend(validate_session({
+            "course": course, "duration_min": duration_min,
+            "section_ids": list(section_ids or []),
+        }))
+    stamped, dept_errors = session_department(user, dept)
+    errors.extend(dept_errors)
+    if errors:
+        raise DomainError(errors)
+    session = insert_session(
+        code_factory=code_factory,
+        course=course,
+        duration_min=duration_min,
+        is_merged=is_merged,
+        section_ids=list(section_ids or []),
+        combined_strength=combined_strength,
+        required_room_type=required_room_type,
+        windows_group=windows_group,
+        dept=stamped,
+    )
+    audit("create", "Session", session.pk, f"{session.code} {session.course}")
+    return session
+
+
+def delete_session(pk) -> str:
+    """Delete one Session. Returns its code, which is the audit note."""
+    session = _get(Session, pk)
+    audit("delete", "Session", session.pk, session.code)
+    session.delete()
+    return session.code
+
+
+# --- rooms --------------------------------------------------------------------
+
+
+def create_room(*, code, capacity, room_type="theory", home_dept="—") -> tuple[Room, bool]:
+    """Get-or-create a Room by code. Returns `(room, created)`.
+
+    Idempotent on purpose: the form is idempotent, so a double submit reports
+    "already exists" and audits a noop rather than failing on the unique code.
+    """
+    errors = []
+    if not code:
+        errors.append("code is required")
+    if isinstance(capacity, bool) or not isinstance(capacity, (int, float)) or capacity <= 0:
+        errors.append("capacity must be a positive number")
+    if room_type not in ("theory", "lab"):
+        errors.append("type must be theory or lab")
+    if errors:
+        raise DomainError(errors)  # every reason at once, as the form always showed
+    room, created = Room.objects.get_or_create(
+        code=code,
+        defaults={"capacity": capacity, "type": room_type, "home_dept": home_dept or "—"},
+    )
+    audit("create" if created else "noop", "Room", room.pk, room.code)
+    return room, created
+
+
+def delete_room(pk) -> str:
+    """Delete one Room. Returns its code, which is the audit note."""
+    room = _get(Room, pk)
+    audit("delete", "Room", room.pk, room.code)
+    room.delete()
+    return room.code
+
+
+# --- sections -----------------------------------------------------------------
+
+
+def create_section(*, code, semester="", department="") -> tuple[Section, bool]:
+    """Get-or-create a Section by code. Returns `(section, created)`."""
+    if not code:
+        raise DomainError(["name is required"])
+    section, created = Section.objects.get_or_create(
+        code=code,
+        defaults={"semester": semester or "—", "department": department or "—"},
+    )
+    audit("create" if created else "noop", "Section", section.pk, section.code)
+    return section, created
+
+
+def delete_section(pk) -> str:
+    """Delete one Section. Returns its code, which is the audit note."""
+    section = _get(Section, pk)
+    audit("delete", "Section", section.pk, section.code)
+    section.delete()
+    return section.code
+
+
+# --- room windows -------------------------------------------------------------
+# A window's `applies_to` is forced to carry a MOCK:/OFFICIAL: label, so the window
+# editor can never write an unlabelled timing (AGENTS.md "MOCK tag or fail").
+
+
+def parse_days(value: str) -> list:
+    """'MWF' / 'MTWThF' / '0,2,4' -> [0, 2, 4]. Never guesses: unparsable -> []."""
+    text = (value or "").strip()
+    if not text:
+        return []
+    if all(part.strip().isdigit() for part in text.split(",")):
+        return sorted({int(part) for part in text.split(",") if 0 <= int(part) <= 6})
+    tokens = []
+    remaining = text.upper().replace(",", "").replace(" ", "")
+    while remaining:
+        for token in ("TH", "SU", "M", "T", "W", "F", "S"):
+            if remaining.startswith(token):
+                tokens.append(DAY_LETTERS[token])
+                remaining = remaining[len(token):]
+                break
+        else:
+            return []
+    return sorted(set(tokens))
+
+
+def labelled(applies_to: str) -> str:
+    """Window labels must say where the timing comes from."""
+    text = (applies_to or "").strip()
+    if text.upper().startswith(("MOCK:", "OFFICIAL:")):
+        return text
+    return f"MOCK:{text or 'all'}"
+
+
+def minutes(hhmm):
+    """'HH:MM' -> minutes past midnight, or None when it is not a time."""
+    try:
+        hours, mins = (int(part) for part in str(hhmm).split(":"))
+        return hours * 60 + mins
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def create_room_window(*, room_code, days, start, end, applies_to="") -> RoomWindow:
+    """Validate and store one RoomWindow for the room with that code.
+
+    An unknown room code is a FORM error naming the code, not a 404: the room is
+    chosen from a select on the same form, so a stale value is bad input.
+    """
+    errors = validate_window({"days": days, "start": start, "end": end})
+    room = Room.objects.filter(code=(room_code or "").strip()).first()
+    if room is None:
+        errors.append(f"no room with code {room_code!r}")
+    if errors:
+        raise DomainError(errors)
+    window = RoomWindow.objects.create(
+        room=room, days=days, start=start, end=end, applies_to=labelled(applies_to))
+    audit("create", "RoomWindow", window.pk,
+          f"{room.code} {window.start}-{window.end} {window.applies_to}")
+    return window
+
+
+def delete_room_window(pk) -> str:
+    """Delete one RoomWindow. Returns its str(), which is the audit note."""
+    window = _get(RoomWindow, pk)
+    audit("delete", "RoomWindow", window.pk, str(window))
+    window.delete()
+    return str(window)
+
+
+# --- change requests ----------------------------------------------------------
+
+
+def day_name(value) -> str:
+    """'0'..'6' -> 'Mon'..'Sun'; anything else -> "" (never guesses)."""
+    text = str(value or "").strip()
+    return DAY_NAMES[int(text)] if text.isdigit() and 0 <= int(text) <= 6 else ""
+
+
+def request_errors(form: Mapping) -> list[str]:
+    """The single validation path for flag submits.
+
+    Takes a mapping of raw values, so it stays callable from a plugin that is not
+    posting a form. Prefill never validates — it only echoes — which is why this is
+    called on submit and nowhere else.
+    """
+    errors = []
+    if not (form.get("teacher") or "").strip():
+        errors.append("teacher is required")
+    if day_name(form.get("day")) == "":
+        errors.append("day must be 0-6")
+    if minutes(form.get("start", "")) is None:
+        errors.append("start must be HH:MM")
+    duration = (form.get("duration") or "").strip()
+    try:
+        if duration and int(duration) <= 0:
+            errors.append("duration must be a positive number")
+    except (TypeError, ValueError):
+        errors.append("duration must be a number")
+    if form.get("reason") not in dict(FLAG_REASONS):
+        errors.append("reason must be wrong_room, too_early, clash_suspect or other")
+    return errors
+
+
+def resolve_request_teacher(user, claimed: str, can_write: bool) -> str:
+    """The `teacher` a flag is filed under.
+
+    `teacher` is free text on the form, so a caller could file a request under
+    ANOTHER teacher's name: it would land in that department's queue, be invisible
+    to its nominal owner (the predicate matches the caller's own name) and be
+    decided by an HOD who cannot resolve it back to a department. A write role
+    still files on a teacher's behalf (the form is prefilled from a placement);
+    everyone else may only ever file as themselves.
+    """
+    if can_write:
+        return (claimed or "").strip()
+    own = teacher_names(user)
+    return own[0] if own else (claimed or "").strip()
+
+
+def create_change_request(*, teacher, day, start, duration=None, room=None,
+                          session_code="", kind="", comment="",
+                          user=None, can_write=False) -> ChangeRequest:
+    """Queue one flag as a pending ChangeRequest. Placements are never touched."""
+    reason = f"{session_code} [{kind}]" if session_code else kind
+    if comment:
+        reason = f"{reason}: {comment}"
+    change = ChangeRequest.objects.create(
+        teacher=resolve_request_teacher(user, teacher, can_write),
+        proposed_day=day,
+        proposed_start=(start or "").strip(),
+        proposed_duration=duration,
+        proposed_room=(room or "").strip() or None,
+        reason=reason,
+    )
+    audit("create", "ChangeRequest", change.pk,
+          f"flag {session_code or change.pk} by {change.teacher}")
+    return change
+
+
+def decide_change_request(user, pk, status: str):
+    """Approve or reject one request the caller may see.
+
+    Raises `NotVisible` for "no such row" AND "not yours" alike — one outcome, so
+    the response cannot be used to probe another department's queue. The write-role
+    gate is deliberately NOT here: that answers a different question ("may anyone
+    decide it") and the caller owns it, because the refusal is a response shape.
+    """
+    change = visible_change_request(user, pk)
+    if change is None:
+        raise NotVisible(pk)
+    change.status = status
+    change.save(update_fields=["status"])
+    audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
+    return change
+
+
+# --- timetable versions -------------------------------------------------------
+
+
+def publish_version(pk) -> tuple[TimetableVersion, int, int, str]:
+    """Publish one version, superseding its predecessor by ARCHIVING it.
+
+    Publishing supersedes because (semester, department, state) is unique, so the
+    previously published version for the same term is archived first, never deleted.
+    The solve is persisted under the version at publish time, so exports read the
+    saved snapshot — an archived version exports what was published, not today's
+    data.
+
+    Two load-bearing invariants sit around this code and neither is disturbed by
+    this extraction:
+      * `solve_and_store` still refuses to mutate anything that is not a draft
+        (D2), and it is the only writer of Assignment rows here;
+      * superseding is still done by archiving, never by deleting.
+
+    Concurrency (fix #20). Two admins pressing Publish at the same moment both read
+    "no published version for this term", both archive the same predecessor and both
+    write state="published"; the conditional unique index
+    `unique_published_per_term` rejects the loser. Two independent defences, because
+    only one of them works on the current backend:
+      * select_for_update() locks the rows involved so the second publish waits and
+        then sees the first one's state. INERT TODAY: Django's SQLite backend sets
+        has_select_for_update = False, so this is a no-op on SQLite and becomes real
+        only at the Postgres move. It is written now, and deliberately does not raise
+        on SQLite.
+      * the IntegrityError handler, which is the half that actually protects us on
+        SQLite because it depends on no locking support at all. It raises
+        `PublishConflict` so the caller can report a friendly "someone else won"
+        instead of a 500 — and tells the loser to reload rather than retry, because
+        a blind retry would archive the winner's version.
+
+    Returns `(version, placed, conflicts, how)`; the caller owns the notification
+    and the message, both of which need a request.
+    """
+    version = _get(TimetableVersion, pk)
+    if version.assignments.exists():
+        # S11-R4: a repaired draft already carries its validated snapshot (D2) —
+        # re-solving here would silently drop the repair the admin just applied.
+        placed, conflicts, how = version.assignments.count(), 0, "stored repaired snapshot kept"
+    else:
+        placed, conflicts = solve_and_store(version)
+        how = "solved from current data"
+    try:
+        with transaction.atomic():
+            superseded = TimetableVersion.objects.select_for_update().filter(
+                semester=version.semester, department=version.department, state="published"
+            ).exclude(pk=version.pk)
+            for previous in superseded:
+                previous.state = "archived"
+                previous.save(update_fields=["state"])
+                audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
+            # Re-read under the lock so the state write targets the row we locked,
+            # not the copy fetched before the (unbounded) solve above.
+            version = TimetableVersion.objects.select_for_update().get(pk=version.pk)
+            version.state = "published"
+            version.save(update_fields=["state"])
+    except IntegrityError:
+        # unique_published_per_term fired: a concurrent publish won. The atomic
+        # block has already rolled back, so nothing is half-published here.
+        audit("publish_conflict", "TimetableVersion", pk, "lost the race for unique_published_per_term")
+        raise PublishConflict(pk) from None
+    audit("publish", "TimetableVersion", version.pk,
+          f"{placed} assignments persisted, {conflicts} conflicts ({how})")
+    return version, placed, conflicts, how
+
+
+def archive_version(pk) -> TimetableVersion:
+    """Archive one version. History is kept: this never deletes."""
+    version = _get(TimetableVersion, pk)
+    version.state = "archived"
+    version.save(update_fields=["state"])
+    audit("archive", "TimetableVersion", version.pk, str(version))
+    return version
+
+
+# --- disruption repair --------------------------------------------------------
+
+
+def apply_reschedule(events: list, created_by: str = "admin") -> tuple[TimetableVersion, dict]:
+    """Apply previewed disruption events -> a NEW draft. Returns `(draft, stats)`.
+
+    Never publishes and never touches a published row: the repaired snapshot lands
+    under a fresh draft and publishing stays the guarded step (D2). Conflicts do
+    not block — a draft is reviewable.
+
+    Propagates `RescheduleError` / `ContractError` / `ValueError` from the planner
+    rather than rewrapping them: those are already domain exceptions carrying the
+    wording the caller shows, and rewrapping would put this module in the middle of
+    a message it does not own.
+    """
+    draft, stats = _reschedule_apply(events, created_by=created_by)
+    audit("reschedule_apply", "TimetableVersion", draft.pk,
+          f"{stats['changed']} of {stats['total']} blocks changed")
+    return draft, stats
+
+
+# --- bulk import --------------------------------------------------------------
+# Preview stores the uploaded bytes behind a one-time cache token; applying
+# re-validates those bytes and writes them through the same management command the
+# CLI uses, so there is exactly one import implementation.
+
+
+def import_spec(kind: str) -> tuple[tuple, object, str]:
+    """(HEADER, validate_row, command) for a kind; unknown kinds are a clean error."""
+    if kind == "rooms":
+        from scheduler.management.commands.import_rooms import HEADER, validate_row
+        return HEADER, validate_row, "import_rooms"
+    if kind == "sessions":
+        from scheduler.management.commands.import_sessions import HEADER, validate_row
+        return HEADER, validate_row, "import_sessions"
+    raise ValueError(f"unknown import kind {kind!r} (rooms/sessions only)")
+
+
+def validate_import(kind: str, raw: bytes) -> tuple[list, list, list, str]:
+    """Dry-run over uploaded bytes: (ok, bad, teachers, error). Never writes."""
+    header, validate_row, _ = import_spec(kind)
+    try:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        names, rows = reader.fieldnames, list(reader)
+    except (UnicodeDecodeError, AttributeError):
+        return [], [], [], "upload is not valid UTF-8 CSV"
+    if names != header:
+        return [], [], [], f"bad header {names} (want {header})"
+    ok, bad = [], []
+    for i, row in enumerate(rows, start=2):
+        parsed, reason = validate_row(row, i)
+        if reason:
+            bad.append(reason)
+        else:
+            ok.append(parsed)
+    teachers = sorted({p["teacher"] for p in ok}) if kind == "sessions" else []
+    return ok, bad, teachers, ""
+
+
+def apply_import(kind: str, raw: bytes) -> tuple[int, int]:
+    """Re-validate `raw` and write it via `call_command(..., --confirm)`.
+
+    Returns `(written, rejected)`. A published version makes the command refuse,
+    which arrives here as `CommandError` and leaves the caller to report it — zero
+    writes on that path, never a 500.
+    """
+    _, _, command = import_spec(kind)
+    ok, bad, _, error = validate_import(kind, raw)
+    if error or not ok:
+        raise DomainError([error or "no valid rows"])
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as fh:
+            fh.write(raw)
+            path = fh.name
+        call_command(command, path, "--confirm", stdout=io.StringIO())
+    except CommandError as exc:  # published-guard refusal lands here, never a 500
+        raise DomainError([str(exc)]) from None
+    finally:
+        if path and os.path.exists(path):
+            os.remove(path)
+    audit("import_apply", kind, f"{len(ok)} rows",
+          f"wrote {len(ok)} {kind}, skipped {len(bad)} rejected")
+    return len(ok), len(bad)
+
+
+# --- BYOK credentials ---------------------------------------------------------
+# Fix #34: the only guard on this console was `is_authenticated`, so any logged-in
+# teacher could store a credential, make the server issue outbound calls to that
+# endpoint and read the reply back — a spend/egress/SSRF surface. The WRITE_ROLES
+# gate lives with the other domain rules in `security.py`; this module holds the
+# rest: the entry-point URL check (fix #33) and the write itself, which since
+# fix #43 must go through `set_api_key()` so no plaintext key ever reaches the
+# column.
+#
+# Fix #33: `base_url` is attacker-controlled text stored on a row. ai/providers.py
+# re-checks it at send time, but a stored bad value is a landmine for every future
+# caller, so it is validated here — at the point of entry — as well.
+#
+# Operator opt-in for a self-hosted model on the app host (Ollama/LM Studio at
+# http://localhost:11434/v1), which netguard refuses by design because it is
+# loopback. Deliberately narrow: LOOPBACK ONLY, http or https, any port. The
+# default is OFF (strict), and nothing else is relaxed by it — cloud metadata
+# (169.254.169.254), RFC1918 and link-local hosts still go through netguard and are
+# still refused. Enabling it means trusting that only the app host's own loopback
+# service answers there, which is the operator's call, not a default.
+
+PRIVATE_LLM_BASE_URL_SETTING = "ALLOW_PRIVATE_LLM_BASE_URL"
+
+
+def private_llm_base_url_allowed() -> bool:
+    return bool(getattr(dj_settings, PRIVATE_LLM_BASE_URL_SETTING, False))
+
+
+def is_loopback_llm_url(url: str) -> bool:
+    """True when `url` names this machine only: a loopback IP literal or `localhost`.
+
+    Deliberately literal-only (no DNS): a hostname that merely *resolves* to
+    loopback could resolve to something else a moment later, and the one name
+    allowed here, `localhost`, is loopback by RFC 6761.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if (parts.scheme or "").lower() not in ("http", "https"):
+        return False
+    host = (parts.hostname or "").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def checked_base_url(raw: str) -> tuple[str, str]:
+    """(url_to_store, error): a validated+normalized base URL, or a form error.
+
+    Empty is kept as empty and never validated: ProviderConfig.resolved_base_url()
+    falls back to DEFAULT_BASE_URLS[provider], so blank means "the provider's
+    default endpoint", not "no endpoint" — validating it would break every
+    default-configured key.
+    """
+    url = (raw or "").strip()
+    if not url:
+        return "", ""
+    if private_llm_base_url_allowed() and is_loopback_llm_url(url):
+        return url, ""
+    try:
+        return validate_url(url), ""
+    except UrlNotAllowed as exc:
+        return "", str(exc)
+
+
+def create_llm_credential(*, user, label, model, api_key, provider="openai",
+                          base_url="", is_default=False) -> LLMCredential:
+    """Validate and store one BYOK credential for `user`.
+
+    Every reason is collected before anything is written, so a rejected form never
+    leaves a half-defaulted row behind. The key goes in through `set_api_key()`,
+    which encrypts it (fix #43); a deployment with no `SCHED_CREDENTIAL_KEY` refuses
+    the write instead of storing the secret in the clear, and that refusal is a form
+    error here rather than a 500 at save time.
+    """
+    label, model, api_key = (label or "").strip(), (model or "").strip(), (api_key or "").strip()
+    errors = []
+    if not (label and model and api_key):
+        errors.append("Label, model and API key are all required.")
+    elif LLMCredential.objects.filter(user=user, label=label).exists():
+        errors.append(f"You already have a key labelled {label!r}.")
+    url, url_error = checked_base_url(base_url)
+    if url_error:
+        errors.append(f"Base URL not allowed — {url_error}")
+    if errors:
+        raise DomainError(errors)
+    if provider not in dict(PROVIDERS):
+        provider = "openai"
+    credential = LLMCredential(user=user, label=label, model=model,
+                               provider=provider, base_url=url)
+    try:
+        credential.set_api_key(api_key)  # encrypts; save() refuses plaintext
+    except crypto.CredentialCryptoError as exc:
+        raise DomainError([f"Key not stored: {exc}"]) from None
+    if is_default:
+        LLMCredential.objects.filter(user=user).update(is_default=False)
+    credential.is_default = bool(is_default)
+    credential.save()
+    audit("create", "LLMCredential", label, f"{provider}/{model}")
+    return credential
+
+
+def delete_llm_credential(user, pk) -> int:
+    """Delete one of `user`'s credentials. Scoped by owner, never by pk alone."""
+    return LLMCredential.objects.filter(user=user, pk=pk).delete()[0]
+
+
+def decrypt_llm_key(credential) -> str:
+    """The stored provider key, in the clear, for one outbound call.
+
+    `LLMCredential.get_api_key` fails closed when no master key is configured or
+    the row does not authenticate. That is correct and must not become a 500 at the
+    call site, so it arrives here as a domain error the caller can word.
+    """
+    try:
+        return credential.get_api_key()
+    except crypto.CredentialCryptoError as exc:
+        raise DomainError([str(exc)]) from None
+
+
+# --- notification preferences -------------------------------------------------
+
+
+def set_notification_email(user, email: str) -> None:
+    """Set the caller's own notification address (self-service; no new model)."""
+    user.email = (email or "").strip()
+    user.save(update_fields=["email"])
+    audit("update", "User", user.pk, "notification email updated")
+
+
+# --- first admin (P40 wizard, fix #39) ---------------------------------------
+# The wizard used to mint a superuser for ANY anonymous visitor while no superuser
+# existed, so on a fresh deployment whoever reached /setup/ first owned the
+# installation. It now needs a one-time token that only
+# `manage.py createsuperuser_token` can produce: it exists in one terminal, expires,
+# and is spent on first use. There is no shared secret in the environment to leak
+# and no window in which two callers can both win.
+#
+# Storage is the project cache, which is file-backed on purpose (config/settings.py):
+# the token has to be visible to the web workers, not just to the shell that printed
+# it. Only the token's digest is stored, so the cache never holds a usable
+# credential and a cache file cannot be replayed into the wizard.
+
+SETUP_TOKEN_CACHE_KEY = "setup:token"
+SETUP_TOKEN_SPENT_PREFIX = "setup:token:spent:"
+SETUP_TOKEN_TTL = 900  # 15 minutes: long enough to copy a token, short enough to expire unattended
+
+
+def _token_digest(token: str) -> str:
+    text = (token or "").strip()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest() if text else ""
+
+
+def _token_ttl(ttl: int | None = None) -> int:
+    return int(ttl or getattr(dj_settings, "SETUP_TOKEN_TTL", SETUP_TOKEN_TTL))
+
+
+def issue_setup_token(ttl: int | None = None) -> str:
+    """Mint a one-time setup token and return it in the clear, for the caller to print.
+
+    Issuing a new token retires the previous one, so there is never more than one
+    live token and an operator who re-runs the command cannot leave a stale one
+    behind to be found.
+    """
+    token = secrets.token_urlsafe(32)
+    cache.set(SETUP_TOKEN_CACHE_KEY, _token_digest(token), _token_ttl(ttl))
+    return token
+
+
+def pending_setup_token() -> bool:
+    """True when a live token has been issued and not yet spent."""
+    return bool(cache.get(SETUP_TOKEN_CACHE_KEY))
+
+
+def revoke_setup_token() -> None:
+    """Drop a pending token without spending it."""
+    cache.delete(SETUP_TOKEN_CACHE_KEY)
+
+
+def setup_token_valid(token: str) -> bool:
+    """True when `token` matches the live one. Checks only — spends nothing."""
+    digest = _token_digest(token)
+    if not digest:
+        return False
+    live = str(cache.get(SETUP_TOKEN_CACHE_KEY) or "")
+    return bool(live) and hmac.compare_digest(live, digest)
+
+
+def spend_setup_token(token: str) -> bool:
+    """Spend the token: True exactly once for a live, unexpired, unspent token.
+
+    The spend is a `cache.add` on a per-digest marker, which is an exclusive create
+    in every backend Django ships, so two callers presenting the same token in the
+    same instant cannot both get True. That is what makes the wizard un-raceable
+    rather than merely unlikely to be raced.
+    """
+    if not setup_token_valid(token):
+        return False
+    if not cache.add(f"{SETUP_TOKEN_SPENT_PREFIX}{_token_digest(token)}", True, _token_ttl()):
+        return False  # already spent
+    cache.delete(SETUP_TOKEN_CACHE_KEY)
+    return True
+
+
+def create_first_superuser(*, username: str, password: str, token: str) -> User:
+    """Create the first superuser, against a one-time token.
+
+    Raises `AlreadySetUp` when an admin exists, `SetupTokenInvalid` when the token
+    is absent, expired, wrong or already spent, and `DomainError` when the username
+    is taken.
+
+    The token is spent BEFORE the insert, not after: two callers presenting the same
+    live token in the same instant are resolved by the atomic spend, so the worst
+    case is one admin created and one refused — never two. The cost of that ordering
+    is that a duplicate username burns the token, and the error tells the operator to
+    run the command again; that is a far better outcome than an installation with
+    two superusers on it.
+    """
+    if User.objects.filter(is_superuser=True).exists():
+        raise AlreadySetUp()
+    if not setup_token_valid(token) or not spend_setup_token(token):
+        raise SetupTokenInvalid(
+            "no live setup token matches that value (or it already expired or was spent)")
+    try:
+        with transaction.atomic():
+            admin = User(username=username, is_superuser=True, is_staff=True)
+            admin.set_password(password)
+            admin.save()
+    except IntegrityError:
+        raise DomainError(["that username is taken"]) from None
+    audit("create", "User", admin.pk, f"setup wizard created admin {admin.username}")
+    return admin
+
+
+# --- shared helper ------------------------------------------------------------
+
+
+def _get(model, pk):
+    """The row at `pk`, or `NotFound` carrying Django's own wording."""
+    obj = model.objects.filter(pk=pk).first()
+    if obj is None:
+        raise NotFound(f"No {model.__name__} matches the given query.")
+    return obj

@@ -1,18 +1,14 @@
 """P53 — webhook tests (monkeypatched urlopen; no network, no sleeping)."""
 import json
-import os
 
-import django
 import pytest
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.test import override_settings  # noqa: E402
-from scheduler import webhooks  # noqa: E402
+from django.test import override_settings
+from scheduler import webhooks
 
 URL = "https://erp.example.test/hook"
 SECRET = "s3cret"
+
 
 class _Resp:
     def __init__(self, status=200):

@@ -1,16 +1,9 @@
 """A1 P93 — API docs pins: schema + browser docs are served."""
 from __future__ import annotations
 
-import os
+import json
 
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import json  # noqa: E402
-
-from django.test import Client  # noqa: E402
+from django.test import Client
 
 client = Client()
 

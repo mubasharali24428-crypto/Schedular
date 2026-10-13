@@ -5,17 +5,11 @@ drift, plus the shapes the future wiring consumes. READ-ONLY imports only —
 never touches scheduler/, solver/, templates/, ai/, export/, config/.
 """
 import json
-import os
 from pathlib import Path
 
-import django
+from django.conf import settings
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-from django.conf import settings  # noqa: E402
-
-from scheduler import logfields  # noqa: E402  (read-only: shapes only, no wiring)
+from scheduler import logfields  # read-only: shapes only, no wiring
 
 REPO = Path(__file__).resolve().parents[1]
 
