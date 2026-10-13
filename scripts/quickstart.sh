@@ -20,5 +20,10 @@ echo "== smoke (fast suites) =="
 python -m pytest solver/test_s11_gen.py scheduler/test_api_docs.py -q
 
 echo "== done =="
-echo "start the server: python manage.py runserver 127.0.0.1:8001"
+echo "dev server: python manage.py runserver 127.0.0.1:8001"
+echo "prod server: gunicorn config.wsgi -b 0.0.0.0:8001 --worker-class gthread \\
+  --threads 4 --timeout 120 --graceful-timeout 30 --max-requests 1000 \\
+  --max-requests-jitter 100 --access-logfile - --error-logfile - --capture-output"
+echo "           (workers from WEB_CONCURRENCY, default 3 — see README Ports)"
+echo "backup: scripts/backup.sh   (deploy calls it for you)"
 echo "then open: / (dashboard) /publish/ /export/ /reschedule/"

@@ -6,19 +6,22 @@ fail closed. Needs Django installed (`pip install -r requirements.txt`).
 """
 from __future__ import annotations
 
-import os
-
-import django
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import pytest  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.urls import reverse  # noqa: E402
+import pytest
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client, override_settings
+from django.urls import reverse
 
 PRODLIKE = override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"], SCHED_REQUIRE_LOGIN=True)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def seeded(db):
+    """`db` gives these probes the test database and rolls the probe user back;
+    the seed keeps the pages under test rendering their real content."""
+    call_command("seed_mock", verbosity=0)
 
 
 @pytest.fixture()
@@ -33,9 +36,7 @@ def authed_client(client):
     User.objects.filter(username="staging-smoke").delete()
     user = User.objects.create_user("staging-smoke", password="Staging-Smoke-2026!")
     client.force_login(user)
-    yield client
-    client.logout()
-    User.objects.filter(username="staging-smoke").delete()
+    return client
 
 
 @PRODLIKE

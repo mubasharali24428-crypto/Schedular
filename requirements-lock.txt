@@ -1,0 +1,13 @@
+Django==5.2.17
+django-ninja==1.7.1
+dj-database-url==2.3.0
+gunicorn==23.0.0
+openpyxl==3.1.5
+ortools==9.15.6755
+psycopg==3.3.4
+psycopg-binary==3.3.4
+pytest==9.0.3
+pytest-asyncio==1.4.0
+pytest-django==4.14.0
+pytest-timeout==2.4.0
+whitenoise==6.12.0

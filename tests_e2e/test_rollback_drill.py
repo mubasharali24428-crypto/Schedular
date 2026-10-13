@@ -17,25 +17,22 @@ import time
 import urllib.request
 from pathlib import Path
 
-import django
+import pytest
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-django.setup()
-
-import pytest  # noqa: E402
-from django.contrib.auth.models import User  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.test import Client  # noqa: E402
-
-from scheduler.models_version import TimetableVersion  # noqa: E402
-from scheduler.assignments_api import solve_and_store  # noqa: E402
+from scheduler.models_version import TimetableVersion
+from scheduler.assignments_api import solve_and_store
 
 
-@pytest.fixture(scope="module")
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture()
 def seeded():
-    call_command("migrate", verbosity=0)
-    call_command("seed_mock")
-    yield
+    """seed_mock writes DATA; `db` rolls it back, so there is no teardown."""
+    call_command("seed_mock", verbosity=0)
 
 
 @pytest.fixture()
@@ -44,9 +41,7 @@ def admin_client():
     User.objects.filter(username="rb-admin").delete()
     user = User.objects.create_superuser("rb-admin", password="Rb-Admin-2026!")
     client.force_login(user)
-    yield client
-    client.logout()
-    User.objects.filter(username="rb-admin").delete()
+    return client
 
 
 def _rows(version):

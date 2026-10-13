@@ -9,6 +9,11 @@ venv/
 db.sqlite3
 *.sqlite3
 *.log
+# Rotated logs (scheduler.log.1 ...) are not matched by *.log
+*.log.*
+logs/
+# Stray empty file at the repo root; triaged in the R4.4 hygiene item
+E1
 
 # Env / secrets
 .env
@@ -16,3 +21,9 @@ db.sqlite3
 # Bench artifacts (generated per CI run; baseline.json is the committed reference)
 bench/bench-latest.json
 bench/bench-history.jsonl
+
+# Prod artifacts
+staticfiles/
+.cache/
+backups/
+.DS_Store

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "django-scheduler"
+version = "0.1.0"
+description = "Academic timetabling with constraint solver"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scheduler*", "solver*", "export*", "ai*"]
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers --strict-config --create-db"
+pythonpath = ["."]
+DJANGO_SETTINGS_MODULE = "config.settings"
+markers = [
+    "django_db: marks test as requiring django database",
+    "slow: marks test as slow",
+]
+testpaths = ["scheduler", "tests_e2e", "solver", "ai"]
+
+[tool.coverage.run]
+source = ["scheduler", "solver", "export", "ai"]
+omit = ["*/migrations/*", "*/tests*", "*test*.py", "*/conftest.py"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

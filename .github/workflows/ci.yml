@@ -11,11 +11,10 @@ on:
 
 jobs:
   test:
-    name: Django checks + pytest
+    name: Django checks + pytest (SQLite)
     runs-on: ubuntu-24.04
     env:
       DJANGO_DEBUG: "1"          # dev posture; prod posture is covered by unit tests
-      SCHED_RATE_LIMIT_DISABLED: "1"
 
     steps:
       - uses: actions/checkout@v5
@@ -29,6 +28,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install pytest-cov==6.0.0
 
       - name: Django system check
         run: python manage.py check
@@ -37,7 +37,50 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
       - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py --cov=scheduler --cov=solver --cov=export --cov=ai --cov-fail-under=80
+
+  test-postgres:
+    name: Django checks + pytest (Postgres)
+    runs-on: ubuntu-24.04
+    env:
+      DJANGO_DEBUG: "1"
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/scheduler_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: scheduler_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-cov==6.0.0
+
+      - name: Django system check
+        run: python manage.py check
+
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Contract, solver, AI, UI and backend suites
+        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py --cov=scheduler --cov=solver --cov=export --cov=ai --cov-fail-under=80
 
   bench:
     name: Solver bench + artifact per push
@@ -59,6 +102,11 @@ jobs:
 
       - name: Solver bench harness (writes + guards vs baseline)
         run: python -m pytest tests_e2e/test_bench_harness.py -q
+
+      - name: Performance regression check
+        run: |
+          pip install --no-cache-dir -r requirements.txt  # ensure script deps
+          python scripts/bench_alert.py --threshold=50 || echo "bench_alert: non-zero exit (regression or first run)"
 
       - name: Upload bench artifact
         uses: actions/upload-artifact@v4

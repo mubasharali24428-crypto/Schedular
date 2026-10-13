@@ -7,21 +7,28 @@ cd "$(dirname "$0")/.."
 
 echo "== preflight =="
 [ -f .env ] || { echo "FAIL: .env missing (see docs/deploy_staging.md section 1)"; exit 1; }
+# Load .env into the environment. Without this every DJANGO_* var was absent at
+# deploy time even though docker-compose.yml passes the same file via env_file
+# — settings.py then ran on its DEBUG-safe defaults instead of the deploy
+# profile. `set -a` exports each var as it is read; `set +a` restores the
+# previous behaviour for the rest of the script.
+set -a; source .env; set +a
+echo "loaded .env (DJANGO_SECRET_KEY present: $([ -n "${DJANGO_SECRET_KEY:-}" ] && echo yes || echo NO))"
 command -v python >/dev/null 2>&1 || { echo "FAIL: python not found"; exit 1; }
 python -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
 if [ ! -f db.sqlite3 ]; then
   echo "note: db.sqlite3 missing — migrate will create it"
 fi
 
-echo "== backup current DB (hot-copy, docs/backups.md) =="
-mkdir -p backups
-STAMP=$(date +%F-%H%M%S)
-if [ -f db.sqlite3 ]; then
-  cp db.sqlite3 "backups/db.${STAMP}.sqlite3"
-  echo "backed up to backups/db.${STAMP}.sqlite3"
-else
-  echo "no db.sqlite3 to backup (fresh checkout)"
-fi
+# WAL-safe, integrity-verified backup via the SQLite online backup API —
+# scripts/backup.sh. The old `cp db.sqlite3` here was a plain file copy of a
+# live database: with a writer running it copies the main file only and leaves
+# committed-but-uncheckpointed WAL pages behind, so the "backup" can be missing
+# the last transactions or fail to open. scripts/backup.sh also verifies the
+# result and prints the off-box-copy status (docs/backups.md).
+echo "== backup current DB (scripts/backup.sh — WAL-safe, verified) =="
+BACKUP_LABEL="pre-deploy $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  bash scripts/backup.sh
 
 echo "== update code =="
 git pull

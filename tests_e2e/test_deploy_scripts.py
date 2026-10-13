@@ -7,6 +7,7 @@ The scripts are NEVER run against the real repo.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -34,9 +35,21 @@ def test_scripts_executable_bit():
     assert os.access(ROLLBACK, os.X_OK), "rollback.sh not executable"
 
 
+# A raw `cp db.sqlite3` is the regression these two scripts were rewritten to
+# kill: a plain file copy of a live SQLite database leaves committed-but-
+# uncheckpointed WAL pages behind. It is forbidden as the *first* argument of cp.
+# Anchoring on the first argument rather than the literal "cp db.sqlite3" is
+# deliberate: both scripts still name the forbidden operation in prose, and
+# rollback.sh's legitimate restore `cp "${LATEST}" db.sqlite3` has db.sqlite3 as
+# the *second* argument. A whole-file grep for "cp db.sqlite3" matched those
+# comments and so passed for the wrong reason; stripping comments is not enough
+# either — rollback.sh:68 is an echo of a banner that also names it.
+RAW_CP = re.compile(r"^\s*cp\s+(?:-\S+\s+)*db\.sqlite3\b", re.MULTILINE)
+
+
 def test_deploy_ordered_steps():
     text = DEPLOY.read_text()
-    backup = text.index("cp db.sqlite3")
+    backup = text.index("bash scripts/backup.sh")
     migrate = text.index("manage.py migrate")
     seed_guard = text.index("not re-seeding")
     smoke = text.index("/healthz")
@@ -46,10 +59,25 @@ def test_deploy_ordered_steps():
 
 def test_rollback_ordered_steps():
     text = ROLLBACK.read_text()
-    backup_current = text.index("cp db.sqlite3")
+    backup_current = text.index("bash scripts/backup.sh")
     restore = text.index('cp "${LATEST}" db.sqlite3')
     smoke = text.index("/healthz")
     assert backup_current < restore < smoke
+
+
+def test_deploy_backs_up_via_backup_script_not_raw_cp():
+    """The backup-before-migrate invariant now hangs on the backup.sh call."""
+    assert not RAW_CP.search(DEPLOY.read_text()), (
+        "scripts/deploy.sh reintroduced a raw `cp db.sqlite3` — the WAL-unsafe "
+        "plain file copy that scripts/backup.sh exists to replace"
+    )
+
+
+def test_rollback_preserves_via_backup_script_not_raw_cp():
+    assert not RAW_CP.search(ROLLBACK.read_text()), (
+        "scripts/rollback.sh reintroduced a raw `cp db.sqlite3` — only "
+        '`cp "${LATEST}" db.sqlite3` (the restore itself) is allowed'
+    )
 
 
 def test_rollback_restore_core(tmp_path):
