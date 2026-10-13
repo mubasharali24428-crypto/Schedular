@@ -11,6 +11,9 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -18,6 +21,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 DEPLOY = REPO / "scripts" / "deploy.sh"
 ROLLBACK = REPO / "scripts" / "rollback.sh"
+SMOKE = REPO / "scripts" / "smoke.sh"
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
 
@@ -30,9 +34,85 @@ def test_rollback_syntax_ok():
     subprocess.run(["bash", "-n", str(ROLLBACK)], check=True)
 
 
+def test_smoke_syntax_ok():
+    subprocess.run(["bash", "-n", str(SMOKE)], check=True)
+
+
 def test_scripts_executable_bit():
     assert os.access(DEPLOY, os.X_OK), "deploy.sh not executable"
     assert os.access(ROLLBACK, os.X_OK), "rollback.sh not executable"
+    assert os.access(SMOKE, os.X_OK), "smoke.sh not executable"
+
+
+# --- R0.4: the post-deploy smoke proves the access gate is ON -------------------------------
+
+@pytest.fixture
+def stub_app():
+    """A stdlib HTTP server answering fixed statuses per path; yields (set_routes, base_url)."""
+    routes = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = routes.get(self.path, 404)
+            self.send_response(status)
+            if status == 302:
+                self.send_header("Location", "/accounts/login/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield routes, f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _smoke(base_url):
+    env = {"PATH": os.environ["PATH"], "APP_URL": base_url, "PYTHON": sys.executable}
+    return subprocess.run(["bash", str(SMOKE)], capture_output=True, text=True, env=env, timeout=60)
+
+
+def test_smoke_passes_when_the_probes_answer_and_the_gate_is_on(stub_app):
+    routes, url = stub_app
+    routes.update({"/healthz/": 200, "/readyz/": 200, "/publish/": 302})
+    proc = _smoke(url)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_smoke_fails_when_the_access_gate_is_off(stub_app):
+    routes, url = stub_app
+    routes.update({"/healthz/": 200, "/readyz/": 200, "/publish/": 200})  # anonymous 200 = wide open
+    proc = _smoke(url)
+    assert proc.returncode == 1
+    assert "/publish/" in proc.stdout and "access gate is OFF" in proc.stdout
+
+
+def test_smoke_fails_when_the_app_is_unhealthy_or_down(stub_app):
+    routes, url = stub_app
+    routes.update({"/healthz/": 503, "/readyz/": 200, "/publish/": 302})
+    assert _smoke(url).returncode == 1
+    assert _smoke("http://127.0.0.1:9").returncode == 1  # nothing listens on the discard port
+
+
+@pytest.mark.parametrize("debug, refused", [("1", True), ("True", True), ("0", False), (None, False)])
+def test_deploy_refuses_a_debug_env_before_touching_anything(tmp_path, debug, refused):
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(DEPLOY, tmp_path / "scripts" / "deploy.sh")
+    lines = ["DJANGO_SECRET_KEY=" + "k" * 40]
+    if debug is not None:
+        lines.append(f"DJANGO_DEBUG={debug}")
+    (tmp_path / ".env").write_text("\n".join(lines) + "\n")
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh")], capture_output=True,
+                          text=True, env={"PATH": os.environ["PATH"]}, timeout=60)
+    assert ("DJANGO_DEBUG is on" in proc.stdout) is refused, proc.stdout + proc.stderr
+    if refused:
+        assert proc.returncode == 1
+        assert not (tmp_path / "backups").exists(), "a refused deploy must not have started"
 
 
 # A raw `cp db.sqlite3` is the regression these two scripts were rewritten to

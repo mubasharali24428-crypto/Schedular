@@ -8,6 +8,10 @@ Security alignment with FaceScope v2, stack-locked (no new libraries):
   min length 10, common-password denylist, no 4-runs, no sequences, numeric.
 * `SecurityMiddleware` (scheduler.security) adds the login/role gate, the
   audit actor/IP context and the 10/min login throttle.
+* `DEBUG` defaults to OFF: this module is the production posture (login gate on,
+  TLS flags, a real DJANGO_SECRET_KEY required), and it is what `gunicorn
+  config.wsgi` loads. `config.settings_dev` turns DEBUG on for `manage.py` and
+  pytest, so local work needs no environment.
 * `SCHED_REQUIRE_LOGIN` defaults to `not DEBUG`: enforced in production,
   open in development so the pilot loop and existing tests stay unchanged.
 * Postgres opt-in via DATABASE_URL (dj-database-url); SQLite default with WAL.
@@ -77,7 +81,7 @@ def _hsts_flags(seconds: int) -> tuple:
 
 
 # --- Core ------------------------------------------------------------------
-DEBUG = _env_bool("DJANGO_DEBUG", True)
+DEBUG = _env_bool("DJANGO_DEBUG", False)
 SECRET_KEY = _env(
     "DJANGO_SECRET_KEY",
     # Insecure scaffold key: refused once DEBUG is off (FaceScope refuses a
@@ -87,7 +91,8 @@ SECRET_KEY = _env(
 if not DEBUG and (not SECRET_KEY or len(SECRET_KEY) < 32):
     raise ValueError(
         "DJANGO_SECRET_KEY must be set to >=32 chars when DEBUG=0. "
-        "Generate one with: openssl rand -hex 32"
+        "Generate one with: openssl rand -hex 32. "
+        "For local development use manage.py (config.settings_dev) or export DJANGO_DEBUG=1."
     )
 
 ALLOWED_HOSTS = [

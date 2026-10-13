@@ -16,7 +16,7 @@ include = ["scheduler*", "solver*", "export*", "ai*"]
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers --strict-config --create-db"
 pythonpath = ["."]
-DJANGO_SETTINGS_MODULE = "config.settings"
+DJANGO_SETTINGS_MODULE = "config.settings_dev"
 markers = [
     "django_db: marks test as requiring django database",
     "slow: marks test as slow",

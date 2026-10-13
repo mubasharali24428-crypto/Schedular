@@ -14,6 +14,13 @@ echo "== preflight =="
 # previous behaviour for the rest of the script.
 set -a; source .env; set +a
 echo "loaded .env (DJANGO_SECRET_KEY present: $([ -n "${DJANGO_SECRET_KEY:-}" ] && echo yes || echo NO))"
+# manage.py defaults to the dev settings (DEBUG on), so export the production value for every
+# command below, and refuse outright when .env switches DEBUG on: it would deploy with the
+# access gate off.
+export DJANGO_DEBUG="${DJANGO_DEBUG:-0}"
+case "$(printf '%s' "$DJANGO_DEBUG" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes|on) echo "FAIL: DJANGO_DEBUG is on in .env — a deploy must run with DJANGO_DEBUG=0"; exit 1 ;;
+esac
 command -v python >/dev/null 2>&1 || { echo "FAIL: python not found"; exit 1; }
 python -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
 if [ ! -f db.sqlite3 ]; then
@@ -55,23 +62,8 @@ else
   echo "scheduler_session has ${COUNT} rows — not re-seeding"
 fi
 
-echo "== smoke =="
-probe() {
-  url="$1"
-  if command -v curl >/dev/null 2>&1; then
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
-  else
-    code=$(python -c 'import urllib.request, sys
-try:
-    print(urllib.request.urlopen(sys.argv[1], timeout=5).status)
-except Exception:
-    print(000)' "$url")
-  fi
-  echo "${code} ${url}"
-  [ "$code" = "200" ] || { echo "FAIL: ${url} returned ${code}"; exit 1; }
-}
-probe http://127.0.0.1:8001/healthz/
-probe http://127.0.0.1:8001/readyz/
+echo "== smoke (probes answer, and the access gate is ON) =="
+bash scripts/smoke.sh
 
 echo "== done =="
 echo "deploy complete — probe URLs:"
