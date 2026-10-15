@@ -92,6 +92,12 @@
 
 ## Handoff Notes
 
+- 2026-10-15 (gap closure, A1+A3 + A0 audit) — three carried gaps closed; two stale ones confirmed already fixed.
+  - Publish webhook wired (settings env + `.env.example` + `publish_version` call, failures audited never fatal); `apply` backs every placed `extra_class` with a `Session` row in the draft's transaction; repair form gains the `extra_class` kind + session fields. `AuditLog.request_id` and dept-in-DB-sessions were already live.
+  - Named verify: `pytest tests_e2e solver ai scheduler tests export -m "not slow"` green; new tests in `scheduler/test_webhooks.py`, `tests_e2e/test_reschedule_api.py`, `tests_e2e/test_reschedule_ui.py`; `ruff check .` clean. Also fixed a root-only logging test.
+  - Next: nothing code-side is urgent. Human-gated: R1.2 (does proposal approve create a draft?), R5 pilot gates (official timings, real dept import, ERP contact, off-box backup, browser pass, sign `go_nogo_v2.md`). CP-SAT stays trigger-gated.
+  - Risk: `extra_class` Session rows are weekly-recurring on the next solve (domain default); delete the row to make it one-off.
+  - Contract drift: none (frozen shapes untouched; `Session` model fields unchanged).
 - 2026-10-02 (UI Phase F, A3 + A0 audit) — overhaul plan complete (A–F).
   - Bottom nav gains Grid + horizontal scroll (6 links overflowed 360px — caught on screenshot). Bonus audit catch: `test_disruption_history` wiped versions without restore (dev-DB time bomb) → hermetic snapshot/restore guard; DB verified intact after.
   - Named verify: 23 tests green; 360px grid screenshot (scroll + sticky gutter + bottom nav). Commit above.
