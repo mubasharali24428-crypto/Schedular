@@ -973,9 +973,9 @@ RESCHEDULE_KINDS = (
     ("equipment_failure", "Equipment failure"),
     ("instructor_absent", "Instructor absent"),
 )
-# extra_class is solver-supported (spec §2.2) but deliberately not in the form yet:
-# applying one stores rows for a session with no DB row behind it (phantom on export).
-# S11 backlog: create the Session row at apply time, then add the kind to the form.
+# extra_class is solver-supported (spec §2.2); apply now creates the backing Session row
+# (reschedule_api._ensure_extra_class_sessions), so the only thing missing is a form for
+# the session fields. S11 backlog: add the kind + fields to the form.
 
 
 def _published_for_repair():

@@ -13,8 +13,11 @@ publishes: a draft is reviewable, and publishing stays the guarded step (D2).
 
 from __future__ import annotations
 
+from django.db import transaction
+
 from scheduler.assignments_api import solver_request_from_db, store_assignments
 from scheduler.models_assignments import DisruptionEvent
+from scheduler.models import Session
 from scheduler.models_version import TimetableVersion
 from solver.reschedule import plan_reschedule
 
@@ -91,12 +94,44 @@ def apply(events: list, created_by: str = "admin") -> tuple[TimetableVersion, di
     """
     version = published_version()
     plan = _plan(events, version)
-    draft = TimetableVersion.objects.create(
-        semester=version.semester, department=version.department, state="draft"
-    )
-    store_assignments(draft, plan["assignments"])
-    _record_disruption_events(draft, events, plan, created_by)
+    with transaction.atomic():
+        draft = TimetableVersion.objects.create(
+            semester=version.semester, department=version.department, state="draft"
+        )
+        _ensure_extra_class_sessions(events, plan)
+        store_assignments(draft, plan["assignments"])
+        _record_disruption_events(draft, events, plan, created_by)
     return draft, plan["stats"]
+
+
+def _ensure_extra_class_sessions(events: list, plan: dict) -> None:
+    """Back every placed `extra_class` with a Session row (no phantom blocks).
+
+    Stored assignments for a session code with no DB row would export as ghosts and
+    vanish on the next solve. Only sessions the plan actually placed get a row; an
+    existing code is left untouched (the gate already rejects id collisions).
+    """
+    placed = {row["session_id"] for row in plan.get("assignments", [])}
+    for event in events:
+        if not isinstance(event, dict) or event.get("kind") != "extra_class":
+            continue
+        spec = event["session"]
+        if spec["id"] not in placed:
+            continue
+        Session.objects.get_or_create(
+            code=spec["id"],
+            defaults={
+                "course": spec.get("course", spec["id"]),
+                "duration_min": spec["duration_min"],
+                "is_merged": bool(spec.get("is_merged", False)),
+                "section_ids": list(spec.get("section_ids") or []),
+                "combined_strength": spec["combined_strength"],
+                "teacher": spec.get("teacher_id"),
+                "required_room_type": spec.get("required_room_type"),
+                "windows_group": spec.get("windows_group"),
+                "dept": spec.get("dept"),
+            },
+        )
 
 
 def _record_disruption_events(draft: TimetableVersion, events: list, plan: dict, created_by: str) -> None:

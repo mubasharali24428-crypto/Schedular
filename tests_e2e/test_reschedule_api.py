@@ -112,3 +112,24 @@ def test_malformed_events_surface_as_contract_errors(seeded):
     ):
         with pytest.raises(ContractError):
             preview([event])
+
+
+def test_apply_extra_class_creates_a_backing_session_row(seeded):
+    """An applied extra_class must not leave phantom assignment rows (no Session)."""
+    from scheduler.models import Session
+    from scheduler.assignments_api import solver_request_from_db
+    from solver.gen import disruption
+
+    event = disruption(23, solver_request_from_db(), "extra_class")
+    code = event["session"]["id"]
+    assert not Session.objects.filter(code=code).exists()
+
+    draft, _ = apply([event])
+
+    placed = draft.assignments.filter(session_id=code).exists()
+    assert placed, "seed 23 extra_class must place on the seeded timetable"
+    assert Session.objects.filter(code=code).exists()
+    if placed:
+        s = Session.objects.get(code=code)
+        assert s.duration_min == event["session"]["duration_min"]
+        assert not published_version().assignments.filter(session_id=code).exists()
