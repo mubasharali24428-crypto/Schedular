@@ -448,6 +448,19 @@ def detect_scheduling_patterns(scope: str = "full", filter_id: str = None) -> Di
     return patterns
 
 
+def _block_hours(assignment, session) -> float:
+    """Hours this placed block occupies. Uses the block's own start/end: a split
+    session has one row per part, and the session's full duration_min per row would
+    count a 2+1 split of 3 hours as 6."""
+    try:
+        minutes = time_to_minutes(assignment.end) - time_to_minutes(assignment.start)
+    except (AttributeError, TypeError, ValueError):
+        minutes = 0
+    if minutes <= 0:
+        minutes = session.duration_min if session else 60
+    return minutes / 60.0
+
+
 def analyze_room_patterns(assignments: List[Dict], filter_id: str = None) -> List[Dict]:
     """Analyze room usage patterns from assignment data."""
     from collections import defaultdict
@@ -471,8 +484,7 @@ def analyze_room_patterns(assignments: List[Dict], filter_id: str = None) -> Lis
         room = room_map.get(room_code)
         if room:
             room_types[room_code] = room.type
-        duration_min = session.duration_min if session else 60
-        hours = duration_min / 60.0
+        hours = _block_hours(a, session)
         room_usage[room_code]["total_hours"] += hours
         room_usage[room_code]["session_count"] += 1
         room_usage[room_code]["sessions"].append(a.session_id)
@@ -530,8 +542,7 @@ def analyze_teacher_patterns(assignments: List[Dict], filter_id: str = None) -> 
         teacher = session.teacher if session else None
         if not teacher:
             continue
-        duration_min = session.duration_min if session else 60
-        hours = duration_min / 60.0
+        hours = _block_hours(a, session)
         teacher_usage[teacher]["total_hours"] += hours
         teacher_usage[teacher]["session_count"] += 1
         teacher_usage[teacher]["days_used"].add(a.day)

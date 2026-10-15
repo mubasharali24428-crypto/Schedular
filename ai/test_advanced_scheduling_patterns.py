@@ -51,3 +51,30 @@ def test_recommendations_cover_each_signal_and_default_to_healthy():
     # exactly 5 sessions is not "high concentration"
     assert generate_pattern_recommendations(
         {"peak_usage": {"peak_hours": [{"hour": "11:00", "session_count": 5}]}})[0]["priority"] == "low"
+
+
+import pytest  # noqa: E402
+
+from ai.advanced_scheduling import analyze_room_patterns, analyze_teacher_patterns  # noqa: E402
+
+
+@pytest.fixture()
+def split_session(db):
+    from scheduler.models import Room, Session
+    Room.objects.create(code="PR1", capacity=60, type="theory", home_dept="CSE")
+    Session.objects.create(code="PS1", course="C", duration_min=180, section_ids=["A"],
+                           combined_strength=30, teacher="Dr. Split")
+
+
+def test_split_session_hours_use_each_blocks_own_span(split_session):
+    blocks = [A(session_id="PS1", room_id="PR1", day=0, start="09:00", end="11:00"),   # 2h part
+              A(session_id="PS1", room_id="PR1", day=2, start="09:00", end="10:00")]   # 1h part
+    room = next(p for p in analyze_room_patterns(blocks) if p["metric"] == "room_hours_used")
+    assert room["total_hours"] == 3.0 and room["session_count"] == 2   # was 6.0
+    teacher = analyze_teacher_patterns(blocks)[0]
+    assert teacher["total_hours"] == 3.0 and teacher["distinct_days"] == 2
+
+
+def test_block_without_times_falls_back_to_session_duration(split_session):
+    blocks = [A(session_id="PS1", room_id="PR1", day=0, start=None, end=None)]
+    assert analyze_teacher_patterns(blocks)[0]["total_hours"] == 3.0

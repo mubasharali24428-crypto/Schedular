@@ -17,6 +17,7 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
   refused 90 students in a 99-seat room (now the solver's integer rule; the helper is unused today);
   `ai.advanced_scheduling.analyze_peak_usage` counted half-hour slots, doubling every hour's
   `session_count` and firing the "high concentration" tip at 3 sessions instead of 6.
+- `analyze_room_patterns`/`analyze_teacher_patterns` counted the session's full duration per assignment row, so a 3 h session split 2+1 showed 6 h; now each block's own span.
 - New tests: `generate_credential_key` command, session policy helpers, advanced-scheduling pattern helpers.
 - Already closed before this pass (stale in the old handoff notes): `AuditLog.request_id`, department
   flowing into DB-built solver sessions.
