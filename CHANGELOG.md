@@ -11,7 +11,7 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
   (`scheduler/test_webhooks.py`). It had been unwired since P53.
 - `reschedule_api.apply` creates the backing `Session` row for every placed `extra_class`, inside the same
   transaction as the draft, so exports no longer carry phantom blocks (`tests_e2e/test_reschedule_api.py`).
-  The form still has no `extra_class` kind (needs session fields) — backlog.
+  The repair form now has an "Extra class (new session)" kind with its own fields.
 - `test_mail_admins_is_gated...` no longer depends on `/` being unwritable (failed when run as root).
 - Already closed before this pass (stale in the old handoff notes): `AuditLog.request_id`, department
   flowing into DB-built solver sessions.

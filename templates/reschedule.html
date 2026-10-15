@@ -56,6 +56,21 @@
       Instructor absent → allow moving that class to another day (no substitutes in the MVP;
       without this the class is reported unrepairable for the admin to cancel)
     </label>
+    <fieldset class="mb-4" style="border: 1px solid var(--border); padding: .75rem; border-radius: .5rem">
+      <legend class="text-sm">Extra class only — describe the new session (uses the Instructor chosen above)</legend>
+      <div class="grid grid-cols-2 gap-4">
+        <label class="text-sm">Session code <input name="x_code" class="form-input" maxlength="32"></label>
+        <label class="text-sm">Course <input name="x_course" class="form-input" maxlength="128"></label>
+        <label class="text-sm">Duration (minutes, 60–180) <input name="x_duration" type="number" min="60" max="180" step="30" value="60" class="form-input"></label>
+        <label class="text-sm">Students <input name="x_strength" type="number" min="1" value="30" class="form-input"></label>
+        <label class="text-sm">Section codes (comma-separated) <input name="x_sections" class="form-input"></label>
+        <label class="text-sm">Room type
+          <select name="x_room_type" class="form-input">
+            <option value="">Any</option><option value="theory">Theory</option><option value="lab">Lab</option>
+          </select>
+        </label>
+      </div>
+    </fieldset>
     <button class="btn btn-primary" type="submit">Preview changes</button>
   </form>
   {% else %}

@@ -113,3 +113,37 @@ def test_week_closure_preview_apply_escalates_and_records_days(client):
     assert len(created) == 1
     event = DisruptionEvent.objects.filter(version_id=created.pop()).get()
     assert event.scope == {"room_ids": ["L201"], "days": [0, 1, 2, 3, 4]}
+
+
+_EXTRA = {"kind": "extra_class", "x_code": "XTRA-1", "x_course": "Makeup", "x_duration": "60",
+          "x_strength": "20", "x_sections": "", "x_room_type": "theory"}
+
+
+def test_extra_class_preview_carries_form_to_apply_and_creates_session(client, admin_user):
+    from scheduler.models import Session
+    response = client.post(reverse("ui:reschedule_preview"), _EXTRA)
+    body = response.content.decode()
+    assert response.status_code == 200 and 'name="x_code" value="XTRA-1"' in body
+    assert not Session.objects.filter(code="XTRA-1").exists(), "preview must not write"
+
+    assert client.post(reverse("ui:reschedule_apply"), _EXTRA).status_code == 302
+    assert Session.objects.filter(code="XTRA-1", duration_min=60).exists()
+    drafts = TimetableVersion.objects.filter(state="draft")
+    assert any(d.assignments.filter(session_id="XTRA-1").exists() for d in drafts)
+
+
+@pytest.mark.parametrize("patch,needle", [
+    ({"x_code": ""}, "session code"),
+    ({"x_duration": "abc"}, "whole numbers"),
+    ({"x_duration": "30"}, ""),  # solver gate rejects out-of-range, still a clean 200
+])
+def test_extra_class_bad_input_is_a_clean_error(client, patch, needle):
+    response = client.post(reverse("ui:reschedule_preview"), {**_EXTRA, **patch})
+    assert response.status_code == 200 and needle in response.content.decode()
+
+
+def test_extra_class_existing_code_is_refused(client):
+    from scheduler.models import Session
+    code = Session.objects.first().code
+    response = client.post(reverse("ui:reschedule_preview"), {**_EXTRA, "x_code": code})
+    assert response.status_code == 200 and "already exists" in response.content.decode()

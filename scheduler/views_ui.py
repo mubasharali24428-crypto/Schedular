@@ -972,10 +972,10 @@ RESCHEDULE_KINDS = (
     ("room_unavailable", "Room unavailable"),
     ("equipment_failure", "Equipment failure"),
     ("instructor_absent", "Instructor absent"),
+    ("extra_class", "Extra class (new session)"),
 )
-# extra_class is solver-supported (spec §2.2); apply now creates the backing Session row
-# (reschedule_api._ensure_extra_class_sessions), so the only thing missing is a form for
-# the session fields. S11 backlog: add the kind + fields to the form.
+# extra_class: the form's x_* fields describe the new session; apply creates its backing
+# Session row (reschedule_api._ensure_extra_class_sessions) so exports never see a phantom.
 
 
 def _published_for_repair():
@@ -1013,6 +1013,25 @@ def _events_from_form(form) -> list:
             "day": day,
             "allow_day_move": form.get("allow_day_move") == "on",
         }]
+    if kind == "extra_class":
+        code = (form.get("x_code") or "").strip()
+        if not code:
+            raise ValueError("extra class needs a session code")
+        if Session.objects.filter(code=code).exists():
+            raise ValueError(f"session code {code!r} already exists — pick a new one")
+        try:
+            duration = int(form.get("x_duration", 60))
+            strength = int(form.get("x_strength", 0))
+        except (TypeError, ValueError):
+            raise ValueError("duration and strength must be whole numbers") from None
+        sections = [c.strip() for c in (form.get("x_sections") or "").split(",") if c.strip()]
+        session = {"id": code, "course": (form.get("x_course") or code).strip(), "duration_min": duration,
+                   "is_merged": False, "section_ids": sections, "combined_strength": strength}
+        if form.get("teacher"):
+            session["teacher_id"] = form["teacher"]
+        if form.get("x_room_type") in ("theory", "lab"):
+            session["required_room_type"] = form["x_room_type"]
+        return [{"kind": kind, "session": session}]
     raise ValueError(f"unknown disruption kind {kind!r}")
 
 
