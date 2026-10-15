@@ -30,3 +30,6 @@ staticfiles/
 .cache/
 backups/
 .DS_Store
+
+.coverage
+.coverage.*
