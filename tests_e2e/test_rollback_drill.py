@@ -92,7 +92,8 @@ def test_code_rollback_restores_latest_backup(tmp_path):
             shutil.copytree(source, target)
         else:
             shutil.copy2(source, target)
-    env = {**os.environ, "DJANGO_DEBUG": "1"}
+    # SQLite-only drill: with DATABASE_URL set (the Postgres CI job) migrate would never create db.sqlite3
+    env = {**{k: v for k, v in os.environ.items() if k != "DATABASE_URL"}, "DJANGO_DEBUG": "1"}
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"],
                    check=True, capture_output=True, env=env, cwd=scratch, timeout=300)
     subprocess.run([sys.executable, "manage.py", "seed_mock"],
@@ -121,7 +122,7 @@ def test_code_rollback_restores_latest_backup(tmp_path):
     try:
         assert _wait_for_probe("http://127.0.0.1:8001/healthz"), "scratch server never came up"
         proc = subprocess.run(["bash", str(scratch / "scripts" / "rollback.sh")],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=120, env=env)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert (scratch / "db.sqlite3").read_bytes() == (backups / "db.good.sqlite3").read_bytes()
     finally:

@@ -644,9 +644,10 @@ def test_the_mask_discloses_at_most_four_characters_even_from_an_oversized_hint(
     """`key_hint` is an 8-character column, so the four-character disclosure
     contract is enforced at the display boundary, not only at the writer."""
     credential = _stored(_owner())
-    LLMCredential.objects.filter(pk=credential.pk).update(key_hint="SECRETVALUE")
+    # 8 characters is the most the column holds (Postgres enforces the length; SQLite does not)
+    LLMCredential.objects.filter(pk=credential.pk).update(key_hint="SECRETVL")
     credential.refresh_from_db()
-    assert credential.masked_key() == "...ALUE"
+    assert credential.masked_key() == "...ETVL"
 
 
 @KEYED
