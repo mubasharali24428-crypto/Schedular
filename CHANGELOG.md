@@ -69,4 +69,4 @@ Tests: 1257 collected (after the F-23 deletion; 1255 passed, 2 env-gated skips, 
 - Import-boundary lint for `solver/`, `ai/`, `export/` (R3.2); ruff config; stray root scripts moved to
   `scripts/legacy/` (R4.4).
 
-**Known open** — see `docs/risk_log.md` item 9 (first CI run, off-box backup).
+**Known open** — see `docs/risk_log.md` item 9 (CI push trigger and bench tolerance, off-box backup).

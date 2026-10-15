@@ -176,7 +176,7 @@ R0–R4 are implemented, one commit per phase batch (`git log r0-secure-baseline
 | R1.3 | done (deleted) | the async checkbox *was* in a shipped template; removed with it |
 | R1.4 | done | CLI only, no admin page |
 | R1.5 | done | 19 sites -> `ai.errors.server_error` |
-| R2.1–R2.3 | done | healthz now reports `commit`; bench gate uses baseline at a blind 100% tolerance; **CI has never run** |
+| R2.1–R2.3 | done | healthz now reports `commit`; bench gate uses baseline at a blind 100% tolerance; **CI had never run** (first green run 2026-10-15, see `docs/risk_log.md` item 9) |
 | R2.4 | partial | graceful-timeout 30 -> 60; the kill-during-publish drill is **not run** |
 | R3.1 | done | also fixed F-23 class bugs (tool executor, chat, usage log, advanced page) |
 | R3.2–R3.3 | done | slow marker on 5 modules (~300 s of 365 s) |
