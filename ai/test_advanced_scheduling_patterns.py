@@ -78,3 +78,14 @@ def test_split_session_hours_use_each_blocks_own_span(split_session):
 def test_block_without_times_falls_back_to_session_duration(split_session):
     blocks = [A(session_id="PS1", room_id="PR1", day=0, start=None, end=None)]
     assert analyze_teacher_patterns(blocks)[0]["total_hours"] == 3.0
+
+
+def test_auto_assign_applies_merge_buffer_but_not_to_plain_sessions(db):
+    from ai.advanced_scheduling import auto_assign_rooms
+    from scheduler.models import Room
+    Room.objects.create(code="AR100", capacity=100, type="theory", home_dept="X")
+    plain = auto_assign_rooms([{"id": "p", "combined_strength": 100}])
+    merged = auto_assign_rooms([{"id": "m", "combined_strength": 100, "is_merged": True}])
+    assert plain["assignments"][0]["room_id"] == "AR100"       # 100 fits 100 exactly
+    assert merged["assignments"] == []                           # 100 + 10% = 110 > 100
+    assert merged["unassigned"][0]["min_capacity"] == 110

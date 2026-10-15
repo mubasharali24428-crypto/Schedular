@@ -1015,8 +1015,11 @@ def auto_assign_rooms(sessions: List[Dict], prefer_home_dept: bool = True,
         required_type = session.get("required_room_type")
         combined_strength = session.get("combined_strength", session.get("strength", 0))
         dept = session.get("dept", session.get("department", ""))
-        session.get("preferred_days", [0, 1, 2, 3, 4])
-        session.get("avoid_mornings", False)
+        # Locked domain rule: an opt-in merge must fit combined_strength + 10% (integer
+        # ceil, same expression as solver/solver.py::_need); plain sessions fit exactly.
+        need = combined_strength
+        if session.get("is_merged"):
+            need = combined_strength + -(-(combined_strength * 10) // 100)
 
         best_room = None
         best_score = float("-inf")
@@ -1024,7 +1027,7 @@ def auto_assign_rooms(sessions: List[Dict], prefer_home_dept: bool = True,
         for room in room_list:
             if required_type and room["type"] != required_type:
                 continue
-            if room["capacity"] < combined_strength:
+            if room["capacity"] < need:
                 continue
 
             score = 0.0
@@ -1050,7 +1053,7 @@ def auto_assign_rooms(sessions: List[Dict], prefer_home_dept: bool = True,
                 "session_id": session_id,
                 "reason": "No suitable room found",
                 "required_type": required_type,
-                "min_capacity": combined_strength,
+                "min_capacity": need,
             })
 
     return {
