@@ -6,13 +6,17 @@ had nowhere to store them, so every solve from DB state ran groupless and
 type-blind — the lab session landed in a theory room inside the wrong window.
 Stored as nullable data, matching "absent => no constraint" solver semantics.
 """
-import math
-
+from solver.types import CAPACITY_BUFFER_PERCENT
 
 
 def merge_capacity_ok(combined_strength: int, room_capacity: int) -> bool:
-    """Merged session fits iff combined_strength + 10% buffer <= capacity."""
-    return math.ceil(combined_strength * 1.1) <= room_capacity
+    """Merged session fits iff combined_strength + 10% buffer <= capacity.
+
+    Integer ceil, same expression as solver/solver.py::_need: `ceil(90 * 1.1)` is 100
+    in floats (99.00000000000001), which wrongly refused 90 students in a 99-seat room.
+    """
+    need = combined_strength + -(-(combined_strength * CAPACITY_BUFFER_PERCENT) // 100)
+    return need <= room_capacity
 
 
 def session_to_contract(obj) -> dict:
