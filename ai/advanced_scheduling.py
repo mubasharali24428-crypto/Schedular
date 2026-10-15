@@ -627,8 +627,9 @@ def analyze_peak_usage(assignments: List[Dict] = None) -> Dict:
     for a in assignments:
         start_min = time_to_minutes(a.start)
         end_min = time_to_minutes(a.end)
-        for minute in range(start_min, end_min, 30):
-            hour = minute // 60
+        # One count per session per hour it touches (a 60-min class is ONE session in
+        # its hour, not two half-hour slots).
+        for hour in {minute // 60 for minute in range(start_min, end_min, 30)}:
             hour_counts[hour] += 1
         day_counts[a.day] += 1
 

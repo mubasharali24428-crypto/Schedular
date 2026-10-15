@@ -13,6 +13,11 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
   transaction as the draft, so exports no longer carry phantom blocks (`tests_e2e/test_reschedule_api.py`).
   The repair form now has an "Extra class (new session)" kind with its own fields.
 - `test_mail_admins_is_gated...` no longer depends on `/` being unwritable (failed when run as root).
+- Fixes found by adding tests: `scheduler/models_session.merge_capacity_ok` used float `ceil(x*1.1)` and
+  refused 90 students in a 99-seat room (now the solver's integer rule; the helper is unused today);
+  `ai.advanced_scheduling.analyze_peak_usage` counted half-hour slots, doubling every hour's
+  `session_count` and firing the "high concentration" tip at 3 sessions instead of 6.
+- New tests: `generate_credential_key` command, session policy helpers, advanced-scheduling pattern helpers.
 - Already closed before this pass (stale in the old handoff notes): `AuditLog.request_id`, department
   flowing into DB-built solver sessions.
 
