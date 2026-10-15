@@ -182,6 +182,5 @@ R0–R4 are implemented, one commit per phase batch (`git log r0-secure-baseline
 | R3.2–R3.3 | done | slow marker on 5 modules (~300 s of 365 s) |
 | R4.1–R4.4 | done | audit chain detects, cannot prevent; SQLite now uses IMMEDIATE transactions |
 
-New open findings: F-23 `ai/assistant_api.py` URLs are never routed and `templates/ai_assistant.html` calls
-`/ai/tools/`, `/ai/proposals/`, `/ai/chat/` (all 404): wire it or delete it. The dev `db.sqlite3` needs
-`manage.py migrate` (0021).
+Follow-up (2026-10-14): F-23 closed by deleting `ai/assistant_api.py` and `templates/ai_assistant.html`
+(`/ai/ai/` stays, POST-only); legacy `SCHED_API_TOKEN` is now read-scope only; dev `db.sqlite3` migrated to 0021; R2.4 SIGTERM drill run and passed (`docs/runbook.md`).

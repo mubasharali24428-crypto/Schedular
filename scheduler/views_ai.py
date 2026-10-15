@@ -9,11 +9,10 @@ from __future__ import annotations
 import json
 from typing import Dict
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.views.decorators.http import require_POST
 
 from ai.tool_executor import execute_tool
 from ai.proposal_manager import (
-    get_pending_proposals,
     review_proposal,
     ProposalStatus
 )
@@ -27,15 +26,12 @@ from ai.errors import server_error
 
 
 @login_required
+@require_POST
 def ai_assistant(request: HttpRequest) -> HttpResponse:
-    """Main AI assistant interface."""
-    if request.method == "POST":
-        # Handle tool execution requests
-        return handle_tool_execution(request)
-    
-    # GET request - show AI assistant interface
-    context = get_ai_assistant_context(request)
-    return render(request, "ai_assistant.html", context)
+    """AI tool execution endpoint (the assistant page was removed, F-23)."""
+    return handle_tool_execution(request)
+
+
 def handle_tool_execution(request: HttpRequest) -> HttpResponse:
     """Handle AI tool execution requests."""
     try:
@@ -241,67 +237,6 @@ def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
         
     except Exception:
         return server_error("Chat response failed")
-def get_ai_assistant_context(request: HttpRequest) -> Dict:
-    """Get context for AI assistant template."""
-    from ai.tools import names, describe
-    
-    # Get available tools
-    tools_list = []
-    for tool_name in names():
-        tools_list.append({
-            "name": tool_name,
-            "description": describe()[names().index(tool_name)] if names() else "",
-        })
-    
-    # Get user's LLM keys
-    llm_keys = LLMCredential.objects.filter(user=request.user)
-    
-    # Get pending proposals
-    pending_proposals = get_pending_proposals(request.user.id)
-    
-    # Get assistant stats
-    assistant_stats = get_assistant_stats(request.user.id)
-    
-    return {
-        "tools": tools_list,
-        "llm_keys": llm_keys,
-        "pending_proposals_count": len(pending_proposals),
-        "assistant_stats": assistant_stats,
-        "page_title": "AI Scheduling Assistant",
-    }
-def get_assistant_stats(user_id: int) -> Dict:
-    """Get AI assistant statistics for user."""
-    from ai.proposal_manager import Proposal
-    from ai.tool_executor import _executor
-    
-    # Get user's proposals
-    user_proposals = Proposal.objects.filter(user_id=user_id)
-    
-    # Calculate stats
-    total_proposals = user_proposals.count()
-    completed_proposals = user_proposals.filter(
-        status=ProposalStatus.COMPLETED.value
-    ).count()
-    pending_proposals = user_proposals.filter(
-        status=ProposalStatus.PENDING_REVIEW.value
-    ).count()
-    
-    # Get execution stats for this user
-    execution_history = _executor.get_execution_history()
-    user_executions = [e for e in execution_history if e.get("user_id") == user_id]
-    
-    user_execution_count = len(user_executions)
-    user_success_rate = 0
-    if user_execution_count > 0:
-        user_success_rate = sum(1 for e in user_executions if e.get("success", False)) / user_execution_count
-    
-    return {
-        "total_proposals": total_proposals,
-        "completed_proposals": completed_proposals,
-        "pending_proposals": pending_proposals,
-        "execution_count": user_execution_count,
-        "success_rate": user_success_rate,
-    }
 # URL patterns for AI assistant views
 
 ai_assistant_patterns = [

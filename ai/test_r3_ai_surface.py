@@ -1,4 +1,4 @@
-"""R3.1 -- behaviour tests for the AI assistant surface (tool executor, assistant API, AI views,
+"""R3.1 -- behaviour tests for the AI assistant surface (tool executor, AI views,
 advanced-AI views). The LLM is always a stub: `complete` is patched, nothing leaves the process."""
 import json
 from unittest import mock
@@ -7,8 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory
 
-from ai import assistant_api as api
-from ai.proposal_manager import Proposal, ProposalStatus
+from ai.proposal_manager import Proposal
 from ai.tool_executor import ToolExecutionError, ToolExecutor, execute_tool, get_execution_history, get_tool_status
 from scheduler.models import ToolUsageLog
 from scheduler.models_llm import LLMCredential
@@ -77,11 +76,6 @@ def test_provider_failure_and_missing_key_and_bad_tool(user, cred):
 
 # --- AI views (POST /ai/ai/) ----------------------------------------------------------------------
 
-def test_assistant_page_renders(client, cred):
-    response = client.get("/ai/ai/")
-    assert response.status_code == 200 and response.context["pending_proposals_count"] == 0
-
-
 def test_view_actions(client, user, cred):
     assert _post(client, {"action": "nope"}).status_code == 400
     assert _post(client, {"action": "execute_tool"}).status_code == 400
@@ -100,7 +94,7 @@ def test_view_actions(client, user, cred):
     assert ok.status_code == 200 and ok.json()["success"]
 
 
-def test_review_actions_and_context(client, user, cred):
+def test_review_actions(client, user, cred):
     with mock.patch("ai.tool_executor.complete", return_value=GOOD):
         pid = _post(client, {"action": "execute_tool", "tool_name": "list_rooms"}).json()["proposal_id"]
     assert _post(client, {"action": "review_proposal"}).status_code == 400
@@ -112,7 +106,6 @@ def test_review_actions_and_context(client, user, cred):
     assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "bogus"}).status_code == 400
     ok = views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "approve", "comments": "ok"})
     assert ok.status_code == 200 and json.loads(ok.content)["proposal"]["status"] == "approved"
-    assert views_ai.get_assistant_stats(user.id)["total_proposals"] == 1
     assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "reject"}).status_code == 500
 
 
@@ -123,57 +116,6 @@ def test_chat(client, user, cred):
     assert reply.json() == {"success": True, "response": "hello"}
     LLMCredential.objects.all().delete()
     assert _post(client, {"action": "chat_with_ai", "question": "hi"}).status_code == 400
-
-
-# --- assistant_api views (called directly: their urls are not routed, see risk_log item 9) ----------
-
-def _call(view, method, path="/", payload=None, **kwargs):
-    rf = getattr(RequestFactory(), method)(
-        path, data=json.dumps(payload) if payload is not None else None, content_type="application/json")
-    return view(rf, **kwargs)
-
-
-def _data(response):
-    return json.loads(response.content)
-
-
-def test_tools_endpoint():
-    assert _data(_call(api.ai_assistant_tools, "get"))["total"] >= 5
-    assert _call(api.ai_assistant_tools, "post", payload={}).status_code == 400
-    assert _call(api.ai_assistant_tools, "post", payload={"tool": "x", "args": {}}).status_code in (200, 400)
-    bad = _call(api.ai_assistant_tools, "post", payload={"tool": "detect_scheduling_patterns", "args": {"scope": 9}})
-    assert bad.status_code == 400
-    ok = _call(api.ai_assistant_tools, "post", payload={"tool": "detect_scheduling_patterns", "args": {"scope": "room"}})
-    assert _data(ok)["phase"] == 2
-    with mock.patch("ai.assistant_api.execute_tool", return_value={"success": True, "result": {"a": 1}}):
-        p1 = _call(api.ai_assistant_tools, "post", payload={"tool": "list_rooms", "args": {}})
-    assert _data(p1)["phase"] == 1
-
-
-def test_proposals_endpoint_lifecycle(user):
-    body = {"tool_name": "list_rooms", "args": {}, "result": {"r": 1}, "user_context": {"user_id": user.id}}
-    created = _data(_call(api.ai_assistant_proposals, "post", payload=body))["proposal"]
-    pid = created["id"]
-    listing = _data(_call(api.ai_assistant_proposals, "get"))
-    assert [p["id"] for p in listing["proposals"]] == [pid]
-    detail = _data(_call(api.ai_assistant_proposals, "get", proposal_id=pid))
-    assert detail["proposal"]["status"] == "pending_review"
-    assert _call(api.ai_assistant_proposals, "get", path="/?status=bogus").status_code == 400
-    assert _call(api.ai_assistant_proposals, "put", payload={}).status_code == 400
-    assert _call(api.ai_assistant_proposals, "put",
-                 payload={"proposal_id": pid, "status": "bogus", "reviewer_id": user.id}).status_code == 400
-    done = _call(api.ai_assistant_proposals, "put",
-                 payload={"proposal_id": pid, "status": "approved", "reviewer_id": user.id})
-    assert _data(done)["proposal"]["status"] == "approved"
-    assert _call(api.ai_assistant_proposals, "delete", proposal_id=pid).status_code == 200
-    assert not Proposal.objects.filter(id=pid).exists()
-
-
-def test_status_cleanup_and_profile_endpoints(user):
-    assert _data(_call(api.ai_assistant_status, "get"))["success"]
-    assert _data(_call(api.ai_assistant_cleanup, "post"))["cleaned_count"] == 0
-    assert _data(_call(api.ai_assistant_profile, "get"))["success"]
-    assert ProposalStatus("approved")
 
 
 # --- advanced-AI views ---------------------------------------------------------------------------

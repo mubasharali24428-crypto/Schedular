@@ -36,7 +36,7 @@ from ninja.errors import HttpError
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.security import HttpBearer
 
-from scheduler.models_token import ALL_SCOPES, SCOPE_READ, ApiToken, hash_token
+from scheduler.models_token import SCOPE_READ, ApiToken, hash_token
 from scheduler.models_version import TimetableVersion
 from scheduler.reschedule_api import published_version
 
@@ -53,9 +53,8 @@ class ApiPrincipal:
     django-ninja stores whatever `authenticate()` returns on `request.auth`
     and gates on its truthiness (`Operation._run_authentication`: `if result:`),
     so this is always truthy — see `__bool__`. A legacy principal carries
-    `ALL_SCOPES`: the shared secret has always been unrestricted-read, and
-    narrowing it here would break every deployed integration at once with no
-    migration saying so.
+    only `SCOPE_READ` (R-legacy): writes need a scoped `ApiToken`
+    (`manage.py api_token issue`).
     """
 
     __slots__ = ("label", "scopes", "user_id", "username", "is_legacy")
@@ -98,8 +97,8 @@ class ApiTokenAuth(HttpBearer):
         Empty expected token -> None (fail closed). A token that makes
         `compare_digest` raise (non-ASCII str) -> None. Otherwise the
         constant-time comparison decides. The only difference from the
-        pre-token version is the return type: an `ApiPrincipal` with full
-        scopes rather than the raw token string, because the scope gate needs
+        pre-token version is the return type: an `ApiPrincipal` with read
+        scope rather than the raw token string, because the scope gate needs
         something to read.
         """
         expected = getattr(settings, "SCHED_API_TOKEN", "") or ""
@@ -112,7 +111,7 @@ class ApiTokenAuth(HttpBearer):
         if not ok:
             return None
         return ApiPrincipal(
-            label="SCHED_API_TOKEN", scopes=ALL_SCOPES, is_legacy=True
+            label="SCHED_API_TOKEN", scopes=(SCOPE_READ,), is_legacy=True
         )
 
     @staticmethod

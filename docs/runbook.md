@@ -28,12 +28,19 @@ reports the commit just checked out (proves the restart took). It refuses to con
 the backup or its integrity check fails. MOCK data is seeded only with `--seed-mock`
 (demo/staging DBs).
 
-### SIGTERM drill (not yet run)
+### SIGTERM drill (run 2026-10-14: PASS)
 
 `--graceful-timeout` is 60 s (was 30; a 300-session publish takes ~23 s). To prove it: on a
 box with a seeded 300-session DB start gunicorn as in the Dockerfile, POST a publish, send
 SIGTERM to the master mid-request. Pass = the publish returns 200 and the process exits 0
 within the timeout. Record the date and result here.
+
+**Result 2026-10-14:** scratch SQLite DB with the seed-41 `large` instance (300 sessions, 80 rooms), gunicorn
+exactly as the Dockerfile CMD (3 gthread workers; TLS redirect off, login gate off for the drill). SIGTERM at +4 s
+of `POST /publish/<pk>/`: the request completed (HTTP 204, 23.1 s), the version is `published` with 300
+assignments, the master exited 0 19.3 s after SIGTERM (idle workers left at once). The success code is 204, not
+200 (HX-Redirect). Margin: 60 s timeout vs 23 s publish; the old 30 s would also have passed at this size.
+Not covered: a real reverse proxy in front, and sizes past 300 sessions.
 
 ## Operate
 

@@ -26,5 +26,5 @@ Only the latest commit on `main` (pre-pilot; no tagged releases yet).
 
 ## Known gaps
 
-See `docs/risk_log.md`. In short: no SIGTERM-during-publish drill yet, no off-box backup configured,
-SQLite-only backups, and the legacy shared `SCHED_API_TOKEN` still exists with full scopes.
+See `docs/risk_log.md`. In short: no off-box backup configured,
+SQLite-only backups, and the legacy shared `SCHED_API_TOKEN` still exists (read scope only).

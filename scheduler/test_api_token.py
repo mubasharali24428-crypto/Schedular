@@ -24,7 +24,6 @@ from ninja.testing import TestClient
 from scheduler.api import PAGE_SIZE, ApiPrincipal, ApiTokenAuth, api, scoped
 from scheduler.models_assignments import Assignment
 from scheduler.models_token import (
-    ALL_SCOPES,
     DEFAULT_SCOPES,
     LAST_USED_REFRESH_SECONDS,
     SCOPE_READ,
@@ -199,13 +198,13 @@ def test_unknown_revoked_and_expired_tokens_are_all_401(seed):
 
 
 @override_settings(SCHED_API_TOKEN="legacy-secret")
-def test_legacy_static_token_still_authenticates_and_has_full_scopes(seed):
+def test_legacy_static_token_still_authenticates_with_read_scope_only(seed):
     response = client.get("/v1/versions", headers=_bearer("legacy-secret"))
     assert response.status_code == 200
     principal = ApiTokenAuth().authenticate(_wsgi_request(), "legacy-secret")
     assert principal.is_legacy is True
-    assert principal.scopes == ALL_SCOPES, "the shared secret was never restricted"
-    assert principal.has_scope(SCOPE_READ) and principal.has_scope(SCOPE_WRITE)
+    assert principal.scopes == (SCOPE_READ,), "the shared secret is read-only"
+    assert principal.has_scope(SCOPE_READ) and not principal.has_scope(SCOPE_WRITE)
 
 
 @override_settings(SCHED_API_TOKEN="legacy-secret")

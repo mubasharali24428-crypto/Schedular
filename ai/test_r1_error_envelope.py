@@ -7,7 +7,6 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory
 
-from ai import assistant_api as api
 
 pytestmark = pytest.mark.django_db
 SECRET = "SECRET-INTERNAL-DETAIL"
@@ -67,23 +66,3 @@ def test_chat_handler(admin_client):
 
 def test_unparseable_request_body(admin_client):
     _assert_envelope(admin_client.post("/ai/ai/", "{not json", content_type="application/json"))
-
-
-@pytest.mark.parametrize("method,view,patch_target", [
-    ("get", api.ai_assistant_status, "ai.assistant_api.get_tool_status"),
-    ("post", api.ai_assistant_cleanup, "ai.proposal_manager.cleanup_expired_proposals"),
-    ("get", api.ai_assistant_profile, "solver.profile.get_profiles"),
-    ("post", api.ai_assistant_tools, "ai.assistant_api.execute_tool"),
-])
-def test_assistant_api_views(method, view, patch_target):
-    request = getattr(RequestFactory(), method)(
-        "/", data=json.dumps({"tool": "list_rooms", "args": {}}) if method == "post" else None,
-        content_type="application/json")
-    with mock.patch(patch_target, _boom):
-        _assert_envelope(view(request))
-
-
-@pytest.mark.parametrize("method", ["post", "put"])
-def test_assistant_proposals_bad_body(method):
-    request = getattr(RequestFactory(), method)("/", data="{not json", content_type="application/json")
-    _assert_envelope(api.ai_assistant_proposals(request))

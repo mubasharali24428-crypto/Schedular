@@ -16,11 +16,12 @@ Tests: 1274 collected, full suite green (`pytest tests_e2e/ solver/ ai/ schedule
 - Audit log is append-only and hash-chained; new `verify_audit` and `purge_audit` commands (R4.1, F-16).
 
 **Features / ops**
+- Legacy `SCHED_API_TOKEN` is read-scope only.
 - `manage.py api_token issue|list|revoke` (R1.4) and `manage.py rotate_credential_key` (R4.2).
 - `scripts/deploy.sh` requires `APP_RESTART_CMD`, verifies the running commit, and seeds MOCK data only with
   `--seed-mock`; `/healthz/` reports `commit` (R2.1).
 - Backups are owner-only and refuse `DATABASE_URL`; the image no longer ships `logs/` (R2.2).
-- CI installs the lock and its bench step can fail; gunicorn `--graceful-timeout` is 60 s (R2.3, R2.4).
+- CI installs the lock and its bench step can fail; gunicorn `--graceful-timeout` is 60 s; the SIGTERM-during-publish drill passed on 2026-10-14 (R2.3, R2.4).
 
 **Fixes**
 - Student timetable (API and UI) works for terms with a published version (R3.1, F-22).
@@ -33,6 +34,7 @@ Tests: 1274 collected, full suite green (`pytest tests_e2e/ solver/ ai/ schedule
   import, silently swallowed), and the advanced-AI page (`replace` template filter does not exist).
 
 **Removed**
+- Dead AI assistant page and its unrouted API module (F-23); `/ai/ai/` is POST-only.
 - AI async-job mode and the in-process tool-result cache (per-worker state, R1.3, F-07).
 - Approving a proposal no longer reports "completed": it records the decision and applies nothing (R1.2).
 
@@ -41,5 +43,4 @@ Tests: 1274 collected, full suite green (`pytest tests_e2e/ solver/ ai/ schedule
 - Import-boundary lint for `solver/`, `ai/`, `export/` (R3.2); ruff config; stray root scripts moved to
   `scripts/legacy/` (R4.4).
 
-**Known open** — see `docs/risk_log.md` item 9 (SIGTERM drill, first CI run, off-box backup, legacy API
-token, unrouted assistant API).
+**Known open** — see `docs/risk_log.md` item 9 (first CI run, off-box backup).

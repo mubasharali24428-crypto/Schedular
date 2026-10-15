@@ -13,7 +13,6 @@ GUARDED = ("django", "scheduler", "solver", "ai", "export")
 
 ALLOWED = {
     "ai/advanced_scheduling.py": {"django", "scheduler", "solver"},
-    "ai/assistant_api.py": {"django", "solver"},
     "ai/demo.py": {"solver"},
     "ai/errors.py": {"django", "scheduler"},   # request_id for the error envelope
     "ai/proposal_manager.py": {"django"},      # owns the Proposal model

@@ -44,7 +44,7 @@ configured. Generate values with `openssl rand -hex 32`.
 `python manage.py api_token issue --label <caller> [--user NAME] [--scopes read] [--days N]`
 prints the plaintext once (the DB keeps only sha256). Rotate = issue new, switch the caller,
 `api_token revoke <id>`; `api_token list` shows live/expired/revoked. The legacy shared
-`SCHED_API_TOKEN` has full scopes and rotates only by env + restart (§4) - prefer per-caller tokens.
+`SCHED_API_TOKEN` is read-scope only (writes need a scoped token) and rotates only by env + restart (§4) - prefer per-caller tokens.
 
 ## 5. Leak response
 
