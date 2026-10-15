@@ -115,7 +115,7 @@
 | P50 | A3 | Section / student timeline views (published data only) — ✅ DONE 2026-10-02 (timeline + Published column, scheduler 142) | route tests |
 | P51 | A1 | Per-teacher ICS subscription URL (signed token, weekly recurring) — ✅ DONE 2026-10-02 (tokens + route + exemption, scheduler 146) | e2e |
 | P52 | A1 | ERP id sync checker (missing / mismatched `erp_id` report) — ✅ DONE 2026-10-02 (read-only MISSING/MISMATCH/ORPHAN, scheduler 151) | `pytest tests_e2e/ -q` |
-| P53 | A1 | Publish webhook (configurable URL, HMAC-signed payload) — ✅ DONE 2026-10-02 (sender + 5 tests, unwired; hook noted for wiring) | tests |
+| P53 | A1 | Publish webhook (configurable URL, HMAC-signed payload) — ✅ DONE 2026-10-02 (sender + 5 tests; wired into the publish view 2026-10-15) | tests |
 | P54 | A5 | Weekly export email (CSV + ICS to configured recipients) — ✅ DONE 2026-10-02 (pure send_weekly + 5 tests, e2e 103) | e2e |
 | P55 | A0 | Integration contract freeze doc (shapes + versioning + deprecation policy) — ✅ DONE 2026-10-02 (**Phase 5 exits**) | doc stamped |
 

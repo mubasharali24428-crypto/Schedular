@@ -237,7 +237,7 @@
   - Next: **P72** (A5 DR runbook with RPO/RTO — closes Phase 7).
 - 2026-10-02 (P70 done, A5 + A0 audit) — secrets guide lands.
   - `docs/secrets.md` (45 lines): inventory (3 secret vars + blank behavior), .env workflow (gitignored, never commit), systemd EnvironmentFile 0600 single-box rec + vault scale-up, rotation + leak response. Tests cross-check .env.example keys vs doc + scaffold-key confinement.
-  - Carried (not hidden): scaffold key string also in views_ui.py:1005 + test_setup_wizard.py:33 (pre-existing, outside A5 lane); SCHED_WEBHOOK_SECRET missing from .env.example (root-file touch, owner's call).
+  - Carried (not hidden): scaffold key string also in views_ui.py:1005 + test_setup_wizard.py:33 (pre-existing, outside A5 lane); ~~SCHED_WEBHOOK_SECRET missing from .env.example~~ — **closed 2026-10-15** (also wired to settings + the publish view).
   - Named verify (A0 re-ran): new → 6 passed; check clean. Commit above.
   - Next: **P71** (A5 one-command deploy + rollback scripts, staging drill).
 - 2026-10-02 (P69 done, A1 + A0 exemption+audit) — probes get their orchestrator contract.
@@ -246,11 +246,11 @@
   - Named verify (A0 re-ran): health 4 + smoke 6 + alignment 14 green; `scheduler/` **169 passed**; e2e **123 passed, 2 skipped**; check clean. Commit above.
   - Next: **P70** (A5 secrets management guide).
 - 2026-10-02 (P68 done, A5 + A0 audit) — error-reporting decided.
-  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. ~~Emitters still unwired~~ — **live since fix #51/#52 (2026-10-03)**: the middleware mints a request id, echoes it as an `X-Request-ID` response header and emits one `scheduler.access` line per request, and `LOGGING` is JSON formatter + rotating file + `mail_admins` + request-id filter. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`; same gap recorded at P67).
+  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. ~~Emitters still unwired~~ — **live since fix #51/#52 (2026-10-03)**: the middleware mints a request id, echoes it as an `X-Request-ID` response header and emits one `scheduler.access` line per request, and `LOGGING` is JSON formatter + rotating file + `mail_admins` + request-id filter. ~~Carried gap: `AuditLog` has no `request_id` column~~ — **closed (R4.1, `AuditLog.request_id`; confirmed 2026-10-15)**.
   - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
   - Next: **P69** (A1 health/readiness probes + degraded mode — owns the P64 probe-exemption decision).
 - 2026-10-02 (P67 done, A1 + A0 audit) — log payloads land (build-only).
-  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. ~~P63 LOGGING untouched (shape-pinned); zero emitters yet~~ — **superseded by fix #51/#52 (2026-10-03)**: LOGGING is now `_build_logging()` in `config/settings.py` (JSON formatter, rotating file handler, `mail_admins`, request-id filter), the middleware hook + `X-Request-ID` response header + one access-log line per request are live, and the emitters are no longer zero. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`).
+  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. ~~P63 LOGGING untouched (shape-pinned); zero emitters yet~~ — **superseded by fix #51/#52 (2026-10-03)**: LOGGING is now `_build_logging()` in `config/settings.py` (JSON formatter, rotating file handler, `mail_admins`, request-id filter), the middleware hook + `X-Request-ID` response header + one access-log line per request are live, and the emitters are no longer zero. ~~Carried gap: `AuditLog` has no `request_id` column~~ — **closed (R4.1; confirmed 2026-10-15)**.
   - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **165 passed**; check clean. Commit above.
   - Next: **P68** (A5 error-reporting decision + wiring).
 - 2026-10-02 (P66 done, A5 + A0 audit) — backup drill lands.
@@ -310,7 +310,7 @@
   - `export/weekly_email.py::send_weekly(rows, label, recipients)` (pure, P39 style — zero export/→scheduler imports): one message, CSV+ICS attachments, {sent,label,rows,to}; disabled (no recipients/localhost host/no rows) → sent False; fail-safe False on send error (P53 posture). Operator-run via docstring shell line (no cron).
   - Named verify (A0 re-ran): new → 5 passed; e2e **103 passed, 2 skipped**; check clean. Commit above.
   - Next: **P55** (A0 integration contract freeze doc — closes Phase 5).
-- 2026-10-02 (P53 done, A1 + A0 audit) — webhook sender lands (unwired).
+- 2026-10-02 (P53 done, A1 + A0 audit) — webhook sender lands (wired into the publish view 2026-10-15).
   - `scheduler/webhooks.py`: sign + fire_publish (HMAC sha256, 5s timeout, blank URL → False, blank secret → ValueError, network/non-2xx → False fail-safe). Wiring deferred (P45→P46 precedent); hook: publish_version after audit/notify; caller supplies `total`.
   - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **156 passed, 1 skipped**; check clean. Commit above.
   - Next: **P54** (A5 weekly export email).

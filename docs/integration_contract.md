@@ -12,7 +12,7 @@
   - Token = TimestampSigner salt `teacher-ics` over `teacher:<name>`; TTL `SCHED_ICS_TTL_SECONDS` (default 365d)
   - Feed: RFC 5545 VCALENDAR, one weekly-recurring VEVENT per published block, teacher-sliced; bad/expired token → 404
   - Signing ≠ encryption: teacher name is readable inside the token (forgery-proof, not secret)
-- **Publish webhook** (`scheduler/webhooks.py::fire_publish`, currently UNWIRED — P53 sender only)
+- **Publish webhook** (`scheduler/webhooks.py::fire_publish`, wired 2026-10-15: fired by the UI publish view after the publish commits; env `SCHED_WEBHOOK_URL` + `SCHED_WEBHOOK_SECRET`; a send failure or blank secret is audited as `webhook_failed` and never fails the publish; the 5 s timeout blocks that one request)
   - POST JSON `{event:"timetable.published", label, placed, total, conflicts, at}`; headers `X-Sched-Signature: sha256=<hmac>` + `X-Sched-Event`
   - Blank URL → no-send (False); blank secret + URL set → ValueError (unsigned webhooks refused); network/non-2xx → False (fail-safe)
 - **Weekly export email** (`export/weekly_email.py::send_weekly`, operator-run, no cron)
