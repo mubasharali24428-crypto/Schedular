@@ -68,3 +68,25 @@ def test_network_error_false(monkeypatch):
 def test_non_2xx_false(monkeypatch):
     monkeypatch.setattr(webhooks.urllib.request, "urlopen", lambda *a, **k: _Resp(500))
     assert webhooks.fire_publish("L", 1, 1, 0) is False
+
+
+# --- wiring: publish view fires the webhook, and a failure never breaks publish ---
+
+@pytest.mark.django_db
+@override_settings(SCHED_WEBHOOK_URL=URL, SCHED_WEBHOOK_SECRET=SECRET)
+def test_publish_view_fires_webhook_and_survives_failure(monkeypatch, admin_client):
+    from scheduler.models_version import TimetableVersion
+    sent = []
+    monkeypatch.setattr(webhooks, "fire_publish", lambda *a: sent.append(a) or True)
+    v = TimetableVersion.objects.create(semester="W1", department="WH", state="draft")
+    r = admin_client.post(f"/publish/{v.pk}/")
+    assert r.status_code in (200, 204, 302), r.status_code
+    assert sent and sent[0][0] == "W1/WH"
+
+    def boom(*a):
+        raise ValueError("SCHED_WEBHOOK_SECRET blank")
+    monkeypatch.setattr(webhooks, "fire_publish", boom)
+    v2 = TimetableVersion.objects.create(semester="W2", department="WH", state="draft")
+    assert admin_client.post(f"/publish/{v2.pk}/").status_code in (200, 204, 302)
+    v2.refresh_from_db()
+    assert v2.state == "published"

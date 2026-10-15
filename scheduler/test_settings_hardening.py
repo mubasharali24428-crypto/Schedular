@@ -114,7 +114,9 @@ def test_mail_admins_is_gated_on_debug_zero_admins_and_the_env_switch():
     assert on["loggers"]["django.security"]["handlers"][-1] == "mail_admins"
     assert "mail_admins" not in on["loggers"]["django.server"]["handlers"]
 
-    off = live._build_logging("/tmp", "INFO", 1024, 1, mail_enabled=False)
+    # file_enabled=False: "/tmp" has dirname "/", which is writable when the suite
+    # runs as root (containers), and a file handler would then join the list.
+    off = live._build_logging("/tmp", "INFO", 1024, 1, file_enabled=False, mail_enabled=False)
     assert "mail_admins" not in off["handlers"]
     assert off["loggers"]["django.request"]["handlers"] == ["console"]
 

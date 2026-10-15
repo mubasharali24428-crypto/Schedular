@@ -401,6 +401,10 @@ SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
 # Published-read API v1 (P49 A0 wiring): bearer token for ERP callers.
 # Empty default = fail-closed (every API request 401s until configured).
 SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
+# Publish webhook (scheduler/webhooks.py): blank URL = disabled. A URL with a
+# blank secret is refused (never sent unsigned) and audited on publish.
+SCHED_WEBHOOK_URL = _env("SCHED_WEBHOOK_URL", "")
+SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
 

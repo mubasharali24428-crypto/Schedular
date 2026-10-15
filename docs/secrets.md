@@ -9,7 +9,7 @@
 |---|---|---|
 | `DJANGO_SECRET_KEY` | `config/settings.py:76-81` | DEBUG=0: startup `ValueError` (fail-closed, `settings.py:82-86`); DEBUG=1: insecure scaffold fallback |
 | `SCHED_API_TOKEN` | `config/settings.py:204` | all `/api/*` → 401 (fail-closed, `scheduler/api.py:22-25`) |
-| `SCHED_WEBHOOK_SECRET` | `scheduler/webhooks.py:20-24` | + URL set: `ValueError` (unsigned refused); no URL: no-send (`False`) |
+| `SCHED_WEBHOOK_SECRET` | `config/settings.py` (+ `SCHED_WEBHOOK_URL`); fired from the publish view | + URL set: `ValueError` (unsigned refused, audited as `webhook_failed`, publish still succeeds); no URL: no-send |
 
 No `EMAIL_HOST_PASSWORD` exists: email is Django default SMTP, no password
 configured. Generate values with `openssl rand -hex 32`.

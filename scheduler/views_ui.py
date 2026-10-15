@@ -135,6 +135,18 @@ def _maybe_notify(request, toggle: str, send) -> None:
 
 
 
+def _fire_publish_webhook(label: str, placed, conflicts) -> None:
+    """Signed publish webhook (P53). Disabled with no URL; a failure or a blank
+    secret is audited and never breaks the publish that already committed."""
+    from scheduler.webhooks import fire_publish
+    n_conflicts = len(conflicts) if isinstance(conflicts, (list, tuple)) else int(conflicts or 0)
+    n_placed = len(placed) if isinstance(placed, (list, tuple)) else int(placed or 0)
+    try:
+        fire_publish(label, n_placed, n_placed + n_conflicts, n_conflicts)
+    except Exception as exc:
+        audit("webhook_failed", "publish", label, str(exc)[:200])
+
+
 def _section_published_counts(semester: str | None = None) -> dict:
     """Published-block count per section code (P50: draft rows never counted)."""
     try:
@@ -666,6 +678,7 @@ def publish_version(request, pk: int):
         raise Http404(str(exc)) from None
     _maybe_notify(request, "NOTIFY_ON_PUBLISH",
                   lambda to: notify_publish(f"{version.semester}/{version.department}", to))
+    _fire_publish_webhook(f"{version.semester}/{version.department}", placed, conflicts)
     messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
