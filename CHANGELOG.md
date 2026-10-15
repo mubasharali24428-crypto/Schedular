@@ -3,6 +3,19 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-15 — gap closure
+
+- Publish webhook is now live: `SCHED_WEBHOOK_URL` / `SCHED_WEBHOOK_SECRET` are read in `config/settings.py`,
+  listed in `.env.example`, and `publish_version` fires `webhooks.fire_publish` after the commit. A blank
+  secret or a send failure is audited as `webhook_failed` and never breaks the publish
+  (`scheduler/test_webhooks.py`). It had been unwired since P53.
+- `reschedule_api.apply` creates the backing `Session` row for every placed `extra_class`, inside the same
+  transaction as the draft, so exports no longer carry phantom blocks (`tests_e2e/test_reschedule_api.py`).
+  The form still has no `extra_class` kind (needs session fields) — backlog.
+- `test_mail_admins_is_gated...` no longer depends on `/` being unwritable (failed when run as root).
+- Already closed before this pass (stale in the old handoff notes): `AuditLog.request_id`, department
+  flowing into DB-built solver sessions.
+
 ## 2026-10-15 — MOCK pilot dataset
 
 - `manage.py seed_department --dept all` loads CSE + ECE + MECH (18 rooms, 105 sessions, 30 teachers, 18
