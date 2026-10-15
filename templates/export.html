@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="flex items-center justify-between mb-6">
-  <h2 class="text-2xl font-bold text-gray-900">Export</h2>
+  <h1 class="text-2xl font-bold text-gray-900">Export</h1>
   <span class="badge badge-mock">A5 IMPLEMENTS</span>
 </div>
 <p class="text-sm mb-4" style="color: var(--text-muted)">
@@ -49,7 +49,7 @@
           <label for="enhanced-pdf-analytics" class="text-sm ml-2">Include schedule analytics</label>
         </div>
         <div class="flex items-center">
-          <select id="enhanced-pdf-department" class="form-input text-sm flex-1">
+          <select id="enhanced-pdf-department" aria-label="Department" class="form-input text-sm flex-1">
             <option value="">Department: All</option>
             <option value="CSE">Computer Science</option>
             <option value="ECE">Electronics</option>
@@ -58,7 +58,7 @@
           </select>
         </div>
         <div class="flex items-center">
-          <select id="enhanced-pdf-semester" class="form-input text-sm flex-1">
+          <select id="enhanced-pdf-semester" aria-label="Semester" class="form-input text-sm flex-1">
             <option value="">Semester: All</option>
             <option value="Fall 2024">Fall 2024</option>
             <option value="Spring 2025">Spring 2025</option>

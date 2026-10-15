@@ -9,11 +9,11 @@
     // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
     try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=6">
   <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-screen" hx-headers='{\"X-CSRFToken\": \"{{ csrf_token }}\"}'>
+<body class="min-h-screen" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
     <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span>Working…</div>

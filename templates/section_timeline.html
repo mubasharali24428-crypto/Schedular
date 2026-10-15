@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Section {{ section.code }} — Scheduler{% endblock %}
 {% block content %}
-<h2 class="text-2xl font-bold text-gray-900 mb-6">Section {{ section.code }}</h2>
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Section {{ section.code }}</h1>
 <p class="mb-4"><a class="link-btn" href="{% url 'ui:sections' %}">← All sections</a></p>
 {% if not version or not total %}
 <div class="card">

@@ -3,6 +3,24 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-14 — phase C: browser, accessibility, dry runs
+
+**Fixes (found in a real browser, invisible to the test client)**
+- htmx never sent the CSRF token (`hx-headers` was invalid JSON in `base.html`), so every htmx POST/DELETE
+  (publish, archive, approve/reject, add/delete rooms, sessions, sections, windows) returned 403.
+  `tests_e2e/test_htmx_csrf.py` enforces CSRF and parses the header.
+- `/publish/` overflowed phone width (600 px at 375); grid children can now shrink and the header wraps.
+- WCAG AA contrast: muted text (light 2.5:1, dark 3.0:1), dark-theme brand text (2.3:1), grid sub-labels.
+- Every page now has an `<h1>`; the two export selects have labels.
+- `import_rooms` rejected every theory room without a window label (20 of 25 on a synthetic sheet); a theory
+  room may now leave `windows` empty (open all week), a lab may not.
+
+**Verified, no change needed**
+- Fast-subset coverage 82.78% (gate 80%); all 28 UI/export/health routes return 200.
+- Synthetic dry run: 25/25 rooms and 100/100 sessions import clean (zero writes); `export/shadow.compare`
+  reports exactly the planted diffs (1 room swap, 1 slot shift, 1 missing, 1 extra) and 0 diffs on identical input.
+- Backup then rollback drill on a scratch copy passes (`docs/dr_runbook.md` §3a).
+
 ## 2026-10-13 — audit program R0–R4
 
 Tests: 1257 collected (after the F-23 deletion; 1255 passed, 2 env-gated skips, 0 failed on 2026-10-14 via

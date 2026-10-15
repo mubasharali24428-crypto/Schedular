@@ -13,7 +13,7 @@
   --bg-secondary: #f9fafb;
   --text-primary: #111827;
   --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
+  --text-muted: #6b7280;
   --border-color: #e5e7eb;
   --card-bg: #ffffff;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -35,7 +35,7 @@
   --bg-secondary: #1e293b;
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #94a3b8;
   --border-color: #334155;
   --card-bg: #1e293b;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
@@ -63,6 +63,8 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 /* --- Utilities: layout --------------------------------------------------- */
 .flex { display: flex; }
 .grid { display: grid; gap: 1rem; }
+.grid > * { min-width: 0; } /* let .table-scroll children shrink instead of widening the page */
+.flex-wrap { flex-wrap: wrap; }
 .items-center { align-items: center; }
 .justify-between { justify-content: space-between; }
 .gap-2 { gap: 0.5rem; }
@@ -381,7 +383,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
   .grid-cols-2, .grid-cols-3, .grid-cols-4, .grid-cols-5 { grid-template-columns: 1fr; }
   .table th, .table td { padding: 0.35rem 0.25rem; font-size: 0.75rem; }
   .card { padding: 0.85rem; }
-  h2 { font-size: 1.25rem; }
+  h1.text-2xl, h2 { font-size: 1.25rem; }
   .btn { width: 100%; }
   .filter-btn { font-size: 0.75rem; padding: 0.25rem 0.5rem; width: auto; }
   .main-content { padding-left: 0.65rem; padding-right: 0.65rem; }
@@ -433,7 +435,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .wg-block.wg-lab { border-left-color: #16a34a; }
 .wg-block.wg-merged { background-image: repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(127,127,127,0.12) 6px, rgba(127,127,127,0.12) 12px); }
 .wg-title { font-weight: 600; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wg-sub { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wg-sub { font-size: 0.72rem; color: #4b5563; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wg-sub-badge { font-size: 0.68rem; color: var(--primary-600); font-weight: 600; }
 
 /* Phase B: moved blocks outlined in the repair after-grid. */
@@ -501,3 +503,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 .heat-50 { background: rgba(99, 102, 241, 0.35); }
 .heat-75 { background: rgba(99, 102, 241, 0.65); }
 .heat-100 { background: var(--primary-500); }
+
+/* WCAG AA on dark surfaces: indigo-600 stays as a button background, but as text it needs a lighter tint. */
+.dark .brand-name, .dark .brand-name-sm, .dark .wg-sub-badge, .dark .auth-brand h1 { color: #a5b4fc; }
+.dark .wg-sub { color: #cbd5e1; }

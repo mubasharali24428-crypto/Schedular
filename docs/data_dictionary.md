@@ -38,7 +38,7 @@
 
 - MOCK: = prefill fixtures only (freshers 11:00-14:00, seniors 14:30-17:30 per AGENTS.md); never treat as official; solver flags conflicts derived from them.
 - OFFICIAL: = human-collected timings via editor or import (docs/runbook.md step 4); runtime-editable data, never hardcoded times.
-- Import requires a verbatim MOCK:/OFFICIAL: label as first token (never assumed); editor coerces unlabeled input to MOCK: (scheduler/views_ui.py labelled()).
+- Import requires a verbatim MOCK:/OFFICIAL: label as first token (never assumed) for every room that has windows; a theory room may leave the cell empty (open all week), a lab may not; editor coerces unlabeled input to MOCK: (scheduler/views_ui.py labelled()).
 - group_of() strips MOCK:/OFFICIAL: (case-insensitive) and lowercases: group identity ignores provenance; allows() matches on the stripped group (solver/windows.py).
 - is_mock() is MOCK-only: OFFICIAL: windows never count as mock (solver/windows.py; AGENTS.md P16b).
 

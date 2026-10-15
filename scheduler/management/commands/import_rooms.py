@@ -52,10 +52,13 @@ def validate_row(row, n):
     dept = (row.get("home_dept") or "").strip()
     if not dept:
         return None, f"row {n} ({code}): home_dept must be non-empty"
-    try:
-        label, windows = parse_windows(row.get("windows"))
-    except ValueError as exc:
-        return None, f"row {n} ({code}): {exc}"
+    if not (row.get("windows") or "").strip() and (row.get("type") or "").strip() == "theory":
+        label, windows = None, []  # no windows = open all week (solver/windows.py); labs must still label theirs
+    else:
+        try:
+            label, windows = parse_windows(row.get("windows"))
+        except ValueError as exc:
+            return None, f"row {n} ({code}): {exc}"
     return {"room_id": code, "erp_id": (row.get("erp_id") or "").strip() or None, "capacity": cap,
             "type": (row.get("type") or "").strip(), "home_dept": dept, "label": label, "windows": windows}, ""
 
@@ -81,7 +84,7 @@ class Command(BaseCommand):
                     self.stdout.write(f"REJECT {reason}")
                 else:
                     ok.append(parsed)
-                    self.stdout.write(f"OK row {i} ({parsed['room_id']}): {len(parsed['windows'])} windows [{parsed['label']}]")
+                    self.stdout.write(f"OK row {i} ({parsed['room_id']}): {len(parsed['windows'])} windows [{parsed['label'] or 'no windows: open all week'}]")
             self.stdout.write(f"{len(ok)} ok, {len(bad)} rejected of {len(ok) + len(bad)} rows")
         if not opts["confirm"]:
             return self.stdout.write("dry-run only — zero writes (re-run with --confirm to write)")

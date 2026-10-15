@@ -43,6 +43,12 @@ otherwise is what left this system with a single point of failure.
    `PRAGMA integrity_check`. Until this step has passed once, the lost-box RPO
    above is unbounded, whatever the table says.
 
+## 3a. Drill log
+
+| date | scenario | result |
+|------|----------|--------|
+| 2026-10-14 | bad deploy / data loss, local only (scratch copy of the repo scripts, seeded dev data) | `backup.sh` took a verified 0600 backup; rooms/sessions/assignments were deleted; `rollback.sh` preserved the broken state, restored, probes 200, row counts back to 4/3/3. Restore time under 1 s at this size. **Not covered:** lost box and off-box restore (step 6, `BACKUP_REMOTE` unset), real data volumes. |
+
 ## 4. Escalation
 
 - Operator role (owner-designated): owns the box, runs drills, owns `BACKUP_REMOTE`.

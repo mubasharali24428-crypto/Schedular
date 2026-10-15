@@ -72,11 +72,16 @@ def test_confirm_writes_and_rerun_idempotent(migrated, tmp_path):
     ({"windows": "MOCK:x Mon 9-5"}, "bad window syntax"),
     ({"windows": "MOCK:x Mon 07:30-08:30"}, "off-grid"), ({"windows": "MOCK:x Mon 09:15-10:15"}, "off-grid"),
     ({"windows": "MOCK:x Mon 09:00-19:00"}, "off-grid"), ({"windows": "MOCK:x Mon 10:00-09:00"}, "end<=start"),
-    ({"windows": "MOCK:x Mon 09:00-09:00"}, "end<=start"), ({"windows": ""}, "MOCK: or OFFICIAL:"),
+    ({"windows": "MOCK:x Mon 09:00-09:00"}, "end<=start"), ({"windows": "", "type": "lab"}, "MOCK: or OFFICIAL:"),
 ])
 def test_reject_matrix(migrated, field, reason):
     parsed, why = validate_row({**BASE, **field}, 7)
     assert parsed is None and reason in why  # every reject carries a non-empty reason
+
+
+def test_theory_room_may_omit_windows_meaning_open_all_week(migrated):
+    parsed, why = validate_row({**BASE, "type": "theory", "windows": ""}, 7)
+    assert why == "" and parsed["windows"] == [] and parsed["label"] is None
 
 
 def test_published_guard_refuses_without_flag(migrated, tmp_path):
