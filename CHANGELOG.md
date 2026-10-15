@@ -3,6 +3,13 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-15 — MOCK pilot dataset
+
+- `manage.py seed_department --dept all` loads CSE + ECE + MECH (18 rooms, 105 sessions, 30 teachers, 18
+  sections). Every window is `MOCK:`-labelled until official timings replace it. Each department solves 35/35
+  with 0 conflicts scoped, 105/105 together (about 2 s). `tests_e2e/test_mock_pilot_data.py` pins it.
+  The default (`--dept CSE`) behaves as before.
+
 ## 2026-10-14 — phase C: browser, accessibility, dry runs
 
 **Fixes (found in a real browser, invisible to the test client)**

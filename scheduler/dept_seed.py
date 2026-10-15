@@ -94,7 +94,7 @@ COURSES = [
 ]
 
 
-def teacher_department_map(names=None) -> dict:
+def teacher_department_map(names=None, courses=None, sections=None, teachers=None) -> dict:
     """teacher name -> department code, derived from THIS module's dataset.
 
     The chain is teacher -> COURSES -> section codes -> SECTIONS -> department,
@@ -110,9 +110,9 @@ def teacher_department_map(names=None) -> dict:
     `names` defaults to TEACHERS. Pure data in, pure data out: no DB, no
     defaults, no guessing.
     """
-    dept_by_code = {code: dept for code, dept in SECTIONS}
+    dept_by_code = dict(SECTIONS if sections is None else sections)
     evidence: dict = {}
-    for course in COURSES:
+    for course in (COURSES if courses is None else courses):
         teacher = course[6]
         if not teacher:
             continue
@@ -121,20 +121,20 @@ def teacher_department_map(names=None) -> dict:
             if dept:
                 evidence.setdefault(teacher, set()).add(dept)
     out = {}
-    for name in (TEACHERS if names is None else names):
+    for name in ((TEACHERS if teachers is None else teachers) if names is None else names):
         depts = evidence.get(name, set())
         out[name] = next(iter(depts)) if len(depts) == 1 else ""
     return out
 
 
-def sessions_from_courses() -> list[dict]:
+def sessions_from_courses(courses=None, prefix="S") -> list[dict]:
     """Expand COURSES into per-section MOCK_SESSIONS payloads (1 row per section unless merged)."""
     out = []
-    for idx, (code, name, dur, merged, sections, strength, teacher, rtype, wgroup) in enumerate(COURSES):
+    for idx, (code, name, dur, merged, sections, strength, teacher, rtype, wgroup) in enumerate(COURSES if courses is None else courses):
         if merged:
             # One session covering multiple sections, combined strength
             out.append({
-                "id": f"S{idx+1:03d}",
+                "id": f"{prefix}{idx+1:03d}",
                 "course": name,
                 "duration_min": dur,
                 "is_merged": True,
@@ -149,7 +149,7 @@ def sessions_from_courses() -> list[dict]:
             per_section_strength = strength // len(sections) if sections else strength
             for sec in sections:
                 out.append({
-                    "id": f"S{idx+1:03d}{sec[-1]}",
+                    "id": f"{prefix}{idx+1:03d}{sec[-1]}",
                     "course": name,
                     "duration_min": dur,
                     "is_merged": False,

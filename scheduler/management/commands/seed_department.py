@@ -11,22 +11,34 @@ from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_section import Section
 from scheduler.models_windows import RoomWindow
 from scheduler.dept_seed import (
-    ROOMS, SECTIONS, TEACHERS, SEMESTER, DEPARTMENT,
-    sessions_from_courses, change_requests_for_dept, teacher_department_map
+    SEMESTER, sessions_from_courses, change_requests_for_dept, teacher_department_map
 )
+from scheduler.dept_seed_more import DATASETS
 from scheduler.seed import repair_teacher_row, seed_teacher_row
 
 
 class Command(BaseCommand):
-    help = "Load the CSE department dataset (rooms, windows, sessions, sections, teachers, requests)."
+    help = "Load a MOCK department dataset (rooms, windows, sessions, sections, teachers, requests)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--dept", default="CSE", choices=[*DATASETS, "all"],
+                            help="CSE (default), ECE, MECH or all three")
 
     @transaction.atomic
     def handle(self, *args, **options):
         counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0,
                   "teachers_dept_repaired": 0, "teachers_linked": 0, "requests": 0}
+        chosen = list(DATASETS) if options["dept"] == "all" else [options["dept"]]
+        for name in chosen:
+            self._load(DATASETS[name], counts)
+        summary = ", ".join(
+            f"{key}+{count}" for key, count in counts.items() if count or not key.startswith("teachers_"))
+        self.stdout.write(self.style.SUCCESS(
+            f"{'+'.join(chosen)} department seed complete ({summary} created; existing rows left alone)"))
 
+    def _load(self, ds, counts):
         # Rooms + windows
-        for payload in ROOMS:
+        for payload in ds["rooms"]:
             room, created = Room.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -48,7 +60,7 @@ class Command(BaseCommand):
                 counts["windows"] += made
 
         # Sessions (from dept_seed courses)
-        for payload in sessions_from_courses():
+        for payload in sessions_from_courses(ds["courses"], ds["prefix"]):
             # Two silent mismatches, both of which leave a NULL behind instead of
             # raising:
             #   * sessions_from_courses() names the owning teacher `teacher_id`
@@ -59,7 +71,7 @@ class Command(BaseCommand):
             #     department, so the owning department is the module constant.
             #     A NULL `dept` silently disables the home-room weighting.
             teacher = payload.get("teacher_id")
-            dept = payload.get("dept") or DEPARTMENT
+            dept = payload.get("dept") or ds["department"]
             session, created = Session.objects.get_or_create(
                 code=payload["id"],
                 defaults={
@@ -98,7 +110,7 @@ class Command(BaseCommand):
                     session.save(update_fields=changed)
 
         # Sections
-        for code, department in SECTIONS:
+        for code, department in ds["sections"]:
             _, created = Section.objects.get_or_create(
                 code=code, defaults={"semester": SEMESTER, "department": department}
             )
@@ -108,8 +120,8 @@ class Command(BaseCommand):
         # (COURSES -> SECTIONS), never from a literal: `t-joshi` teaches nothing
         # in COURSES, so it resolves to "" and is denied, which is the correct
         # outcome for an undeterminable teacher.
-        for name in TEACHERS:
-            department = teacher_department_map([name])[name]
+        for name in ds["teachers"]:
+            department = teacher_department_map([name], ds["courses"], ds["sections"])[name]
             _, created = seed_teacher_row(name, department)
             counts["teachers"] += created
             if not created:
@@ -122,13 +134,9 @@ class Command(BaseCommand):
                 counts["teachers_dept_repaired"] += int(fixed_dept)
                 counts["teachers_linked"] += int(linked)
 
-        # Change requests
-        for payload in change_requests_for_dept():
+        # Change requests (sample data names CSE teachers)
+        for payload in change_requests_for_dept() if ds["department"] == "CSE" else []:
             _, created = ChangeRequest.objects.get_or_create(
                 teacher=payload["teacher"], proposed_day=payload["proposed_day"], defaults=payload
             )
             counts["requests"] += created
-
-        summary = ", ".join(
-            f"{name}+{count}" for name, count in counts.items() if count or not name.startswith("teachers_"))
-        self.stdout.write(self.style.SUCCESS(f"CSE department seed complete ({summary} created; existing rows left alone)"))

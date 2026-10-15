@@ -9,6 +9,7 @@ HTMX UI, Django Ninja API, OR-Tools CP-SAT solver, SQLite pilot stack.
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_mock      # MOCK fixtures only
+python manage.py seed_department --dept all   # MOCK CSE+ECE+MECH pilot data (105 sessions, 18 rooms)
 python manage.py runserver 127.0.0.1:8001
 ```
 
