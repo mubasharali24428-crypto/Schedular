@@ -3,6 +3,14 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-15 — bench gate tightened (R2.3)
+
+- `tests_e2e/test_bench_harness.py` now records the **min of 3 solves** per case (and asserts the
+  solutions are identical across repeats); failed `wall_s` samples stay out of the artifact.
+- CI's `scripts/bench_alert.py` threshold drops **100% -> 50%** using the first three real CI runs as the
+  evidence: min-of-3 tracked the committed baseline within ±5% on every run, while single samples
+  jittered up to +80% on shared runners. Pinned by `tests_e2e/test_ci_workflow.py`.
+
 ## 2026-10-15 — MOCK pilot dataset
 
 - `manage.py seed_department --dept all` loads CSE + ECE + MECH (18 rooms, 105 sessions, 30 teachers, 18

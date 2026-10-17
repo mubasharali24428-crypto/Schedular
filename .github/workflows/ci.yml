@@ -116,8 +116,11 @@ jobs:
       - name: Performance regression check
         # No `|| echo` fallback: exit 2 (regression) must turn the step red. Compared with the
         # committed baseline (a fresh runner has no history, which compares against nothing).
-        # ponytail: 100% tolerates runner-vs-laptop speed; tighten once CI timings are known.
-        run: python scripts/bench_alert.py --baseline --threshold=100
+        # Tightened from a blind 100% on 2026-10-15 using the first three real CI runs: with the
+        # harness's min-of-3 wall_s, every run landed within ±5% of the baseline, while single
+        # samples jittered up to +80% on shared runners. 50% absorbs runner speed differences
+        # and still fails a real regression.
+        run: python scripts/bench_alert.py --baseline --threshold=50
 
       - name: Upload bench artifact
         uses: actions/upload-artifact@v4
