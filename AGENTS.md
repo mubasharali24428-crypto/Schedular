@@ -75,6 +75,7 @@
 - 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
 - 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
 - 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 RATIFIED by owner 2026-09-30 (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
+- 2026-10-17 — Dated recurrence is seed-driven first: the Term/RecurringMeeting engine, `seed_fall_2026` command and `/schedule/` page ship now; the create/edit UI is deferred to the UI polish pass, occurrence feeds to export stay backlog. Rationale: the engine + datasets are the unblocking dependency, the edit surface is pure UI.
 - 2026-10-01 (P13 E4, A0 stamp) — **NO-FLIP**: trigger unfired + E3 shows cpsat soft regression and medium 0/100 under cap; heuristic default kept, no golden regen; revisit only on ISSUE-9 trigger (re-run E3 matrix first). Phase 0 exits.
 
 ## TODO
@@ -89,9 +90,15 @@
 - [x] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R5 done 2026-09-30/10-01 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`, `1b7d92d`)**; R-chain complete, next P09 (E0)
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 - [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite green at the time; current counts live in `CHANGELOG.md`.
+- [x] `TODO:` dated recurrence layer + Fall 2026 MOCK datasets — **DONE 2026-10-17**: `scheduler/models_recurrence.py` (Term/TermEvent/RecurringMeeting/MeetingException), pure engine `scheduler/recurrence.py`, `manage.py seed_fall_2026` (main + conflict datasets), read-only `/schedule/` page; 51 new tests. Docs: `docs/term_recurrence.md`. Edit UI deferred to the UI polish pass.
 
 ## Handoff Notes
 
+- 2026-10-17 (dated recurrence + Fall 2026 MOCK, A1/A2/A3/A5 + A0 audit) — term calendar layer ships, seed-driven.
+  - Models `scheduler/models_recurrence.py` + migration 0022 (applied); pure engine `scheduler/recurrence.py`; fixture `scheduler/fall2026_fixture.py` + `manage.py seed_fall_2026` (main: 144/1/1/0/0/0; conflict: room+instructor+student clash + 1 capacity warning 66>60; idempotent, --reset, DEBUG guard); read-only `/schedule/` page (`ui:term_schedule`), nav link added.
+  - 51 new tests (`scheduler/test_recurrence.py`, `scheduler/test_fall2026_fixture.py`, `tests_e2e/test_term_schedule_ui.py`). Note: pytest-django forces DEBUG=False in tests → seed tests pass `--allow-production`; guard pinned both ways.
+  - Named verify: fast subset **1212 passed, 1 skipped, 100 deselected**; `manage.py check` clean; page probed 200 in empty/main/conflict states.
+  - Next: UI polish pass (edit surface deferred), then Session 3 — full suite, coverage, prod-profile smoke, publish decision (external deploy needs `.env`; blocker if absent).
 - 2026-10-02 (UI Phase F, A3 + A0 audit) — overhaul plan complete (A–F).
   - Bottom nav gains Grid + horizontal scroll (6 links overflowed 360px — caught on screenshot). Bonus audit catch: `test_disruption_history` wiped versions without restore (dev-DB time bomb) → hermetic snapshot/restore guard; DB verified intact after.
   - Named verify: 23 tests green; 360px grid screenshot (scroll + sticky gutter + bottom nav). Commit above.

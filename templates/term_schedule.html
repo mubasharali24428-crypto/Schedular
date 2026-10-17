@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Term Schedule — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Term Schedule</h1>
+  {% if term %}
+  <span class="badge badge-mock">MOCK DATA — {{ term.name }}</span>
+  {% else %}
+  <span class="badge badge-mock">No terms seeded</span>
+  {% endif %}
+</div>
+
+{% if not term %}
+<div class="card">
+  <p class="text-gray-600 mb-2">No terms exist. Seed the Fall 2026 demo dataset to populate this page:</p>
+  <pre class="json-block text-xs p-3 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700">python manage.py seed_fall_2026</pre>
+  <p class="text-gray-500 text-sm mt-3">
+    Deliberately broken demo variant for the conflict views:
+    <code>python manage.py seed_fall_2026 --dataset conflict</code>
+  </p>
+</div>
+{% else %}
+
+<div class="card mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">Term</h3>
+    {% if terms|length > 1 %}
+    <form method="get" class="flex items-center gap-2">
+      <label for="term-select" class="text-gray-500 text-sm">Term</label>
+      <select id="term-select" name="term" class="input" onchange="this.form.submit()">
+        {% for t in terms %}
+        <option value="{{ t.code }}"{% if t.code == term.code %} selected{% endif %}>{{ t.name }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn-outline" type="submit">Show</button></noscript>
+    </form>
+    {% endif %}
+  </div>
+  <dl class="grid grid-cols-2 gap-4 text-sm">
+    <dt class="text-gray-500">Dates</dt><dd>{{ term.start_date|date:"Y-m-d" }} → {{ term.end_date|date:"Y-m-d" }}</dd>
+    <dt class="text-gray-500">Timezone</dt><dd>{{ term.timezone }}</dd>
+    <dt class="text-gray-500">Weekly meetings</dt><dd>{{ report.counts.meetings }}</dd>
+    <dt class="text-gray-500">Dated occurrences</dt><dd>{{ report.counts.occurrences }} ({{ report.counts.cancelled }} cancelled, {{ report.counts.moved }} moved)</dd>
+  </dl>
+</div>
+
+<div class="grid grid-cols-1 gap-6 mb-6" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+  <div class="card">
+    <h3 class="font-medium mb-2">Room conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.room_conflicts %}text-red-600{% endif %}">{{ report.counts.room_conflicts }}</p>
+    <p class="text-gray-500 text-sm">overlapping bookings of one room</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Instructor conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.instructor_conflicts %}text-red-600{% endif %}">{{ report.counts.instructor_conflicts }}</p>
+    <p class="text-gray-500 text-sm">one teacher in two places at once</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Student conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.student_conflicts %}text-red-600{% endif %}">{{ report.counts.student_conflicts }}</p>
+    <p class="text-gray-500 text-sm">enrolled in overlapping classes</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Warnings</h3>
+    <p class="text-2xl font-bold {% if report.counts.warnings %}text-amber-600{% endif %}">{{ report.counts.warnings }}</p>
+    <p class="text-gray-500 text-sm">capacity, missing room or teacher</p>
+  </div>
+</div>
+
+{% if report.conflicts.room or report.conflicts.instructor or report.conflicts.student %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Conflicts</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr><th>Kind</th><th>Date</th><th>Detail</th><th>Side A</th><th>Side B</th></tr>
+      </thead>
+      <tbody>
+        {% for row in conflict_rows.room %}
+        <tr><td><span class="badge badge-conflict">Room</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>
+        {% endfor %}
+        {% for row in conflict_rows.instructor %}
+        <tr><td><span class="badge badge-conflict">Instructor</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>
+        {% endfor %}
+        {% for row in conflict_rows.student %}
+        <tr><td><span class="badge badge-conflict">Student</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if warning_rows %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Warnings</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Kind</th><th>Course</th><th>Room</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for row in warning_rows %}
+        <tr><td>{{ row.kind }}</td><td>{{ row.course }}</td><td>{{ row.room }}</td><td>{{ row.detail }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if event_rows %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Term events</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Title</th><th>Kind</th><th>Dates</th><th>Time</th><th>Location</th></tr></thead>
+      <tbody>
+        {% for e in event_rows %}
+        <tr>
+          <td>{{ e.title }}</td>
+          <td><span class="badge {% if e.kind == 'closure' %}badge-conflict{% else %}badge-mock{% endif %}">{{ e.get_kind_display }}</span></td>
+          <td>{{ e.start_date|date:"Y-m-d" }}{% if e.end_date != e.start_date %} → {{ e.end_date|date:"Y-m-d" }}{% endif %}</td>
+          <td>{% if e.all_day %}all day{% else %}{{ e.start }}–{{ e.end }}{% endif %}</td>
+          <td>{{ e.room.name|default:e.location|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3 class="font-medium mb-4">Occurrences ({{ report.counts.occurrences }})</h3>
+  <div class="table-scroll">
+    <table class="table" id="term-occurrences">
+      <thead>
+        <tr><th>Date</th><th>Day</th><th>Time</th><th>Course</th><th>Teacher</th><th>Room</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for occ in occ_rows %}
+        <tr{% if occ.status == 'cancelled' %} class="opacity-60"{% endif %}>
+          <td class="tabular-nums">{{ occ.date }}</td>
+          <td>{{ occ.weekday_name }}</td>
+          <td class="tabular-nums">{{ occ.start }}–{{ occ.end }}</td>
+          <td>{{ occ.course }}</td>
+          <td>{{ occ.teacher }}</td>
+          <td>{{ occ.room }}</td>
+          <td>
+            {% if occ.status == 'cancelled' %}<span class="badge badge-conflict" title="{{ occ.reason }}">cancelled</span>
+            {% elif occ.status == 'moved' %}<span class="badge badge-mock" title="Was {{ occ.original_date }} — {{ occ.reason }}">moved</span>
+            {% else %}<span class="badge badge-ok">scheduled</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}

@@ -1287,6 +1287,122 @@ def my_timetable(request):
                                                 "teacher_name": names[0] if names else ""})
 
 
+# --- Term schedule (/ui/schedule/): dated recurrence view ----------------------
+# Read-only. The math is `scheduler/recurrence.py` (pure, DB-free); this view's
+# only job is shaping ORM rows into the plain dicts the engine takes and handing
+# the report to the template. Those exact shapes are what
+# `scheduler/test_fall2026_fixture.py` feeds the engine in-process, so a drift
+# between "what the page shows" and "what the engine computes" fails a test.
+
+def _term_engine_inputs(term):
+    """DB rows for one term -> the dict shapes `scheduler.recurrence` takes."""
+    from scheduler.models import StudentEnrollment
+    from scheduler.models_recurrence import MeetingException, RecurringMeeting, TermEvent
+
+    meetings = [
+        {"id": m.code, "session_id": m.session.code, "room_id": m.room.code if m.room else None,
+         "days": list(m.days), "start": m.start, "end": m.end,
+         "start_date": m.start_date, "end_date": m.end_date, "timezone": m.timezone}
+        for m in RecurringMeeting.objects.filter(term=term).select_related("session", "room")
+    ]
+    exceptions = [
+        {"meeting_id": x.meeting.code, "date": x.date, "kind": x.kind,
+         "new_date": x.new_date, "new_day": x.new_day,
+         "new_start": x.new_start, "new_end": x.new_end,
+         "new_room_id": x.new_room.code if x.new_room else None,
+         "reason": x.reason}
+        for x in MeetingException.objects.filter(meeting__term=term).select_related("meeting", "new_room")
+    ]
+    events = list(TermEvent.objects.filter(term=term).select_related("room"))
+    closures = [
+        {"start_date": e.start_date, "end_date": e.end_date, "title": e.title}
+        for e in events if e.kind == "closure"
+    ]
+    sessions = {
+        s.code: {"teacher": s.teacher or "", "strength": s.combined_strength}
+        for s in Session.objects.all()
+    }
+    rooms = {
+        r.code: {"capacity": r.capacity, "name": r.name or r.code}
+        for r in Room.objects.all()
+    }
+    enrollments: dict = {}
+    for enr in StudentEnrollment.objects.filter(is_active=True).select_related("student", "session"):
+        enrollments.setdefault(enr.student.erp_id, []).append(enr.session.code)
+    term_dict = {"name": term.name, "start_date": term.start_date, "end_date": term.end_date,
+                 "timezone": term.timezone}
+    return term_dict, meetings, exceptions, closures, sessions, rooms, enrollments, events
+
+
+def term_schedule(request):
+    """GET-only: dated occurrences + conflicts for a term (?term=<code>)."""
+    from scheduler.models_recurrence import Term
+    from scheduler.recurrence import build_report
+
+    terms = list(Term.objects.all())
+    selected = None
+    wanted = (request.GET.get("term") or "").strip()
+    if wanted:
+        selected = next((t for t in terms if t.code == wanted), None)
+    if selected is None and terms:
+        selected = terms[0]
+
+    context = {"can_write": _can_write(request), "terms": terms, "term": selected,
+               "report": None, "course_of": {}, "teacher_of": {}, "room_label": {},
+               "event_rows": [], "occ_rows": [], "conflict_rows": {"room": [], "instructor": [], "student": []},
+               "warning_rows": []}
+    if selected is None:
+        return render(request, "term_schedule.html", context)
+
+    term_dict, meetings, exceptions, closures, sessions, rooms, enrollments, events = \
+        _term_engine_inputs(selected)
+    report = build_report(term_dict, meetings, exceptions, closures,
+                          sessions=sessions, rooms=rooms, enrollments=enrollments)
+
+    course_of = {s.code: s.course for s in Session.objects.all()}
+    teacher_of = {s.code: (s.teacher or "") for s in Session.objects.all()}
+    room_label = {code: info["name"] for code, info in rooms.items()}
+
+    def _pair_rows(pairs, lead):
+        rows = []
+        for p in pairs:
+            rows.append({
+                "date": p["date"], "lead": lead(p),
+                "a_course": course_of.get(p["a_session"], p["a_session"]),
+                "b_course": course_of.get(p["b_session"], p["b_session"]),
+                "a": f"{p['a_start']}\u2013{p['a_end']}", "b": f"{p['b_start']}\u2013{p['b_end']}",
+            })
+        return rows
+
+    context.update({
+        "report": report,
+        "course_of": course_of,
+        "teacher_of": teacher_of,
+        "room_label": room_label,
+        "occ_rows": [
+            {**occ,
+             "course": course_of.get(occ["session_id"], occ["session_id"]),
+             "teacher": teacher_of.get(occ["session_id"]) or "—",
+             "room": room_label.get(occ["room_id"] or "", "—") if occ["room_id"] else "—",
+             "weekday_name": DAY_NAMES[occ["weekday"]] if 0 <= occ["weekday"] <= 6 else "?"}
+            for occ in report["occurrences"]
+        ],
+        "event_rows": events,
+        "conflict_rows": {
+            "room": _pair_rows(report["conflicts"]["room"],
+                               lambda p: room_label.get(p["a_room"] or "", p["a_room"] or "unassigned")),
+            "instructor": _pair_rows(report["conflicts"]["instructor"], lambda p: p["detail"].removeprefix("instructor ")),
+            "student": _pair_rows(report["conflicts"]["student"], lambda p: p["detail"].removeprefix("student ")),
+        },
+        "warning_rows": [
+            {"kind": w["kind"], "course": course_of.get(w["session_id"], w["session_id"]),
+             "room": room_label.get(w.get("room_id") or "", ""), "detail": w["detail"]}
+            for w in report["warnings"]
+        ],
+    })
+    return render(request, "term_schedule.html", context)
+
+
 def _only_teacher(rows: list, teacher) -> list:
     """Per-teacher slice of published rows (?teacher=); empty teacher = whole term."""
     if not (teacher or "").strip():

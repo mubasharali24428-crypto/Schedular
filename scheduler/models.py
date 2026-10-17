@@ -7,16 +7,23 @@ from django.db import models
 from django.utils import timezone
 
 
-ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"))
+# "meeting" is additive (fall-2026 fixture: Library Study Room 3). Solver
+# matching only ever looks for "theory"/"lab", so a third choice begs nothing.
+ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"), ("meeting", "Meeting room"))
 CR_STATUS = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))
 
 
 class Room(models.Model):
     code = models.CharField(max_length=32, unique=True)
+    # Display name ("Science Building 101"); blank = render the code. Additive:
+    # nothing in solver/ or export/ reads it.
+    name = models.CharField(max_length=128, blank=True, default="")
     erp_id = models.CharField(max_length=64, null=True, blank=True)
     capacity = models.PositiveIntegerField()
     type = models.CharField(max_length=10, choices=ROOM_TYPES)
     home_dept = models.CharField(max_length=32)
+    # Equipment tags ("projector", "whiteboard", ...); display-only fixture data.
+    features = models.JSONField(default=list, blank=True)
 
     class Meta:
         indexes = [
@@ -79,6 +86,7 @@ from .models_audit import AuditLog  # noqa: E402,F401
 from .models_section import Section  # noqa: E402,F401
 from .models_version import AppUser, TimetableVersion  # noqa: E402,F401
 from .models_windows import RoomWindow  # noqa: E402,F401
+from .models_recurrence import MeetingException, RecurringMeeting, Term, TermEvent  # noqa: E402,F401
 from .models_llm import LLMCredential  # noqa: E402,F401
 from .models_ai_conversation import (  # noqa: E402,F401
     Conversation,

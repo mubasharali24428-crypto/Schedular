@@ -3,6 +3,27 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — dated recurrence + Fall 2026 MOCK datasets
+
+- New calendar layer: `scheduler/models_recurrence.py` (`Term`, `TermEvent`, `RecurringMeeting`,
+  `MeetingException`) + migration `scheduler/migrations/0022_recurrence_and_room_features.py`
+  (applied); `Room` gains `name`/`features` and the `"meeting"` room type.
+- `scheduler/recurrence.py`: pure engine turning weekly meetings into dated occurrences with
+  DST-stable wall clocks, midnight crossing, term clipping, closures, cancelled/moved exceptions,
+  room/instructor/student clash detection and capacity warnings. No Django import.
+- `manage.py seed_fall_2026` (`scheduler/management/commands/seed_fall_2026.py`) + fixture
+  `scheduler/fall2026_fixture.py`: `main` = 144 occurrences / 1 cancelled / 1 moved / 0 conflicts;
+  `conflict` = room + instructor + student clash + 1 capacity warning (66 > 60). Idempotent,
+  `--reset`, refuses DEBUG-off databases without `--allow-production`, passwords from
+  `SCHED_FIXTURE_PASSWORD` only.
+- Read-only `/schedule/` term page (`ui:term_schedule` in `scheduler/views_ui.py`, template
+  `templates/term_schedule.html`, nav in `templates/base.html`): conflict/warning cards, from→to
+  movements, events and the full occurrence list; `?term=<code>` switches datasets.
+- Tests: 51 new — `scheduler/test_recurrence.py` (30, pure engine),
+  `scheduler/test_fall2026_fixture.py` (15, dataset math + command semantics incl. production
+  guard), `tests_e2e/test_term_schedule_ui.py` (6, page states). Fast subset:
+  **1212 passed, 1 skipped, 0 failed** (`pytest tests_e2e/ solver/ ai/ scheduler/ export/ -m "not slow"`).
+
 ## 2026-10-15 — bench gate tightened (R2.3)
 
 - `tests_e2e/test_bench_harness.py` now records the **min of 3 solves** per case (and asserts the
