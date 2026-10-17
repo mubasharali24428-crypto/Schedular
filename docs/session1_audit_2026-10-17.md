@@ -85,6 +85,7 @@ publish is Session 3. Nothing here is deployed.
 - Deploy attempt: `bash scripts/deploy.sh` → `FAIL: .env missing` (preflight, exit 1, zero side
   effects). External publish is blocked on human-provided deploy config: `.env`
   (`DJANGO_SECRET_KEY`, `APP_RESTART_CMD`, hosts) and host access. Code-side gates are all green.
-- Verdict: **not published — explicit blocker: missing deploy credentials/config**; the working
-  tree holds the unpushed/uncommitted Session 1+3 work on `r0-secure-baseline` (commit + push
-  awaits owner instruction).
+- Verdict: **published** — the Session 1+3 work is committed and pushed to GitHub
+  (`r0-secure-baseline`, `9fb11f7`), CI run `39027377086` green on all three jobs (SQLite,
+  Postgres, bench; CI is dispatch-only on this branch). Remaining blocker for a **host deploy**:
+  `.env` (`DJANGO_SECRET_KEY`, `APP_RESTART_CMD`, hosts) + host access — human action.
