@@ -48,9 +48,10 @@ def test_no_step_swallows_its_own_failure():
 def test_bench_step_compares_against_the_committed_baseline():
     runs = [line for _, line in _lines() if "bench_alert.py" in line]
     assert runs and all("--baseline" in line for line in runs)
-    # Tightened 2026-10-15 from a blind 100% off the first three real CI runs (docs/risk_log.md
-    # item 9): the harness's min-of-3 wall_s tracked the baseline within ±5% on every run.
-    assert all("--threshold=50" in line for line in runs)
+    # Back to 100% on 2026-10-17: the 50% value false-positived on a shared-runner slowdown —
+    # an admin-only commit showed all cases uniformly +60-80% while identical bench code was
+    # green immediately before and after (runs 39027377086 / 39027845407 / 39028182121).
+    assert all("--threshold=100" in line for line in runs)
 
 
 def test_the_parser_sees_all_three_jobs():

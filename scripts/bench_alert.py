@@ -22,7 +22,7 @@ BENCH_DIR = Path(__file__).resolve().parents[1] / "bench"
 LATEST = BENCH_DIR / "bench-latest.json"
 HISTORY = BENCH_DIR / "bench-history.jsonl"
 BASELINE = BENCH_DIR / "baseline.json"
-DEFAULT_THRESHOLD = 50  # percent wall_s regression allowed
+DEFAULT_THRESHOLD = 100  # percent wall_s regression allowed (50% false-positived on shared runners — see ci.yml)
 
 
 def load_json(path: Path):

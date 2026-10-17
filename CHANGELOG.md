@@ -3,6 +3,16 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — bench gate back to 100% (R2.3 follow-up)
+
+- The 50% threshold false-positived on the first post-publish run: commit `9c73db2`
+  (admin.py + docs only) failed the bench job with **all six cases uniformly +60–80% vs
+  baseline** (`sample-change-request` 5ms → 8ms) while the identical bench code was green
+  8 minutes earlier (run `39027377086`) and again on the next run (`39028182121`). Min-of-3
+  removes within-run jitter, not whole-runner slowdowns; threshold back to 100% until a
+  runner-noise-normalized measure exists. Pinned by `tests_e2e/test_ci_workflow.py`.
+- `actions/upload-artifact` v4 → v7 (removes the Node 20 deprecation warning).
+
 ## 2026-10-17 — dated recurrence + Fall 2026 MOCK datasets
 
 - New calendar layer: `scheduler/models_recurrence.py` (`Term`, `TermEvent`, `RecurringMeeting`,
