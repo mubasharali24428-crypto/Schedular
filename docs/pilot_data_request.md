@@ -22,8 +22,8 @@ Rooms (`import_rooms.py` header):
 
 ```csv
 room_id,erp_id,capacity,type,home_dept,windows
-R101,,60,theory,CSE,OFFICIAL:cse Mon 09:00-12:00|Wed 09:00-12:00
-LAB1,ERP-LAB1,30,lab,CSE,OFFICIAL:cse Mon 14:00-17:00
+R101,,60,theory,CSE,"OFFICIAL:freshers Mon 09:00-12:00|Wed 09:00-12:00"
+LAB1,ERP-LAB1,30,lab,CSE,"OFFICIAL:freshers Mon 14:00-17:00|OFFICIAL:advanced Tue 14:00-17:00"
 ```
 
 Sessions (`import_sessions.py` header):
@@ -37,6 +37,11 @@ Rules that trip people up (authoritative: `docs/data_dictionary.md`):
 
 - `windows`/`windows_group` labels are mandatory when the cell is non-empty, and must be
   verbatim `OFFICIAL:` for pilot data — `MOCK:` is never accepted as real timing.
+- The label is a **matching key**, not a display name: a session with `OFFICIAL:freshers`
+  can only use rooms whose `windows` include an `OFFICIAL:freshers` slot (a room may carry
+  several groups; empty `windows` = open all week). Use the same group names on rooms and
+  sessions — mismatched sets mean nothing places (a lab room with only `OFFICIAL:cse`
+  windows can never host an `OFFICIAL:freshers` lab session).
 - `type` / `required_room_type`: lowercase `theory` or `lab` only.
 - Durations sit on the 30-minute grid, 60–180. `section_ids` join with `;`.
 - A theory room may leave `windows` empty (open all week); a lab may not.

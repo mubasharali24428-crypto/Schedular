@@ -3,6 +3,23 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — fix: prefixed `windows_group` sessions were unplaceable (import ⇄ matcher mismatch)
+
+- Found during a synthetic pilot-package rehearsal (import → solve → shadow compare placed 0/20
+  despite zero import rejects): `solver/windows.py::allows()` compared the provenance-stripped
+  window group against the session's RAW `windows_group`, so any session stored with the
+  importer-enforced verbatim `MOCK:`/`OFFICIAL:` prefix could never match any window —
+  `window_violation` on every slot. Bare-group fixtures (`scheduler/dept_seed.py`,
+  `solver/gen.py`) always worked, which is why all suites stayed green.
+- Fix: `_strip_provenance` now applied to the session side too (both engines share `allows`),
+  matching the documented contract (`docs/data_dictionary.md`: "matches on the stripped group").
+  Regression test `test_prefixed_session_group_matches_prefixed_window`; bare-group behavior and
+  goldens byte-stable.
+- `docs/pilot_data_request.md` sample rows made group-consistent (label = matching key).
+- Verification: `solver/` 155 passed; fast subset **1237 passed, 1 skipped** (JUnit XML:
+  tests=1238, failures=0, errors=0, skipped=1); post-fix rehearsal on aligned groups: 20/20
+  placed, 0 conflicts, independent lab/outside-window scan 0 violations.
+
 ## 2026-10-17 — deployment readiness: preflight + env/secret inventory + pilot/gate docs (S9)
 
 - `scripts/deploy.sh --check`: new read-only deployability diagnostic — failures labelled by

@@ -94,6 +94,13 @@
 
 ## Handoff Notes
 
+- 2026-10-17 (fix session — discovery via synthetic pilot-package rehearsal) — prefixed `windows_group` sessions were unplaceable.
+  - Root cause: `solver/windows.py::allows()` compared provenance-stripped window group vs RAW session group; `import_sessions` enforces verbatim `MOCK:`/`OFFICIAL:` prefixes → every imported windowed session failed `window_violation` (imports were clean, solve placed 0/20). Bare-group fixtures (`dept_seed`, `solver/gen.py`) worked — that's why no suite caught it.
+  - Fix: `_strip_provenance()` applied to the session side too (heuristic + CP-SAT share `allows`); regression test in `solver/test_s4_windows.py`. `docs/pilot_data_request.md` sample rows made group-consistent (label = matching key).
+  - Verification: `solver/` 155 passed; fast subset JUnit XML tests=1238 failures=0 errors=0 skipped=1 (1237 passed, 1 skipped), exit 0; post-fix rehearsal with name-aligned groups: 20/20 placed, 0 conflicts; independent lab/wrong-room + outside-window scan: 0 violations.
+  - Uncommitted at handoff (awaiting sign-off): `solver/windows.py`, `solver/test_s4_windows.py`, `docs/pilot_data_request.md`, `CHANGELOG.md`, `AGENTS.md`.
+  - Known quirk (not chased — exit code + JUnit XML are authoritative): full-subset pytest runs print progress but no final summary line to non-TTY output; small subsets print fine.
+  - Next: commit + CI dispatch on sign-off; pilot data still human-gated (SEM1 `seminar` type rejected by contract — use `theory`; group names must match between room windows and sessions — see `docs/pilot_data_request.md`).
 - 2026-10-17 (S9, release-engineering pass) — deployment preflight + env completeness + pilot/gate docs.
   - `scripts/deploy.sh` gains `--check` (read-only deployability diagnostic; fail labels `(config)`/`(repo)`/`(db)`); real deploys run the same preflight before the backup. Real gap fixed: `SCHED_WEBHOOK_URL`/`SCHED_WEBHOOK_SECRET` were settings-only (no deployment could configure the webhook) → now `_env`-wired; `.env.example` + `docs/secrets.md` completed to match the code inventory.
   - New docs: `docs/pilot_data_request.md` (P95/P96 ask; CSV headers pinned by `tests_e2e/test_pilot_doc_pins.py`), `docs/s11e_trigger_status.md` (ISSUE-9 trigger UNFIRED 2026-10-17 + exact activation path), `docs/ui_handoff.md` (next UI agent), `docs/deploy_staging.md` §1a/§1b; `docs/runbook.md` mentions `--check`. Term editor tables wrapped in `.table-scroll`.
