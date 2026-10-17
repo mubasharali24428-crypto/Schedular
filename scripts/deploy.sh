@@ -6,10 +6,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SEED_MOCK=0
+CHECK_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --seed-mock) SEED_MOCK=1 ;;
-    *) echo "usage: deploy.sh [--seed-mock]"; exit 2 ;;
+    --check) CHECK_ONLY=1 ;;
+    *) echo "usage: deploy.sh [--check] [--seed-mock]"; exit 2 ;;
   esac
 done
 
@@ -35,8 +37,42 @@ esac
 [ -n "${APP_RESTART_CMD:-}" ] || { echo "FAIL: APP_RESTART_CMD is not set (the command that restarts the app, see docs/runbook.md)"; exit 1; }
 command -v python >/dev/null 2>&1 || { echo "FAIL: python not found"; exit 1; }
 python -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
-if [ ! -f db.sqlite3 ]; then
-  echo "note: db.sqlite3 missing — migrate will create it"
+echo "== preflight: deployability =="
+# Read-only deep checks; every failure names its category:
+#   (config) = a value only the operator can supply, (repo) = the checkout,
+#   (db) = the database. --check stops after these (diagnostic mode).
+DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-}"
+if [ "${#DJANGO_SECRET_KEY}" -lt 32 ]; then
+  echo "FAIL (config): DJANGO_SECRET_KEY missing or shorter than 32 chars in .env (generate: openssl rand -hex 32)"
+  exit 1
+fi
+echo "PASS: DJANGO_SECRET_KEY (>=32 chars)"
+if ! CHECK_OUT="$(python manage.py check 2>&1)"; then
+  echo "$CHECK_OUT"
+  echo "FAIL (config): 'manage.py check' failed under the deploy environment"
+  exit 1
+fi
+echo "PASS: manage.py check"
+if ! DRIFT_OUT="$(python manage.py makemigrations --check --dry-run 2>&1)"; then
+  echo "$DRIFT_OUT"
+  echo "FAIL (repo): model changes without migrations (see above) — commit the migration first"
+  exit 1
+fi
+echo "PASS: no pending model changes"
+if [ ! -f db.sqlite3 ] && [ -z "${DATABASE_URL:-}" ]; then
+  echo "note: db.sqlite3 missing — the migrate step will create it"
+else
+  if ! MIG_PLAN="$(python manage.py showmigrations --plan 2>&1)"; then
+    echo "$MIG_PLAN"
+    echo "FAIL (db): database unreachable (manage.py showmigrations failed, see above)"
+    exit 1
+  fi
+  PENDING="$(printf '%s\n' "$MIG_PLAN" | grep -c '^\[ \]' || true)"
+  echo "PASS: database reachable (${PENDING} migration(s) pending — the migrate step applies them)"
+fi
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  echo "== check complete: deployable (nothing was changed) =="
+  exit 0
 fi
 
 # WAL-safe, integrity-verified backup via the SQLite online backup API —

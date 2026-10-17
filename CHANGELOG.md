@@ -3,6 +3,23 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — deployment readiness: preflight + env/secret inventory + pilot/gate docs (S9)
+
+- `scripts/deploy.sh --check`: new read-only deployability diagnostic — failures labelled by
+  category `(config)`/`(repo)`/`(db)` (secret length ≥32, `manage.py check`, model-migration
+  drift, DB reachability via `showmigrations --plan`); real deploys run the same preflight
+  before the backup. Found + fixed a real gap: the publish webhook was configurable only in
+  code — `SCHED_WEBHOOK_URL`/`SCHED_WEBHOOK_SECRET` are now read from the environment
+  (`config/settings.py` `_env`); `.env.example` gains the missing optional groups (Postgres,
+  API/webhook, TLS/proxy, logging/ADMINS, deploy-time) and `docs/secrets.md` matches the code.
+- Term editor tables get `.table-scroll` wrappers (P83 360px pattern, mechanical).
+- Docs: `docs/deploy_staging.md` §1a/§1b (deployability check + human-inputs table);
+  `docs/pilot_data_request.md` (P95/P96 data ask; CSV headers pinned against the import
+  commands); `docs/s11e_trigger_status.md` (ISSUE-9 trigger UNFIRED + activation path);
+  `docs/ui_handoff.md` (next UI agent: frozen items, screens, acceptance checks).
+- Tests: 5 new deploy-script tests (check-mode pass + 3 failure shapes, prod-settings env
+  plumbing) + `tests_e2e/test_pilot_doc_pins.py`. Fast subset: **1236 passed, 1 skipped, 0 failed**.
+
 ## 2026-10-17 — term editor: in-app CRUD for terms, meetings, exceptions, events (S8)
 
 - New page `/schedule/edit/` (+ `/schedule/<code>/edit/`): one term at a time — edit the term

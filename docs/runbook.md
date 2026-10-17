@@ -26,7 +26,8 @@ Write `.env` on the box (never in repo): `DJANGO_SECRET_KEY` (≥32 chars),
 port **8001**: `/healthz/` and `/readyz/` 200, `/publish/` 302 (gate on), and `/healthz/`
 reports the commit just checked out (proves the restart took). It refuses to continue if
 the backup or its integrity check fails. MOCK data is seeded only with `--seed-mock`
-(demo/staging DBs).
+(demo/staging DBs). Dry-run any env change first with `scripts/deploy.sh --check` —
+read-only: config, repo-drift and database checks, nothing is touched.
 
 ### SIGTERM drill (run 2026-10-14: PASS)
 

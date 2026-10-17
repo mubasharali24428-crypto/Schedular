@@ -7,9 +7,9 @@
 
 | var | read at | blank behavior |
 |---|---|---|
-| `DJANGO_SECRET_KEY` | `config/settings.py:76-81` | DEBUG=0: startup `ValueError` (fail-closed, `settings.py:82-86`); DEBUG=1: insecure scaffold fallback |
-| `SCHED_API_TOKEN` | `config/settings.py:204` | all `/api/*` → 401 (fail-closed, `scheduler/api.py:22-25`) |
-| `SCHED_WEBHOOK_SECRET` | `scheduler/webhooks.py:20-24` | + URL set: `ValueError` (unsigned refused); no URL: no-send (`False`) |
+| `DJANGO_SECRET_KEY` | `config/settings.py` (`_env`) | DEBUG=0: startup `ValueError` (fail-closed); DEBUG=1: insecure scaffold fallback |
+| `SCHED_API_TOKEN` | `config/settings.py` (`_env`) → `scheduler/api.py` | all `/api/*` → 401 (fail-closed) |
+| `SCHED_WEBHOOK_URL` / `SCHED_WEBHOOK_SECRET` | `config/settings.py` (`_env`) → `scheduler/webhooks.py:20-28` | URL blank: no-send (`False`); URL set + secret blank: `ValueError` (unsigned refused) |
 
 No `EMAIL_HOST_PASSWORD` exists: email is Django default SMTP, no password
 configured. Generate values with `openssl rand -hex 32`.
@@ -21,7 +21,13 @@ configured. Generate values with `openssl rand -hex 32`.
   `set -a; source .env; set +a` before `manage.py`/pytest.
 - Non-secret `.env.example` vars: `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`,
   `SCHED_REQUIRE_LOGIN`, `SCHED_RATE_LIMIT_DISABLED`, `DJANGO_SSL_REDIRECT`,
-  `DJANGO_HSTS_SECONDS` (TLS flags read only when DEBUG=0).
+  `DJANGO_HSTS_SECONDS` (TLS flags read only when DEBUG=0). The template also
+  documents (commented) the optional groups: Postgres (`DATABASE_URL`),
+  API/webhook (`SCHED_API_TOKEN`, `SCHED_WEBHOOK_URL`, `SCHED_WEBHOOK_SECRET`),
+  TLS/proxy (`SCHED_TRUSTED_PROXIES`, `DJANGO_CSRF_TRUSTED_ORIGINS`), logging
+  (`DJANGO_LOG_*`, `DJANGO_ADMINS`, `DJANGO_MANAGERS`), BYOK (`SCHED_LLM_*`,
+  `SCHED_CREDENTIAL_KEY`) and deploy-time (`APP_RESTART_CMD`,
+  `APP_RESTART_WAIT`, `APP_COMMIT`, `BACKUP_REMOTE`).
 
 ## 3. Secret store — staging/prod
 

@@ -17,6 +17,31 @@ DJANGO_HSTS_SECONDS=0 (P63 opt-out: internal plain-HTTP host; default 1yr would 
 DJANGO_SSL_REDIRECT=0 (plain HTTP has no TLS to redirect to; keep 1 only behind a TLS proxy)
 ```
 
+## 1a. Deployability check (read-only diagnostic)
+
+```sh
+APP_RESTART_CMD="sudo systemctl restart scheduler" scripts/deploy.sh --check
+```
+
+Validates without changing anything: `.env` present and parseable, `DJANGO_DEBUG=0`,
+`DJANGO_SECRET_KEY` >= 32 chars, `APP_RESTART_CMD` set, `manage.py check` green, no
+model drift (`makemigrations --check`), and the database answers (pending migrations
+are reported, never applied). Failures are labeled `FAIL (config)` / `FAIL (repo)` /
+`FAIL (db)` so the fix is obvious. Run it after any env change and before the first
+real deploy.
+
+## 1b. Human inputs (only the operator can supply these)
+
+| input | where it goes | notes |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | `.env` | `openssl rand -hex 32`; never reuse another system's |
+| real host/IP | `DJANGO_ALLOWED_HOSTS` | e.g. `scheduler.dept.example.edu` |
+| `APP_RESTART_CMD` | operator shell (or `.env`) | required by `scripts/deploy.sh`; e.g. `sudo systemctl restart scheduler` |
+| TLS decision | `DJANGO_SSL_REDIRECT` / `DJANGO_HSTS_SECONDS` | keep 1/1 behind HTTPS; set 0/0 for internal plain HTTP |
+| `SCHED_API_TOKEN` (optional) | `.env` | only if the ERP pulls `/api/*`; blank = API off (fail-closed) |
+| `SCHED_WEBHOOK_URL` + `SCHED_WEBHOOK_SECRET` (optional) | `.env` | only if the ERP wants publish pushes; URL without secret refuses to send |
+| host access | — | `deploy.sh` itself needs no root; the restart command may |
+
 ## 2. Bring-up
 
 ```sh

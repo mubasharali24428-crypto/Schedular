@@ -1,0 +1,61 @@
+# Pilot data request (P95–P96 input) — what the department must provide
+
+> Status: **no pilot department exists yet** (P96 blocked, `docs/next_100_sessions.md`
+> Phase 11). This file is the ask: give it to the department office and the ERP admin.
+> Formats are frozen and validated by the importers — §3's dry-run is the acceptance
+> test. Format rules live in `docs/data_dictionary.md` (single source of truth; this
+> file only repeats the headers so a human can fill a spreadsheet).
+
+## 1. What to collect (human actions)
+
+| # | item | provider | notes |
+|---|---|---|---|
+| 1 | Department name + semester for the first grid | department office | one department only (scope non-trigger for ISSUE-9) |
+| 2 | Rooms + official lab timings | department office | CSV template §2; lab timings confirmed in writing (replaces all MOCK: labels) |
+| 3 | Sessions (courses) for the week | department office | CSV template §2 |
+| 4 | ERP contact + integration intent | ERP admin | pull `/api/*`, publish webhook, both, or neither — decide with `docs/secrets.md` §1 |
+| 5 | Pilot owner who signs the go/no-go | department head | signature gate: `docs/go_nogo_v2.md` |
+
+## 2. CSV templates (headers byte-exact — the importers reject copies that drift)
+
+Rooms (`import_rooms.py` header):
+
+```csv
+room_id,erp_id,capacity,type,home_dept,windows
+R101,,60,theory,CSE,OFFICIAL:cse Mon 09:00-12:00|Wed 09:00-12:00
+LAB1,ERP-LAB1,30,lab,CSE,OFFICIAL:cse Mon 14:00-17:00
+```
+
+Sessions (`import_sessions.py` header):
+
+```csv
+session_id,course,duration_min,teacher,section_ids,combined_strength,is_merged,required_room_type,windows_group
+S101,CS101,90,Anita Rao,SEC1;SEC2,60,false,theory,OFFICIAL:freshers
+```
+
+Rules that trip people up (authoritative: `docs/data_dictionary.md`):
+
+- `windows`/`windows_group` labels are mandatory when the cell is non-empty, and must be
+  verbatim `OFFICIAL:` for pilot data — `MOCK:` is never accepted as real timing.
+- `type` / `required_room_type`: lowercase `theory` or `lab` only.
+- Durations sit on the 30-minute grid, 60–180. `section_ids` join with `;`.
+- A theory room may leave `windows` empty (open all week); a lab may not.
+- `erp_id` is optional; leave blank until the ERP backfill assigns it.
+
+## 3. Validation (acceptance = zero REJECTs, run before handing data over)
+
+```sh
+python manage.py import_rooms rooms.csv        # dry-run default: OK/REJECT per row, zero writes
+python manage.py import_sessions sessions.csv  # same contract
+```
+
+Dry-runs are safe against any DB (they write nothing); the UI import page (`/import/`)
+applies with re-validation and a backup reminder. Post-import checks:
+`docs/data_quality_checklist.md`.
+
+## 4. Also needed for the shadow compare (P95 gate 2)
+
+The department's **current manual timetable for the same week** — any layout the office
+already uses (CSV or spreadsheet). The compare shape + demo live in
+`docs/shadow_report.md`; the harness (`export/shadow.py`) adapts to the office format
+rather than forcing a template.

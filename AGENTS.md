@@ -94,6 +94,11 @@
 
 ## Handoff Notes
 
+- 2026-10-17 (S9, release-engineering pass) — deployment preflight + env completeness + pilot/gate docs.
+  - `scripts/deploy.sh` gains `--check` (read-only deployability diagnostic; fail labels `(config)`/`(repo)`/`(db)`); real deploys run the same preflight before the backup. Real gap fixed: `SCHED_WEBHOOK_URL`/`SCHED_WEBHOOK_SECRET` were settings-only (no deployment could configure the webhook) → now `_env`-wired; `.env.example` + `docs/secrets.md` completed to match the code inventory.
+  - New docs: `docs/pilot_data_request.md` (P95/P96 ask; CSV headers pinned by `tests_e2e/test_pilot_doc_pins.py`), `docs/s11e_trigger_status.md` (ISSUE-9 trigger UNFIRED 2026-10-17 + exact activation path), `docs/ui_handoff.md` (next UI agent), `docs/deploy_staging.md` §1a/§1b; `docs/runbook.md` mentions `--check`. Term editor tables wrapped in `.table-scroll`.
+  - Named verify: fast subset **1236 passed, 1 skipped**; 25 deploy-script tests; ruff clean.
+  - Next: human-gated only — host `.env` (`DJANGO_SECRET_KEY` ≥32, hosts) + `APP_RESTART_CMD` + host access (run `scripts/deploy.sh --check` to prove readiness); pilot data (dept rooms/sessions, timings, ERP contact) per `docs/pilot_data_request.md`; S11-E stays behind the ISSUE-9 trigger. UI polish: separate agent (`docs/ui_handoff.md`).
 - 2026-10-17 (S8, term editor) — in-app CRUD for the recurrence layer.
   - New `/schedule/edit/` (+ `/schedule/<code>/edit/`): edit term fields; add/delete weekly meetings; cancel/move occurrences (exceptions); add/delete events + closures. Writer roles get forms, anonymous read-only; `/schedule/` links "Edit term" for writers.
   - Writers live in `scheduler/services.py` (8 functions, DomainError→message contract, minted `mtg-<term>-n`/`evt-<term>-n` codes); page + 7 POST-only action endpoints in `scheduler/views_ui.py` / `scheduler/views_ui_urls.py`; UI `templates/term_editor.html`; meeting delete cascades exceptions.

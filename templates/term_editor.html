@@ -65,6 +65,7 @@
 
 <div class="card mb-4">
   <h3 class="font-medium mb-2">Weekly meetings — {{ term.name }}</h3>
+  <div class="table-scroll">
   <table class="w-full text-sm mb-4">
     <thead>
       <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
@@ -100,6 +101,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 
   {% if can_write %}
   <h4 class="font-medium mb-2">Add meeting</h4>
@@ -157,6 +159,7 @@
 
 <div class="card mb-4">
   <h3 class="font-medium mb-2">Exceptions — {{ term.name }}</h3>
+  <div class="table-scroll">
   <table class="w-full text-sm mb-4">
     <thead>
       <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
@@ -195,6 +198,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 
   {% if can_write %}
   <h4 class="font-medium mb-2">Add exception</h4>
@@ -266,6 +270,7 @@
 
 <div class="card">
   <h3 class="font-medium mb-2">Events &amp; closures — {{ term.name }}</h3>
+  <div class="table-scroll">
   <table class="w-full text-sm mb-4">
     <thead>
       <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
@@ -299,6 +304,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 
   {% if can_write %}
   <h4 class="font-medium mb-2">Add event</h4>
