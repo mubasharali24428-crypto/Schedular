@@ -97,7 +97,8 @@ occurrence list (date, day, time, course, teacher, room, status badge). Terms ar
 
 ## Limits (stated, not hidden)
 
-- No UI to create/edit terms, meetings or exceptions — seeding + shell only.
+- No dedicated in-app UI to create/edit terms, meetings or exceptions — seeding, the Django
+  admin (staff-only, `scheduler/admin.py`) and the shell are the ways in.
 - Only `closure` TermEvents reach the engine; `event` rows are informational.
 - Occurrences feed no export yet (ICS/CSV/PDF still read published solver snapshots).
 - No per-occurrence edit, no holiday calendar beyond explicit closures, one timezone per meeting.

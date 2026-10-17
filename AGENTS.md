@@ -98,7 +98,7 @@
   - Models `scheduler/models_recurrence.py` + migration 0022 (applied); pure engine `scheduler/recurrence.py`; fixture `scheduler/fall2026_fixture.py` + `manage.py seed_fall_2026` (main: 144/1/1/0/0/0; conflict: room+instructor+student clash + 1 capacity warning 66>60; idempotent, --reset, DEBUG guard); read-only `/schedule/` page (`ui:term_schedule`), nav link added.
   - 51 new tests (`scheduler/test_recurrence.py`, `scheduler/test_fall2026_fixture.py`, `tests_e2e/test_term_schedule_ui.py`). Note: pytest-django forces DEBUG=False in tests → seed tests pass `--allow-production`; guard pinned both ways.
   - Named verify: fast subset **1212 passed, 1 skipped, 100 deselected**; `manage.py check` clean; page probed 200 in empty/main/conflict states.
-  - Next: UI polish pass (edit surface deferred), then Session 3 — full suite, coverage, prod-profile smoke, publish decision (external deploy needs `.env`; blocker if absent).
+  - Next: DONE — published to GitHub 2026-10-17 (`9fb11f7`, CI run 39027377086 green); recurrence models registered in Django admin (S5). Remaining: host deploy (needs `.env` — human), UI polish pass (separate agent), occurrence export/edit-UI backlog.
 - 2026-10-02 (UI Phase F, A3 + A0 audit) — overhaul plan complete (A–F).
   - Bottom nav gains Grid + horizontal scroll (6 links overflowed 360px — caught on screenshot). Bonus audit catch: `test_disruption_history` wiped versions without restore (dev-DB time bomb) → hermetic snapshot/restore guard; DB verified intact after.
   - Named verify: 23 tests green; 360px grid screenshot (scroll + sticky gutter + bottom nav). Commit above.

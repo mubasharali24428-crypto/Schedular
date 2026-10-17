@@ -3,6 +3,7 @@ from django.contrib import admin
 
 from .models import ChangeRequest, Room, Session
 from .models_assignments import Assignment
+from .models_recurrence import MeetingException, RecurringMeeting, Term, TermEvent
 from .models_version import AppUser, TimetableVersion
 from .models_windows import RoomWindow
 
@@ -34,3 +35,26 @@ class AssignmentAdmin(admin.ModelAdmin):
 admin.site.register(ChangeRequest)
 admin.site.register(TimetableVersion)
 admin.site.register(AppUser)
+
+
+@admin.register(Term)
+class TermAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "start_date", "end_date", "timezone")
+
+
+@admin.register(RecurringMeeting)
+class RecurringMeetingAdmin(admin.ModelAdmin):
+    list_display = ("code", "term", "session", "room", "days", "start", "end")
+    list_filter = ("term",)
+
+
+@admin.register(MeetingException)
+class MeetingExceptionAdmin(admin.ModelAdmin):
+    list_display = ("meeting", "date", "kind", "new_date", "new_day", "new_room")
+    list_filter = ("kind",)
+
+
+@admin.register(TermEvent)
+class TermEventAdmin(admin.ModelAdmin):
+    list_display = ("code", "title", "term", "kind", "start_date", "end_date")
+    list_filter = ("term", "kind")
