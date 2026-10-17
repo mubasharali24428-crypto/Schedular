@@ -94,6 +94,11 @@
 
 ## Handoff Notes
 
+- 2026-10-17 (S8, term editor) — in-app CRUD for the recurrence layer.
+  - New `/schedule/edit/` (+ `/schedule/<code>/edit/`): edit term fields; add/delete weekly meetings; cancel/move occurrences (exceptions); add/delete events + closures. Writer roles get forms, anonymous read-only; `/schedule/` links "Edit term" for writers.
+  - Writers live in `scheduler/services.py` (8 functions, DomainError→message contract, minted `mtg-<term>-n`/`evt-<term>-n` codes); page + 7 POST-only action endpoints in `scheduler/views_ui.py` / `scheduler/views_ui_urls.py`; UI `templates/term_editor.html`; meeting delete cascades exceptions.
+  - Tests: 10 route (`tests_e2e/test_term_editor.py`) incl. writer-vs-anonymous gates (superuser fixture pattern; anonymous hides forms). Named verify: fast subset **1230 passed, 1 skipped**.
+  - Next: human-gated items only — host deploy needs `.env` (`DJANGO_SECRET_KEY`, `APP_RESTART_CMD`, hosts) + host access; pilot P95–P100 needs real dept data/ERP contact; S11-E CP-SAT trigger-gated (ISSUE-9). UI polish still parked for a separate agent.
 - 2026-10-17 (S4–S7 continuation) — published + backlog burn-down.
   - S4: Session 1+3 work committed + pushed (`9fb11f7`), CI green (`39027377086`). S5: recurrence models registered in Django admin (`9c73db2`).
   - S6: bench gate back to 100% — 50% false-positived on a shared runner (admin-only commit, all six cases uniformly +60–80%, green immediately before/after; runs 39027377086/39027845407/39028182121); `upload-artifact` v4→v7 (`d536147`).

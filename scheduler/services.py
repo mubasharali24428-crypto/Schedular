@@ -45,7 +45,9 @@ import os
 import secrets
 import tempfile
 from collections.abc import Mapping
+from datetime import date
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings as dj_settings
 from django.contrib.auth.models import User
@@ -57,6 +59,13 @@ from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix 
 from scheduler import crypto
 from scheduler.assignments_api import solve_and_store
 from scheduler.models import ChangeRequest, Room, Session
+from scheduler.models_recurrence import (
+    DEFAULT_TIMEZONE,
+    MeetingException,
+    RecurringMeeting,
+    Term,
+    TermEvent,
+)
 from scheduler.logfields import request_id
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_llm import PROVIDERS, LLMCredential
@@ -1021,3 +1030,248 @@ def _get(model, pk):
     if obj is None:
         raise NotFound(f"No {model.__name__} matches the given query.")
     return obj
+
+
+# --- recurrence CRUD (the term editor; fixture commands remain the bulk path) --
+
+
+def _iso_date(value, field: str, errors: list):
+    """'YYYY-MM-DD' -> date. Anything else is an error named after the field."""
+    try:
+        return date.fromisoformat(str(value).strip())
+    except (TypeError, ValueError):
+        errors.append(f"{field} must be YYYY-MM-DD")
+        return None
+
+
+def _iana_zone(value, errors: list) -> str:
+    """A usable IANA timezone name; blank means the product default."""
+    tz = (value or "").strip() or DEFAULT_TIMEZONE
+    try:
+        ZoneInfo(tz)
+    except (ValueError, ZoneInfoNotFoundError):
+        errors.append(f"timezone {tz!r} is not an IANA name like {DEFAULT_TIMEZONE!r}")
+        return DEFAULT_TIMEZONE
+    return tz
+
+
+def _next_code(model, prefix: str, term_code: str) -> str:
+    """Mint a stable code like 'mtg-fall-2026-10'; fixture codes stay untouched."""
+    n = model.objects.count() + 1
+    while model.objects.filter(code=f"{prefix}-{term_code}-{n}").exists():
+        n += 1
+    return f"{prefix}-{term_code}-{n}"
+
+
+def create_term(*, code, name, start_date, end_date, timezone="", notes=""):
+    """Validate and store one Term. A duplicate code or name is a form error."""
+    errors = []
+    code = (code or "").strip().lower()
+    name = (name or "").strip()
+    if not code:
+        errors.append("code is required")
+    if not name:
+        errors.append("name is required")
+    start = _iso_date(start_date, "start_date", errors)
+    end = _iso_date(end_date, "end_date", errors)
+    if start and end and end < start:
+        errors.append("end_date must be on or after start_date")
+    tz = _iana_zone(timezone, errors)
+    if code and Term.objects.filter(code=code).exists():
+        errors.append(f"term code {code!r} already exists")
+    if name and Term.objects.filter(name=name).exists():
+        errors.append(f"term name {name!r} already exists")
+    if errors:
+        raise DomainError(errors)
+    term = Term.objects.create(
+        code=code, name=name, start_date=start, end_date=end, timezone=tz,
+        notes=(notes or "").strip())
+    audit("create", "Term", term.code, f"{term.name} {term.start_date}..{term.end_date}")
+    return term
+
+
+def update_term(pk, *, name, start_date, end_date, timezone="", notes=""):
+    """Validate and store field edits for one term. `code` is immutable."""
+    term = _get(Term, pk)
+    errors = []
+    name = (name or "").strip()
+    if not name:
+        errors.append("name is required")
+    start = _iso_date(start_date, "start_date", errors)
+    end = _iso_date(end_date, "end_date", errors)
+    if start and end and end < start:
+        errors.append("end_date must be on or after start_date")
+    tz = _iana_zone(timezone, errors)
+    if name and Term.objects.filter(name=name).exclude(pk=term.pk).exists():
+        errors.append(f"term name {name!r} already exists")
+    if errors:
+        raise DomainError(errors)
+    term.name, term.start_date, term.end_date = name, start, end
+    term.timezone, term.notes = tz, (notes or "").strip()
+    term.save()
+    audit("update", "Term", term.code, f"{term.name} {term.start_date}..{term.end_date}")
+    return term
+
+
+def create_meeting(*, term_code, session_code, room_code="", days, start, end,
+                   start_date="", end_date=""):
+    """Validate and store one weekly meeting pattern inside a term."""
+    term = Term.objects.filter(code=(term_code or "").strip()).first()
+    if term is None:
+        raise NotFound(f"no term with code {term_code!r}")
+    errors = []
+    session = Session.objects.filter(code=(session_code or "").strip()).first()
+    if session is None:
+        errors.append(f"no session with code {session_code!r}")
+    try:
+        day_list = sorted({int(d) for d in days if str(d).strip() != ""})
+    except (TypeError, ValueError):
+        day_list = []
+    if not day_list or any(not 0 <= d <= 6 for d in day_list):
+        errors.append("days must be one or more of 0..6 (0=Mon .. 6=Sun)")
+    start_min, end_min = minutes(start), minutes(end)
+    if start_min is None:
+        errors.append("start must be HH:MM")
+    if end_min is None:
+        errors.append("end must be HH:MM")
+    if start_min is not None and start_min == end_min:
+        errors.append("a meeting cannot start and end at the same minute")
+    room = None
+    if (room_code or "").strip():
+        room = Room.objects.filter(code=room_code.strip()).first()
+        if room is None:
+            errors.append(f"no room with code {room_code!r}")
+    first = _iso_date(start_date, "start_date", errors) if (start_date or "").strip() else term.start_date
+    last = _iso_date(end_date, "end_date", errors) if (end_date or "").strip() else None
+    if first and last and last < first:
+        errors.append("end_date must be on or after start_date")
+    if errors:
+        raise DomainError(errors)
+    meeting = RecurringMeeting.objects.create(
+        term=term, code=_next_code(RecurringMeeting, "mtg", term.code),
+        session=session, room=room, days=day_list, start=start, end=end,
+        start_date=first, end_date=last, timezone=term.timezone)
+    audit("create", "RecurringMeeting", meeting.code,
+          f"{session.code} {day_list} {start}-{end} room={room.code if room else '-'}")
+    return meeting
+
+
+def delete_meeting(pk) -> str:
+    """Delete one meeting (its exceptions cascade). Returns the audit note."""
+    meeting = _get(RecurringMeeting, pk)
+    note = str(meeting)
+    audit("delete", "RecurringMeeting", meeting.code, note)
+    meeting.delete()
+    return note
+
+
+def create_exception(*, meeting_code, date, kind, new_date="", new_day="",
+                     new_start="", new_end="", new_room_code="", reason=""):
+    """Validate and store one per-date exception (cancelled or moved)."""
+    meeting = (RecurringMeeting.objects.filter(code=(meeting_code or "").strip())
+               .select_related("term").first())
+    if meeting is None:
+        raise NotFound(f"no meeting with code {meeting_code!r}")
+    errors = []
+    original = _iso_date(date, "date", errors)
+    if kind not in ("cancelled", "moved"):
+        errors.append("kind must be cancelled or moved")
+    shifted = {}
+    if kind == "moved":
+        if (new_date or "").strip():
+            shifted["new_date"] = _iso_date(new_date, "new_date", errors)
+        if (new_day or "").strip():
+            try:
+                day = int(new_day)
+            except (TypeError, ValueError):
+                day = None
+            if day is None or not 0 <= day <= 6:
+                errors.append("new_day must be 0..6 (0=Mon .. 6=Sun)")
+            else:
+                shifted["new_day"] = day
+        if (new_start or "").strip():
+            if minutes(new_start) is None:
+                errors.append("new_start must be HH:MM")
+            else:
+                shifted["new_start"] = new_start
+        if (new_end or "").strip():
+            if minutes(new_end) is None:
+                errors.append("new_end must be HH:MM")
+            else:
+                shifted["new_end"] = new_end
+        if "new_date" not in shifted and "new_day" not in shifted:
+            errors.append("a moved occurrence needs a new_date or a new_day")
+        if (new_room_code or "").strip():
+            new_room = Room.objects.filter(code=new_room_code.strip()).first()
+            if new_room is None:
+                errors.append(f"no room with code {new_room_code!r}")
+            else:
+                shifted["new_room"] = new_room
+    if original and MeetingException.objects.filter(meeting=meeting, date=original).exists():
+        errors.append(f"{meeting.code} already has an exception for {original.isoformat()}")
+    if errors:
+        raise DomainError(errors)
+    row = MeetingException.objects.create(
+        meeting=meeting, date=original, kind=kind,
+        new_date=shifted.get("new_date"), new_day=shifted.get("new_day"),
+        new_start=shifted.get("new_start", ""), new_end=shifted.get("new_end", ""),
+        new_room=shifted.get("new_room"), reason=(reason or "").strip())
+    audit("create", "MeetingException", row.pk,
+          f"{meeting.code} {original.isoformat()} {kind}")
+    return row
+
+
+def delete_exception(pk) -> str:
+    """Delete one exception; the occurrence returns to its pattern. Returns the note."""
+    row = _get(MeetingException, pk)
+    note = str(row)
+    audit("delete", "MeetingException", row.pk, note)
+    row.delete()
+    return note
+
+
+def create_event(*, term_code, title, kind, start_date, end_date="", location="",
+                 room_code="", start="", end="", reason=""):
+    """Validate and store one TermEvent (one-time event or all-day closure)."""
+    term = Term.objects.filter(code=(term_code or "").strip()).first()
+    if term is None:
+        raise NotFound(f"no term with code {term_code!r}")
+    errors = []
+    title = (title or "").strip()
+    if not title:
+        errors.append("title is required")
+    if kind not in ("event", "closure"):
+        errors.append("kind must be event or closure")
+    first = _iso_date(start_date, "start_date", errors)
+    last = _iso_date(end_date, "end_date", errors) if (end_date or "").strip() else first
+    if first and last and last < first:
+        errors.append("end_date must be on or after start_date")
+    room = None
+    if (room_code or "").strip():
+        room = Room.objects.filter(code=room_code.strip()).first()
+        if room is None:
+            errors.append(f"no room with code {room_code!r}")
+    all_day = not ((start or "").strip() or (end or "").strip())
+    if not all_day:
+        if minutes(start) is None or minutes(end) is None:
+            errors.append("start and end must both be HH:MM (or both blank for all-day)")
+        elif minutes(start) >= minutes(end):
+            errors.append("start must be before end")
+    if errors:
+        raise DomainError(errors)
+    event = TermEvent.objects.create(
+        term=term, code=_next_code(TermEvent, "evt", term.code), title=title, kind=kind,
+        start_date=first, end_date=last, all_day=all_day, start=start or "",
+        end=end or "", room=room, location=(location or "").strip(),
+        reason=(reason or "").strip())
+    audit("create", "TermEvent", event.code, f"{title} {first}..{last} {kind}")
+    return event
+
+
+def delete_event(pk) -> str:
+    """Delete one term event. Returns the audit note."""
+    event = _get(TermEvent, pk)
+    note = str(event)
+    audit("delete", "TermEvent", event.code, note)
+    event.delete()
+    return note

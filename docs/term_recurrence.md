@@ -98,8 +98,10 @@ occurrence list (date, day, time, course, teacher, room, status badge). Terms ar
 
 ## Limits (stated, not hidden)
 
-- No dedicated in-app UI to create/edit terms, meetings or exceptions — seeding, the Django
-  admin (staff-only, `scheduler/admin.py`) and the shell are the ways in.
+- In-app editor at `/schedule/edit/` (+ `/schedule/<code>/edit/`): terms, weekly meetings,
+  exceptions and events are editable by writer roles; anonymous sees a read-only view.
+  Bulk/demo data still comes from `seed_fall_2026`; the Django admin (staff-only,
+  `scheduler/admin.py`) and the shell remain as secondary doors.
 - Only `closure` TermEvents reach the engine; `event` rows are informational.
 - Occurrence feeds: `/schedule/export.csv` + `/schedule/export.ics` (`?term=<code>`), built by
   pure `export/occurrences.py` — one row/VEVENT per occurrence, midnight-crossing aware,

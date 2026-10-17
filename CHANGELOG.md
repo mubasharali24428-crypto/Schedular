@@ -3,6 +3,22 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — term editor: in-app CRUD for terms, meetings, exceptions, events (S8)
+
+- New page `/schedule/edit/` (+ `/schedule/<code>/edit/`): one term at a time — edit the term
+  itself, add/delete weekly meetings, cancel/move single occurrences (exceptions), add/delete
+  one-time events and closures. Writer roles see the forms; anonymous gets a read-only view.
+- `scheduler/services.py` gets the validated writers (`create_term`, `update_term`,
+  `create_meeting`, `delete_meeting`, `create_exception`, `delete_exception`, `create_event`,
+  `delete_event`) — same DomainError→message contract as the window/session forms; codes are
+  minted (`mtg-<term>-n`, `evt-<term>-n`) so fixture codes stay untouched.
+- `scheduler/views_ui.py` + `scheduler/views_ui_urls.py`: editor page + 7 POST-only action
+  endpoints (GET → 405, unknown pk → 404); `templates/term_editor.html` is the UI, and
+  `/schedule/` links to it for writers. Meetings delete cascades their exceptions.
+- Tests: 10 route (`tests_e2e/test_term_editor.py`) — writer vs anonymous gates, create/update
+  validation, add+delete cascades, moved-exception rules, closure visible on the schedule page.
+  Fast subset: **1230 passed, 1 skipped, 0 failed**.
+
 ## 2026-10-17 — occurrence feeds: CSV + ICS on /schedule/
 
 - `export/occurrences.py` (pure, no Django): dated-occurrence CSV (one row per occurrence,

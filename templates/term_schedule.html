@@ -11,6 +11,9 @@
     <span class="badge badge-mock">MOCK DATA — {{ term.name }}</span>
     <a class="btn btn-outline" href="{% url 'ui:term_export_csv' %}?term={{ term.code }}">CSV</a>
     <a class="btn btn-outline" href="{% url 'ui:term_export_ics' %}?term={{ term.code }}">ICS</a>
+    {% if can_write %}
+    <a class="btn btn-outline" href="{% url 'ui:term_editor_term' term.code %}">Edit term</a>
+    {% endif %}
   </div>
   {% else %}
   <span class="badge badge-mock">No terms seeded</span>

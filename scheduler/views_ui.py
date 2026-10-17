@@ -1442,6 +1442,209 @@ def term_export_ics(request):
     return response
 
 
+# --- S8: term editor — create/update terms; add/delete meetings, exceptions, events --
+
+
+def _back_to_editor(term_code):
+    """Redirect to one term's editor (or the picker when the code is unknown)."""
+    code = (term_code or "").strip()
+    if code:
+        return redirect("ui:term_editor_term", code=code)
+    return redirect("ui:term_editor")
+
+
+def term_editor(request, code=None):
+    """The term editor page: one term's meetings, exceptions and events, editable."""
+    from scheduler.models_recurrence import MeetingException, RecurringMeeting, Term, TermEvent
+
+    terms = list(Term.objects.all())
+    selected = next((t for t in terms if t.code == code), None) if code else None
+    if code and selected is None:
+        raise Http404("term not found")
+    if selected is None and terms:
+        selected = terms[0]
+    context = {
+        "can_write": _can_write(request),
+        "terms": terms,
+        "term": selected,
+        "sessions": Session.objects.order_by("code"),
+        "rooms": Room.objects.order_by("code"),
+        "meetings": [],
+        "exceptions": [],
+        "events": [],
+    }
+    if selected is not None:
+        context["meetings"] = (RecurringMeeting.objects.filter(term=selected)
+                               .select_related("session", "room"))
+        context["exceptions"] = (MeetingException.objects.filter(meeting__term=selected)
+                                 .select_related("meeting", "new_room"))
+        context["events"] = TermEvent.objects.filter(term=selected).select_related("room")
+    return render(request, "term_editor.html", context)
+
+
+def term_editor_save(request):
+    """POST: create a term (no pk) or update one (pk)."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    pk = (request.POST.get("pk") or "").strip()
+    fields = {
+        "name": request.POST.get("name", ""),
+        "start_date": request.POST.get("start_date", ""),
+        "end_date": request.POST.get("end_date", ""),
+        "timezone": request.POST.get("timezone", ""),
+        "notes": request.POST.get("notes", ""),
+    }
+    try:
+        if pk.isdigit():
+            term = services.update_term(int(pk), **fields)
+            saved = f"Term updated — {term.name}."
+        else:
+            term = services.create_term(code=request.POST.get("code", ""), **fields)
+            saved = f"Term created — {term.name}."
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Term not saved — {error}")
+        return redirect("ui:term_editor")
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, saved)
+    return redirect("ui:term_editor_term", code=term.code)
+
+
+def meeting_add(request):
+    """POST: add one weekly meeting pattern to a term."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    term_code = request.POST.get("term_code", "")
+    days = [d for d in request.POST.getlist("days") if str(d).strip()]
+    try:
+        meeting = services.create_meeting(
+            term_code=term_code,
+            session_code=request.POST.get("session_code", ""),
+            room_code=request.POST.get("room_code", ""),
+            days=days,
+            start=request.POST.get("start", ""),
+            end=request.POST.get("end", ""),
+            start_date=request.POST.get("start_date", ""),
+            end_date=request.POST.get("end_date", ""),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Meeting not added — {error}")
+        return _back_to_editor(term_code)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Meeting added — {meeting.code}.")
+    return _back_to_editor(meeting.term.code)
+
+
+def meeting_delete(request, pk: int):
+    """POST/DELETE: remove a meeting pattern (its exceptions cascade)."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    from scheduler.models_recurrence import RecurringMeeting
+
+    meeting = get_object_or_404(RecurringMeeting.objects.select_related("term"), pk=pk)
+    term_code = meeting.term.code
+    try:
+        note = services.delete_meeting(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Meeting deleted — {note}.")
+    return _back_to_editor(term_code)
+
+
+def exception_add(request):
+    """POST: cancel or move one dated occurrence of a meeting."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    meeting_code = request.POST.get("meeting_code", "")
+    try:
+        row = services.create_exception(
+            meeting_code=meeting_code,
+            date=request.POST.get("date", ""),
+            kind=request.POST.get("kind", ""),
+            new_date=request.POST.get("new_date", ""),
+            new_day=request.POST.get("new_day", ""),
+            new_start=request.POST.get("new_start", ""),
+            new_end=request.POST.get("new_end", ""),
+            new_room_code=request.POST.get("new_room_code", ""),
+            reason=request.POST.get("reason", ""),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Exception not added — {error}")
+        from scheduler.models_recurrence import RecurringMeeting
+
+        meeting = (RecurringMeeting.objects.filter(code=meeting_code.strip())
+                   .select_related("term").first())
+        return _back_to_editor(meeting.term.code if meeting else "")
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Exception added — {row.meeting.code} {row.date} {row.kind}.")
+    return _back_to_editor(row.meeting.term.code)
+
+
+def exception_delete(request, pk: int):
+    """POST/DELETE: remove one exception (the occurrence returns to its pattern)."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    from scheduler.models_recurrence import MeetingException
+
+    row = get_object_or_404(MeetingException.objects.select_related("meeting__term"), pk=pk)
+    term_code = row.meeting.term.code
+    try:
+        note = services.delete_exception(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Exception deleted — {note}.")
+    return _back_to_editor(term_code)
+
+
+def event_add(request):
+    """POST: add one term event (one-time event or all-day closure)."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    term_code = request.POST.get("term_code", "")
+    try:
+        event = services.create_event(
+            term_code=term_code,
+            title=request.POST.get("title", ""),
+            kind=request.POST.get("kind", ""),
+            start_date=request.POST.get("start_date", ""),
+            end_date=request.POST.get("end_date", ""),
+            location=request.POST.get("location", ""),
+            room_code=request.POST.get("room_code", ""),
+            start=request.POST.get("start", ""),
+            end=request.POST.get("end", ""),
+            reason=request.POST.get("reason", ""),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Event not added — {error}")
+        return _back_to_editor(term_code)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Event added — {event.title}.")
+    return _back_to_editor(event.term.code)
+
+
+def event_delete(request, pk: int):
+    """POST/DELETE: remove one term event."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    from scheduler.models_recurrence import TermEvent
+
+    event = get_object_or_404(TermEvent.objects.select_related("term"), pk=pk)
+    term_code = event.term.code
+    try:
+        note = services.delete_event(pk)
+    except services.NotFound as exc:
+        raise Http404(str(exc)) from None
+    messages.success(request, f"Event deleted — {note}.")
+    return _back_to_editor(term_code)
+
+
 def _only_teacher(rows: list, teacher) -> list:
     """Per-teacher slice of published rows (?teacher=); empty teacher = whole term."""
     if not (teacher or "").strip():
