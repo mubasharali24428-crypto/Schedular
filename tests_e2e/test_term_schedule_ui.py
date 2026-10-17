@@ -47,6 +47,42 @@ def test_main_dataset_renders_the_clean_report(client):
     assert "cancelled" in table and "moved" in table
 
 
+def test_export_csv_downloads_the_dated_occurrences(client):
+    call_command("seed_fall_2026", "--allow-production", verbosity=0)
+    r = client.get(reverse("ui:term_export_csv"))
+    assert r.status_code == 200
+    assert r["Content-Type"].startswith("text/csv")
+    assert r["Content-Disposition"] == 'attachment; filename="term-fall-2026.csv"'
+    lines = r.content.decode().splitlines()
+    assert lines[0] == "date,weekday,start,end,course,teacher,room,status"
+    assert len(lines) == 1 + 144
+    assert sum(1 for line in lines if line.endswith(",cancelled")) == 1
+    assert sum(1 for line in lines if line.endswith(",moved")) == 1
+
+
+def test_export_ics_downloads_the_calendar(client):
+    call_command("seed_fall_2026", "--allow-production", verbosity=0)
+    r = client.get(reverse("ui:term_export_ics"))
+    assert r.status_code == 200
+    assert r["Content-Type"].startswith("text/calendar")
+    assert r["Content-Disposition"] == 'attachment; filename="term-fall-2026.ics"'
+    body = r.content.decode()
+    assert body.count("BEGIN:VEVENT") == 144
+    assert "STATUS:CANCELLED" in body
+
+
+def test_exports_404_when_no_terms_exist(client):
+    assert client.get(reverse("ui:term_export_csv")).status_code == 404
+    assert client.get(reverse("ui:term_export_ics")).status_code == 404
+
+
+def test_schedule_page_offers_the_downloads(client):
+    call_command("seed_fall_2026", "--allow-production", verbosity=0)
+    body = client.get(reverse("ui:term_schedule")).content.decode()
+    assert "/schedule/export.csv?term=fall-2026" in body
+    assert "/schedule/export.ics?term=fall-2026" in body
+
+
 def test_conflict_dataset_renders_all_three_kinds_plus_capacity(client):
     call_command("seed_fall_2026", "--allow-production", verbosity=0)
     call_command("seed_fall_2026", "--dataset", "conflict", "--allow-production", verbosity=0)

@@ -92,13 +92,16 @@ occurrence list (date, day, time, course, teacher, room, status badge). Terms ar
 - `scheduler/test_fall2026_fixture.py` — 15 tests: dataset math pinned against the engine (144/1/1/
   0/0/0 and the conflict quartet), row shapes, idempotency, reset isolation, production guard both
   ways, password env, student-login wiring.
-- `tests_e2e/test_term_schedule_ui.py` — 6 route tests: empty state, clean render, conflict render,
-  term selector, unknown-term fallback, nav reachability.
+- `tests_e2e/test_term_schedule_ui.py` — 10 route tests: empty state, clean render, conflict render,
+  term selector, unknown-term fallback, nav reachability, CSV/ICS downloads + their 404 state,
+  page download links.
 
 ## Limits (stated, not hidden)
 
 - No dedicated in-app UI to create/edit terms, meetings or exceptions — seeding, the Django
   admin (staff-only, `scheduler/admin.py`) and the shell are the ways in.
 - Only `closure` TermEvents reach the engine; `event` rows are informational.
-- Occurrences feed no export yet (ICS/CSV/PDF still read published solver snapshots).
+- Occurrence feeds: `/schedule/export.csv` + `/schedule/export.ics` (`?term=<code>`), built by
+  pure `export/occurrences.py` — one row/VEVENT per occurrence, midnight-crossing aware,
+  `STATUS:CANCELLED` for cancelled. (The version-snapshot export page is separate and unchanged.)
 - No per-occurrence edit, no holiday calendar beyond explicit closures, one timezone per meeting.

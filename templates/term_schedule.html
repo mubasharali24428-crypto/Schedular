@@ -7,7 +7,11 @@
 <div class="flex items-center justify-between mb-6">
   <h1 class="text-2xl font-bold text-gray-900">Term Schedule</h1>
   {% if term %}
-  <span class="badge badge-mock">MOCK DATA — {{ term.name }}</span>
+  <div class="flex items-center gap-2">
+    <span class="badge badge-mock">MOCK DATA — {{ term.name }}</span>
+    <a class="btn btn-outline" href="{% url 'ui:term_export_csv' %}?term={{ term.code }}">CSV</a>
+    <a class="btn btn-outline" href="{% url 'ui:term_export_ics' %}?term={{ term.code }}">ICS</a>
+  </div>
   {% else %}
   <span class="badge badge-mock">No terms seeded</span>
   {% endif %}

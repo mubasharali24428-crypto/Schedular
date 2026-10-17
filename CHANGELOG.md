@@ -3,6 +3,16 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — occurrence feeds: CSV + ICS on /schedule/
+
+- `export/occurrences.py` (pure, no Django): dated-occurrence CSV (one row per occurrence,
+  report order) and ICS (one VEVENT per occurrence, midnight-crossing aware,
+  `STATUS:CANCELLED` for cancelled, RFC 5545 escaping via the shared formats helper).
+- Routes `/schedule/export.csv` + `/schedule/export.ics` (`ui:term_export_csv|ics`,
+  `?term=<code>`, 404 when no terms exist) + CSV/ICS download links on the page header.
+- Tests: 6 pure (`export/test_occurrences.py`) + 4 route (`tests_e2e/test_term_schedule_ui.py`).
+  Fast subset: **1220 passed, 1 skipped, 0 failed**.
+
 ## 2026-10-17 — bench gate back to 100% (R2.3 follow-up)
 
 - The 50% threshold false-positived on the first post-publish run: commit `9c73db2`

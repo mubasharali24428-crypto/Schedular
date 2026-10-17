@@ -36,6 +36,7 @@ from django.urls import reverse
 from export.build import to_csv as export_to_csv  # A5's; UI never implements export
 from export.formats import build_ics as export_to_ics  # A5's; UI never implements export
 from export.formats import build_pdf_html as export_to_pdf  # A5's; UI never implements export
+from export.occurrences import build_ics as occurrence_ics, to_csv as occurrence_csv  # A5's dated-term feeds
 from scheduler import services
 from scheduler.assignments_api import solver_request_from_db
 from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
@@ -1334,18 +1335,35 @@ def _term_engine_inputs(term):
     return term_dict, meetings, exceptions, closures, sessions, rooms, enrollments, events
 
 
-def term_schedule(request):
-    """GET-only: dated occurrences + conflicts for a term (?term=<code>)."""
+def _term_selected(request):
+    """(terms, selected): ?term=<code> or the first term; selected is None when none exist."""
     from scheduler.models_recurrence import Term
-    from scheduler.recurrence import build_report
 
     terms = list(Term.objects.all())
-    selected = None
     wanted = (request.GET.get("term") or "").strip()
-    if wanted:
-        selected = next((t for t in terms if t.code == wanted), None)
+    selected = next((t for t in terms if t.code == wanted), None) if wanted else None
     if selected is None and terms:
         selected = terms[0]
+    return terms, selected
+
+
+def _term_report(selected):
+    """One term's DB rows -> (report, course_of, teacher_of, room_label, events)."""
+    from scheduler.recurrence import build_report
+
+    term_dict, meetings, exceptions, closures, sessions, rooms, enrollments, events = \
+        _term_engine_inputs(selected)
+    report = build_report(term_dict, meetings, exceptions, closures,
+                          sessions=sessions, rooms=rooms, enrollments=enrollments)
+    course_of = {s.code: s.course for s in Session.objects.all()}
+    teacher_of = {s.code: (s.teacher or "") for s in Session.objects.all()}
+    room_label = {code: info["name"] for code, info in rooms.items()}
+    return report, course_of, teacher_of, room_label, events
+
+
+def term_schedule(request):
+    """GET-only: dated occurrences + conflicts for a term (?term=<code>)."""
+    terms, selected = _term_selected(request)
 
     context = {"can_write": _can_write(request), "terms": terms, "term": selected,
                "report": None, "course_of": {}, "teacher_of": {}, "room_label": {},
@@ -1354,14 +1372,7 @@ def term_schedule(request):
     if selected is None:
         return render(request, "term_schedule.html", context)
 
-    term_dict, meetings, exceptions, closures, sessions, rooms, enrollments, events = \
-        _term_engine_inputs(selected)
-    report = build_report(term_dict, meetings, exceptions, closures,
-                          sessions=sessions, rooms=rooms, enrollments=enrollments)
-
-    course_of = {s.code: s.course for s in Session.objects.all()}
-    teacher_of = {s.code: (s.teacher or "") for s in Session.objects.all()}
-    room_label = {code: info["name"] for code, info in rooms.items()}
+    report, course_of, teacher_of, room_label, events = _term_report(selected)
 
     def _pair_rows(pairs, lead):
         rows = []
@@ -1401,6 +1412,34 @@ def term_schedule(request):
         ],
     })
     return render(request, "term_schedule.html", context)
+
+
+def term_export_csv(request):
+    """GET-only CSV download of one term's dated occurrences (?term=<code>)."""
+    _, selected = _term_selected(request)
+    if selected is None:
+        raise Http404("no terms seeded")
+    report, course_of, teacher_of, room_label, _ = _term_report(selected)
+    response = HttpResponse(
+        occurrence_csv(report["occurrences"],
+                      course_of=course_of, teacher_of=teacher_of, room_label=room_label),
+        content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="term-{selected.code}.csv"'
+    return response
+
+
+def term_export_ics(request):
+    """GET-only ICS download: one dated VEVENT per occurrence (?term=<code>)."""
+    _, selected = _term_selected(request)
+    if selected is None:
+        raise Http404("no terms seeded")
+    report, course_of, teacher_of, room_label, _ = _term_report(selected)
+    response = HttpResponse(
+        occurrence_ics(report["occurrences"], term_code=selected.code, term_name=selected.name,
+                       course_of=course_of, teacher_of=teacher_of, room_label=room_label),
+        content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="term-{selected.code}.ics"'
+    return response
 
 
 def _only_teacher(rows: list, teacher) -> list:

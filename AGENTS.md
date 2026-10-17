@@ -94,6 +94,11 @@
 
 ## Handoff Notes
 
+- 2026-10-17 (S4–S7 continuation) — published + backlog burn-down.
+  - S4: Session 1+3 work committed + pushed (`9fb11f7`), CI green (`39027377086`). S5: recurrence models registered in Django admin (`9c73db2`).
+  - S6: bench gate back to 100% — 50% false-positived on a shared runner (admin-only commit, all six cases uniformly +60–80%, green immediately before/after; runs 39027377086/39027845407/39028182121); `upload-artifact` v4→v7 (`d536147`).
+  - S7: occurrence feeds — `export/occurrences.py` (CSV + ICS, midnight-crossing aware, `STATUS:CANCELLED`), routes `/schedule/export.csv|.ics`, page header links. Named verify: **1220 passed, 1 skipped** (fast subset).
+  - Next: in-app create/edit UI for terms/meetings/exceptions (S8); host deploy still needs `.env` (human).
 - 2026-10-17 (dated recurrence + Fall 2026 MOCK, A1/A2/A3/A5 + A0 audit) — term calendar layer ships, seed-driven.
   - Models `scheduler/models_recurrence.py` + migration 0022 (applied); pure engine `scheduler/recurrence.py`; fixture `scheduler/fall2026_fixture.py` + `manage.py seed_fall_2026` (main: 144/1/1/0/0/0; conflict: room+instructor+student clash + 1 capacity warning 66>60; idempotent, --reset, DEBUG guard); read-only `/schedule/` page (`ui:term_schedule`), nav link added.
   - 51 new tests (`scheduler/test_recurrence.py`, `scheduler/test_fall2026_fixture.py`, `tests_e2e/test_term_schedule_ui.py`). Note: pytest-django forces DEBUG=False in tests → seed tests pass `--allow-production`; guard pinned both ways.
