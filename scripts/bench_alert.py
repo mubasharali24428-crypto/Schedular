@@ -2,19 +2,22 @@
 """A5 P53/P77 — performance regression alert from bench history.
 
 Compares the latest bench results against the previous run and the
-committed baseline. Fails (exit 2) when wall_s regresses by more than
-the tolerated percentage, signaling a performance regression before it
-reaches production.
+committed baseline. The CI runner is a different (and drifting) speed from the
+machine that recorded the baseline, so each case is judged against the *median
+case's* slowdown, not against the baseline directly: one case that got slower
+than its peers is a regression, a uniformly slower runner is not.
 
 Usage: python scripts/bench_alert.py [--baseline] [--threshold=50]
 
 Exit codes:
-  0 — no regression (within threshold)
+  0 — no regression
   1 — history file missing or malformed
-  2 — regression detected (wall_s exceeded threshold)
+  2 — regression: a case is more than --threshold % slower than the median case,
+      or the median case itself is past UNIFORM_BACKSTOP x its baseline
 """
 
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -22,8 +25,11 @@ BENCH_DIR = Path(__file__).resolve().parents[1] / "bench"
 LATEST = BENCH_DIR / "bench-latest.json"
 HISTORY = BENCH_DIR / "bench-history.jsonl"
 BASELINE = BENCH_DIR / "baseline.json"
-DEFAULT_THRESHOLD = 100  # percent a case may exceed the median case's slowdown (see find_regressions)
-UNIFORM_BACKSTOP = 3.0  # median slowdown ratio that fails regardless (a whole-suite slowdown, not runner noise)
+# Chosen from 10 real CI runs (2026-10-15..23, incl. the 2026-10-17 false alarm): the runner sat
+# 1.25-1.76x above the committed baseline, and the worst case ran +11.3% slower than its peers.
+DEFAULT_THRESHOLD = 50  # percent a case may be slower than the median case (~4x the worst observed)
+UNIFORM_BACKSTOP = 3.0  # median slowdown that fails regardless; ~1.7x above the slowest real runner
+MIN_EXCESS_S = 0.02  # wall_s has 1 ms resolution: a 4 ms case reading 8 ms is "+100%" but is noise
 
 
 def load_json(path: Path):
@@ -40,26 +46,26 @@ def load_history():
 
 
 def find_regressions(comparisons, threshold):
-    """Cases whose wall_s grew more than `threshold` % *relative to the median case*.
+    """-> (outliers, median_ratio). An outlier is more than `threshold` % slower than the
+    median case's slowdown AND at least MIN_EXCESS_S slower in absolute terms.
 
     A shared runner that is slow today slows every case together (2026-10-17: all six
     +60-80% on an admin-only commit), so each case's ratio is divided by the median ratio —
-    only a case that got slower than its peers is a regression.
+    only a case that got slower than its peers is a regression. The returned delta is that
+    "vs median" figure, the one the threshold judges.
     """
     ratios = {c: cur / prev for c, _, prev, cur in comparisons if prev > 0}
     if not ratios:
-        return []
-    ordered = sorted(ratios.values())
-    median = ordered[len(ordered) // 2]
+        return [], 1.0
+    median = statistics.median(ratios.values())
     out = []
     for case, source, prev_wall, curr_wall in comparisons:
         if prev_wall <= 0:
             continue
         delta_pct = (ratios[case] / median - 1) * 100
-        # ponytail: a uniform real slowdown hides behind the median; backstop below catches >3x
-        if delta_pct > threshold or median > UNIFORM_BACKSTOP:
-            out.append((case, source, prev_wall, curr_wall, (curr_wall / prev_wall - 1) * 100))
-    return out
+        if delta_pct > threshold and curr_wall - prev_wall * median > MIN_EXCESS_S:
+            out.append((case, source, prev_wall, curr_wall, delta_pct))
+    return out, median
 
 
 def main():
@@ -106,15 +112,27 @@ def main():
                 p = prev_map[case]
                 comparisons.append((case, "previous-run", p["wall_s"], row["wall_s"]))
 
-    regressions = find_regressions(comparisons, threshold)
+    regressions, median = find_regressions(comparisons, threshold)
 
-    if regressions:
-        print("PERFORMANCE REGRESSION DETECTED:")
-        for case, source, prev_w, curr_w, delta in regressions:
-            print(f"  {case}: {source} {prev_w:.3f}s -> {curr_w:.3f}s (+{delta:.1f}%)")
+    # ponytail: a real slowdown of every case hides behind the median, so the median itself is capped
+    if median > UNIFORM_BACKSTOP:
+        print(
+            f"WHOLE-SUITE SLOWDOWN: the median case runs at {median:.2f}x its {comparisons[0][1]} time "
+            f"(backstop {UNIFORM_BACKSTOP:.1f}x) - every case is slower, not one outlier."
+        )
+        print("  If the runner is simply slower, refresh wall_s in bench/baseline.json from this run's")
+        print("  bench-latest artifact; otherwise something common to every solve regressed.")
+        for case, source, prev_w, curr_w in comparisons:
+            print(f"  {case}: {source} {prev_w:.3f}s -> {curr_w:.3f}s ({curr_w / prev_w:.2f}x)" if prev_w > 0 else f"  {case}: {curr_w:.3f}s")
         return 2
 
-    print("No performance regression detected (within ±{:.0f}% threshold)".format(threshold))
+    if regressions:
+        print(f"PERFORMANCE REGRESSION DETECTED (>{threshold}% slower than the median case, which runs at {median:.2f}x):")
+        for case, source, prev_w, curr_w, delta in regressions:
+            print(f"  {case}: {source} {prev_w:.3f}s -> {curr_w:.3f}s ({delta:+.1f}% vs median case)")
+        return 2
+
+    print(f"No performance regression detected (no case >{threshold}% slower than the median case, which runs at {median:.2f}x)")
     for case, source, prev_w, curr_w in comparisons:
         delta = ((curr_w - prev_w) / prev_w) * 100 if prev_w > 0 else 0
         print(f"  {case}: {source} {prev_w:.3f}s -> {curr_w:.3f}s ({delta:+.1f}%)")

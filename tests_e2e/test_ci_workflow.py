@@ -48,10 +48,10 @@ def test_no_step_swallows_its_own_failure():
 def test_bench_step_compares_against_the_committed_baseline():
     runs = [line for _, line in _lines() if "bench_alert.py" in line]
     assert runs and all("--baseline" in line for line in runs)
-    # Back to 100% on 2026-10-17: the 50% value false-positived on a shared-runner slowdown —
-    # an admin-only commit showed all cases uniformly +60-80% while identical bench code was
-    # green immediately before and after (runs 39027377086 / 39027845407 / 39028182121).
-    assert all("--threshold=100" in line for line in runs)
+    # 50 is relative to the MEDIAN case (scripts/bench_alert.py), not the baseline: the absolute 50
+    # false-positived on 2026-10-17 (uniform +60-80% runner slowdown, run 39027845407). Over 10 real
+    # runs the worst case was +11.3% vs its peers, so 50 has ~4x headroom. Tests: test_bench_alert.py.
+    assert all("--threshold=50" in line for line in runs)
 
 
 def test_the_parser_sees_all_three_jobs():

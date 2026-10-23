@@ -116,12 +116,13 @@ jobs:
       - name: Performance regression check
         # No `|| echo` fallback: exit 2 (regression) must turn the step red. Compared with the
         # committed baseline (a fresh runner has no history, which compares against nothing).
-        # Back to 100% on 2026-10-17: the 50% value false-positived — an admin.py+docs-only
-        # commit showed all six cases uniformly +60-80% (incl. 5ms->8ms samples) while the
-        # identical bench code was green 8 min earlier and again on the next run (runs
-        # 39027845407 red; 39027377086 + 39028182121 green). Min-of-3 kills within-run jitter,
-        # not whole-runner slowdowns; revisit only with a runner-noise-normalized measure.
-        run: python scripts/bench_alert.py --baseline --threshold=100
+        # Median-normalised (2026-10-23): each case is judged against the median case's slowdown,
+        # not the baseline directly, because the runner is 1.25-1.76x slower than the machine that
+        # recorded the baseline and drifts run to run (2026-10-17: an admin-only commit showed all
+        # six cases +60-80%, run 39027845407 red, green on both sides of it). Over 10 real runs the
+        # worst case ran +11.3% slower than its peers; 50 is ~4x that. A median slowdown past 3x
+        # fails on its own ("WHOLE-SUITE SLOWDOWN" in the log).
+        run: python scripts/bench_alert.py --baseline --threshold=50
 
       - name: Upload bench artifact
         uses: actions/upload-artifact@v7
