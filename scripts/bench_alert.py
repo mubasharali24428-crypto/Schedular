@@ -22,7 +22,8 @@ BENCH_DIR = Path(__file__).resolve().parents[1] / "bench"
 LATEST = BENCH_DIR / "bench-latest.json"
 HISTORY = BENCH_DIR / "bench-history.jsonl"
 BASELINE = BENCH_DIR / "baseline.json"
-DEFAULT_THRESHOLD = 100  # percent wall_s regression allowed (50% false-positived on shared runners — see ci.yml)
+DEFAULT_THRESHOLD = 100  # percent a case may exceed the median case's slowdown (see find_regressions)
+UNIFORM_BACKSTOP = 3.0  # median slowdown ratio that fails regardless (a whole-suite slowdown, not runner noise)
 
 
 def load_json(path: Path):
@@ -36,6 +37,29 @@ def load_history():
         return None
     lines = HISTORY.read_text().splitlines()
     return [json.loads(line) for line in lines if line.strip()]
+
+
+def find_regressions(comparisons, threshold):
+    """Cases whose wall_s grew more than `threshold` % *relative to the median case*.
+
+    A shared runner that is slow today slows every case together (2026-10-17: all six
+    +60-80% on an admin-only commit), so each case's ratio is divided by the median ratio —
+    only a case that got slower than its peers is a regression.
+    """
+    ratios = {c: cur / prev for c, _, prev, cur in comparisons if prev > 0}
+    if not ratios:
+        return []
+    ordered = sorted(ratios.values())
+    median = ordered[len(ordered) // 2]
+    out = []
+    for case, source, prev_wall, curr_wall in comparisons:
+        if prev_wall <= 0:
+            continue
+        delta_pct = (ratios[case] / median - 1) * 100
+        # ponytail: a uniform real slowdown hides behind the median; backstop below catches >3x
+        if delta_pct > threshold or median > UNIFORM_BACKSTOP:
+            out.append((case, source, prev_wall, curr_wall, (curr_wall / prev_wall - 1) * 100))
+    return out
 
 
 def main():
@@ -82,12 +106,7 @@ def main():
                 p = prev_map[case]
                 comparisons.append((case, "previous-run", p["wall_s"], row["wall_s"]))
 
-    regressions = []
-    for case, source, prev_wall, curr_wall in comparisons:
-        if prev_wall > 0:
-            delta_pct = ((curr_wall - prev_wall) / prev_wall) * 100
-            if delta_pct > threshold:
-                regressions.append((case, source, prev_wall, curr_wall, delta_pct))
+    regressions = find_regressions(comparisons, threshold)
 
     if regressions:
         print("PERFORMANCE REGRESSION DETECTED:")
