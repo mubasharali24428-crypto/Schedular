@@ -2,10 +2,11 @@
 import csv
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from scheduler.models import Session
+from scheduler.models import Room, Session
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
 from scheduler.models_version import TimetableVersion
+from solver.solver import capacity_needed
 
 HEADER = ["session_id", "course", "duration_min", "teacher", "section_ids",
           "combined_strength", "is_merged", "required_room_type", "windows_group"]
@@ -49,6 +50,26 @@ def validate_row(row, n):
             "windows_group": group or None}, ""
 
 
+def capacity_warning(parsed, rooms, n):
+    """One WARN line when no imported room of the required type can seat the block.
+
+    Merged sessions reserve `combined_strength` + 10% (the solver's rule), so a
+    merged 60 needs 66 seats. Warns only — the row is still accepted; the point is
+    to stop a package that imports cleanly from failing at solve time.
+    """
+    needed = capacity_needed(parsed)
+    wanted = parsed["required_room_type"]
+    capacities = [cap for rtype, cap in rooms if not wanted or rtype == wanted]
+    if not capacities or needed <= max(capacities):
+        return None
+    largest = max(capacities)
+    kind = wanted or "any"
+    label = (f"{parsed['combined_strength']} + 10% merge buffer" if parsed["is_merged"]
+             else str(parsed["combined_strength"]))
+    return (f"WARN row {n} ({parsed['session_id']}): needs {needed} seats ({label}) "
+            f"but the largest {kind} room holds {largest} — split the merge or add capacity")
+
+
 class Command(BaseCommand):
     help = "Bulk import sessions (+ auto-create sections) from CSV (default dry-run: report only, zero writes)."
 
@@ -66,6 +87,8 @@ class Command(BaseCommand):
             if reader.fieldnames != HEADER:
                 raise CommandError(f"bad header {reader.fieldnames} (want {HEADER})")
             ok, bad = [], []
+            rooms = list(Room.objects.values_list("type", "capacity"))
+            warnings = 0
             for i, row in enumerate(reader, start=2):
                 parsed, reason = validate_row(row, i)
                 if reason:
@@ -76,7 +99,12 @@ class Command(BaseCommand):
                     self.stdout.write(f"OK row {i} ({parsed['session_id']}): "
                                       f"{parsed['duration_min']}min {';'.join(parsed['section_ids'])} "
                                       f"teacher={parsed['teacher']}")
+                    warning = capacity_warning(parsed, rooms, i)
+                    if warning:
+                        warnings += 1
+                        self.stdout.write(self.style.WARNING(warning))
             self.stdout.write(f"{len(ok)} ok, {len(bad)} rejected of {len(ok) + len(bad)} rows")
+            self.stdout.write(f"{warnings} capacity warning(s)")
             teachers = sorted({p["teacher"] for p in ok})
             self.stdout.write(f"{len(teachers)} distinct teachers: {', '.join(teachers) or 'none'}")
         if not opts["confirm"]:

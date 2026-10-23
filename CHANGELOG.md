@@ -3,6 +3,15 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-23 — import: warn when no room can seat a merged session (S104 rehearsal finding)
+
+- `import_sessions` dry-run/confirm now prints one `WARN` per over-capacity row using the solver's
+  own rule (`combined_strength` + 10% for merges, via `solver.solver.capacity_needed`). The S104
+  rehearsal case — merged 60 needs 66 in a hall that holds 60 — used to import cleanly and fail at
+  solve time; now the dry-run names it. Warnings never reject and see only rooms already imported.
+- Doc gained the merge-buffer rule + "import rooms first" ordering note.
+- Verification: `scheduler/test_import_sessions.py` 24 passed; doc pins 2 passed; ruff clean.
+
 ## 2026-10-17 — docs: pilot-request samples shipped an invalid `windows` grammar (follow-up)
 
 - The fix entry's `docs/pilot_data_request.md` samples were still wrong: `LAB1` repeated the

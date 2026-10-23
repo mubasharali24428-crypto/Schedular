@@ -8,7 +8,7 @@ import pytest
 from django.core.management import CommandError, call_command
 
 from scheduler.management.commands.import_sessions import validate_row
-from scheduler.models import Session
+from scheduler.models import Room, Session
 from scheduler.models_section import Section
 from scheduler.models_version import TimetableVersion
 
@@ -52,6 +52,25 @@ def test_dry_run_reports_and_writes_nothing(migrated, tmp_path):
     assert "1 ok, 1 rejected of 2 rows" in text and "zero writes" in text
     assert "1 distinct teachers: t-rao" in text
     assert (Session.objects.count(), Section.objects.count()) == before  # dry-run: zero writes
+
+
+def test_merged_session_above_largest_room_warns(migrated, tmp_path):
+    Room.objects.create(code="CAP-T1", capacity=60, type="theory", home_dept="CSE")
+    text = _run(_csv(tmp_path, [_row(is_merged="true", required_room_type="theory")]))
+    assert "WARN row 2 (IMS-S1): needs 66 seats (60 + 10% merge buffer)" in text
+    assert "largest theory room holds 60" in text
+    assert "1 ok, 0 rejected" in text and "1 capacity warning(s)" in text
+
+
+def test_capacity_warning_is_silent_when_a_room_fits_or_none_imported(migrated, tmp_path):
+    path = _csv(tmp_path, [_row(is_merged="true", required_room_type="lab")])
+    assert "capacity warning(s)" in _run(path)  # no rooms yet: cannot judge, no WARN
+    assert "WARN" not in _run(path)
+    Room.objects.create(code="CAP-L1", capacity=66, type="lab", home_dept="CSE")
+    assert "WARN" not in _run(path)  # 66 seats exactly fits the 10% buffer
+    text = _run(_csv(tmp_path, [_row(is_merged="false", required_room_type="lab",
+                                     combined_strength="67")]))
+    assert "WARN row 2 (IMS-S1): needs 67 seats (67)" in text  # non-merged stays exact
 
 
 def test_confirm_writes_and_rerun_idempotent(migrated, tmp_path):

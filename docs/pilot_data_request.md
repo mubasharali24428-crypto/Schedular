@@ -49,6 +49,9 @@ Rules that trip people up (authoritative: `docs/data_dictionary.md`):
   sessions — mismatched sets mean nothing places.
 - `type` / `required_room_type`: lowercase `theory` or `lab` only.
 - Durations sit on the 30-minute grid, 60–180. `section_ids` join with `;`.
+- Merged sessions reserve `combined_strength` + 10% at solve time (60 → 66 seats). The sessions
+  dry-run prints `WARN` when no already-imported room of the required type is that large — split
+  the merge or raise capacity. The row still imports, but it cannot place; import rooms first.
 - A theory room may leave `windows` empty (open all week); a lab may not.
 - `erp_id` is optional; leave blank until the ERP backfill assigns it.
 
