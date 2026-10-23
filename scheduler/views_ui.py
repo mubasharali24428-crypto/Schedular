@@ -1666,7 +1666,7 @@ def _only_teacher(rows: list, teacher) -> list:
 # the token has to be postable. Without it, an enforced deployment (SCHED_REQUIRE_LOGIN
 # / DEBUG=0) could never finish its own first run.
 
-INSECURE_SCAFFOLD_KEY = "django-insecure-scaffold-only-change-me"
+INSECURE_SCAFFOLD_PREFIX = "django-insecure-"  # Django's startproject marker; never a real key
 
 SETUP_TOKEN_HELP = ("Run `python manage.py createsuperuser_token` on this server and paste "
                     "the token it prints. One-time, valid 15 minutes.")
@@ -1697,7 +1697,7 @@ def _secret_posture() -> list:
     return [
         {"label": "DEBUG mode", "ok": not dj_settings.DEBUG, "detail":
          "off (production)" if not dj_settings.DEBUG else "on (development — switch off for pilot)"},
-        {"label": "Secret key source", "ok": from_env and key != INSECURE_SCAFFOLD_KEY, "detail":
+        {"label": "Secret key source", "ok": from_env and not key.startswith(INSECURE_SCAFFOLD_PREFIX), "detail":
          "environment variable" if from_env else "insecure scaffold default — set DJANGO_SECRET_KEY"},
         {"label": "Secret key strength", "ok": len(key) >= 32, "detail":
          f"{len(key)} chars (value never shown)"},
