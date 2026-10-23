@@ -31,7 +31,8 @@ read-only: config, repo-drift and database checks, nothing is touched.
 
 ### SIGTERM drill (run 2026-10-14: PASS)
 
-`--graceful-timeout` is 60 s (was 30; a 300-session publish takes ~23 s). To prove it: on a
+`--graceful-timeout` is 600 s (was 60, was 30; a 300-session publish takes ~23 s, 900 sessions ~333 s —
+`docs/capacity_sizing.md`). To prove it: on a
 box with a seeded 300-session DB start gunicorn as in the Dockerfile, POST a publish, send
 SIGTERM to the master mid-request. Pass = the publish returns 200 and the process exits 0
 within the timeout. Record the date and result here.
@@ -42,6 +43,12 @@ of `POST /publish/<pk>/`: the request completed (HTTP 204, 23.1 s), the version 
 assignments, the master exited 0 19.3 s after SIGTERM (idle workers left at once). The success code is 204, not
 200 (HX-Redirect). Margin: 60 s timeout vs 23 s publish; the old 30 s would also have passed at this size.
 Not covered: a real reverse proxy in front, and sizes past 300 sessions.
+
+**Addendum 2026-10-23** (gunicorn 23.0.0, the real solver, `gthread` × 4 threads, other flags as the Dockerfile):
+450-session solve, SIGTERM at +4 s. `--graceful-timeout 60`: the publish was cut off 60 s after SIGTERM (client got
+no response; master exit 0). `--graceful-timeout 600`: HTTP 200, 450 placed, master exit 0 at 71 s after SIGTERM.
+Whatever stops the process has its own clock: `docker compose` waits `stop_grace_period` (now 630 s; docker's default
+is 10 s) and a bare-metal unit waits `TimeoutStopSec` — set it ≥ 630 or the longer gunicorn window is never reached.
 
 ## Operate
 

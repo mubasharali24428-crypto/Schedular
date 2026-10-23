@@ -3,6 +3,26 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-23 — ops: bench gate judged against the median case; publish gets a real drain window
+
+- **Bench gate** (`scripts/bench_alert.py`, CI `--threshold=50`, was 100): the CI runner is 1.25–1.76x the
+  committed baseline and drifts, which is what false-alarmed on 2026-10-17. Each case is now compared
+  with the *median case's* slowdown. Calibrated on 10 real CI runs (artifacts + the red run's log): the
+  worst case was +11.3% slower than its peers, so 50 has ~4x headroom. A 20 ms absolute floor keeps
+  1 ms-resolution tiny cases (4 ms reading 8 ms) from tripping it, and a median slowdown past 3x fails
+  on its own with an explicit `WHOLE-SUITE SLOWDOWN` message. Replaying the gate over all 9 downloaded
+  real runs: 9/9 pass; a real run with one case made 1.6x slower: fails. `tests_e2e/test_bench_alert.py`.
+- **Container timeouts**: under the shipped `gthread` class `--timeout` does *not* bound a solve (tested
+  with the real 300-session solve); `--graceful-timeout` does, and publish re-solves the whole DB
+  (333 s at 900 sessions). `--graceful-timeout` 60 → 600 and compose `stop_grace_period: 630s` (docker's
+  10 s default would SIGKILL first). Before/after on a 450-session publish with SIGTERM at +4 s: 60 → cut
+  off, no response; 600 → HTTP 200, 450 placed. Pinned by `tests_e2e/test_gunicorn_timeouts.py`.
+  `docs/capacity_sizing.md` corrected (it had claimed 120 s is crossed at ~600 sessions — untrue for gthread).
+- **Not done, on purpose**: per-department publish. `for_department` keeps all rooms and cannot see other
+  departments' placements; solving departments separately and merging gave ~40 room / ~17 teacher
+  double-bookings on the 3-dept `medium` instance (0/0 whole-DB). Needs fixed busy slots from the other
+  departments — a solver-contract change, backlog.
+
 ## 2026-10-23 — import: warn when no room can seat a merged session (S104 rehearsal finding)
 
 - `import_sessions` dry-run/confirm now prints one `WARN` per over-capacity row using the solver's

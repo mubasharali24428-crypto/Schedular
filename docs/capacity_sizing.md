@@ -28,23 +28,37 @@ Past 900 sessions is **unmeasured**.
   Page p95 3.35ms (P76). SQLite + single box is plenty.
 - **College (5 depts, ~300 sessions)**: publish takes ~23s. Tolerable for an
   operator-clicked publish; not per-request work. No code change needed today.
-- **Beyond 300 sessions**: a whole-university single solve is not interactive —
-  450 ≈ 1 min, 600 ≈ 2.5 min, 900 ≈ 5.5 min. Do not solve that scale as one
-  request. Known levers: per-department scoped solves (P24/P30 mechanism already
-  exists — the first thing to reach for) or the CP-SAT engine path (flag-gated,
-  P09–P13; E3 showed it is not a speed win today).
+- **Beyond 300 sessions**: publish re-solves the **whole database** (not just the
+  version's department), so one publish is one solve of everything loaded —
+  450 ≈ 1 min, 600 ≈ 2.5 min, 900 ≈ 5.5 min. Not interactive, but it completes
+  and the container now lets it (next bullet). **Per-department solves are not a
+  drop-in lever**: `solver.scope.for_department` filters sessions only — every
+  room is kept and other departments' placements are invisible — so solving the
+  departments separately and merging gave ~40 room and ~17 teacher double-bookings
+  on the 3-dept `medium` instance (seeds 41/7/99, tested 2026-10-23; the whole-DB
+  solve: 0/0) and placed cross-department merged sessions twice. A scoped publish
+  needs the other departments' placements fed in as fixed busy slots — a solver
+  contract change (risk log 7c), backlog. The other lever is the CP-SAT path
+  (flag-gated, P09–P13; E3 showed it is not a speed win today).
 - **DB rows**: one `Assignment` row per placed block (~300 rows/college-term).
   SQLite is comfortable into the hundreds of thousands; backups are single-file
   copies taken through the online backup API (`scripts/backup.sh`), so they stay
   one file per snapshot.
-- **Container timeout**: gunicorn's worker timeout must exceed the 23s publish
-  wall. The shipped image uses `--timeout 120`; the previous command had none and
-  fell back to the 30s default, which kills the worker mid-solve past ~300
-  sessions. Any future port of this image must keep that flag. **120s is itself
-  crossed at ~600 sessions (141s measured)** and `--graceful-timeout 60` is below
-  the 450-session wall (72s): a publish solve past ~450 sessions needs a larger
-  `--timeout`/`--graceful-timeout` or per-department scoped solves — not changed
-  here (nobody is near that scale; this is the number to act on when someone is).
+- **Container timeouts** (corrected 2026-10-23, all tested with gunicorn 23.0.0 and
+  the real solver): under the shipped `gthread` worker class `--timeout` does **not**
+  bound a solve — the worker keeps heartbeating while request threads run (the real
+  300-session solve with `--timeout 8` returned 200 after 23s; the same app on the
+  `sync` class was killed at 8s). The limit that matters is `--graceful-timeout`: how
+  long a SIGTERM (deploy, restart, rollback) waits for an in-flight publish before
+  SIGKILL. At the old 60s a 450-session publish (72s) was cut off 60s after SIGTERM
+  and the client got nothing; at **600s** it completed (200, 450 placed) and the master
+  exited 0. 600s covers the 900-session wall (333s) on a host ~1.75× slower than the dev
+  box (the CI runner is 1.25–1.76×). `docker-compose.yml` `stop_grace_period` (630s)
+  must stay above it — docker's 10s default would SIGKILL first (pinned by
+  `tests_e2e/test_gunicorn_timeouts.py`) — and a bare-metal unit needs `TimeoutStopSec`
+  ≥ 630. Cost: a restart with a publish in flight can now wait up to 10 minutes;
+  idle workers exit immediately. Not verified here: a real `docker compose stop`
+  (no image was built) and a reverse proxy in front (its own read timeout applies).
 
 ## Stamp
 

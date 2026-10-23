@@ -84,10 +84,11 @@ ways that matter:
 - The container runs as a non-root user (uid/gid 10001 by default). On a Linux
   host build with `--build-arg APP_UID=$(id -u) --build-arg APP_GID=$(id -g)` so
   it can write the bind-mounted `db.sqlite3`.
-- gunicorn runs with `--timeout 120 --worker-class gthread --threads 4` and a
-  `WEB_CONCURRENCY`-driven worker count. The 30s default timeout is below the
-  22.87s measured college-scale solve plus overhead — it killed workers
-  mid-solve (fix #2).
+- gunicorn runs with `--worker-class gthread --threads 4 --timeout 120 --graceful-timeout 600`
+  and a `WEB_CONCURRENCY`-driven worker count. Under `gthread`, `--timeout` only reaps a
+  wedged worker (it does not bound a solve); `--graceful-timeout` is how long a stop or
+  restart waits for an in-flight publish, and compose's `stop_grace_period` (630s) must stay
+  above it (`docs/capacity_sizing.md`, "Container timeouts").
 
 ## 6. Teardown
 

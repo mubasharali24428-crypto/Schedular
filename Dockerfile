@@ -6,6 +6,8 @@
 # 24% headroom, solve-only, before WSGI overhead and the DB write. Past ~300
 # sessions the worker is SIGKILLed MID-SOLVE; three workers, three concurrent
 # publishes, whole box gone. The timeouts below are sized from that number.
+# (2026-10-23 correction: under the gthread class used below, --timeout does NOT bound a solve —
+# see the CMD notes; --graceful-timeout is the limit that matters.)
 #
 # Also fixed here: non-root runtime, no secret baked into a layer, healthcheck.
 
@@ -90,13 +92,17 @@ EXPOSE 8001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request as u; r=u.urlopen(u.Request('http://127.0.0.1:8001/healthz/', headers={'Host':'localhost'}), timeout=4); raise SystemExit(0 if r.getcode()==200 else 1)"
 
-# --timeout 120            measured solve is 22.87s; 120s leaves >5x headroom for
-#                          WSGI + DB write at college scale. The old 30s default
-#                          killed workers mid-solve past ~300 sessions.
-# --graceful-timeout 60    drain in-flight requests on SIGTERM before SIGKILL. Was 30: a 300-session
-#                          publish solves in ~22.8s on the dev box, leaving ~7s of margin on a
-#                          slower host. 60s is >2x. The kill-during-publish drill is NOT yet run
-#                          (docs/runbook.md, "SIGTERM drill").
+# --timeout 120            NOT a solve limit under gthread: the worker's main thread keeps heartbeating
+#                          while request threads work, so this only reaps a wedged worker. Tested
+#                          2026-10-23 with the real 300-session solve: `--timeout 8` on gthread -> 200
+#                          after 23s; the same app on the sync class was killed at 8s (WORKER TIMEOUT).
+# --graceful-timeout 600   THE limit on an in-flight publish: how long SIGTERM (deploy, restart,
+#                          rollback) waits for it before SIGKILL. Publish re-solves the WHOLE database;
+#                          measured 23s@300, 72s@450, 141s@600, 333s@900 sessions (docs/capacity_sizing.md).
+#                          600s covers 900 sessions on a host ~1.75x slower than the dev box (the CI runner
+#                          is 1.25-1.76x). Was 60 (~400 sessions), was 30. docker-compose.yml
+#                          `stop_grace_period` must stay above this or docker SIGKILLs first (pinned in
+#                          tests_e2e/test_gunicorn_timeouts.py). Drill: docs/runbook.md, "SIGTERM drill".
 # --worker-class gthread   publish is blocking CP-SAT work; threads keep health
 # --threads 4              probes and static serving responsive behind a publish.
 # --max-requests 1000      recycle workers to bound any leak. Jitter 100 stops
@@ -104,4 +110,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # --access-logfile -       the old CMD wrote NO access log and NO error log;
 # --error-logfile -        both now go to stdout/stderr for `docker logs`.
 # --capture-output         fold stray prints into the gunicorn error stream.
-CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8001", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "--graceful-timeout", "60", "--max-requests", "1000", "--max-requests-jitter", "100", "--access-logfile", "-", "--error-logfile", "-", "--capture-output"]
+CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8001", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "--graceful-timeout", "600", "--max-requests", "1000", "--max-requests-jitter", "100", "--access-logfile", "-", "--error-logfile", "-", "--capture-output"]
