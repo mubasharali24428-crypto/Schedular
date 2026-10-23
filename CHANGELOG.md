@@ -3,6 +3,22 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-17 — docs: pilot-request samples shipped an invalid `windows` grammar (follow-up)
+
+- The fix entry's `docs/pilot_data_request.md` samples were still wrong: `LAB1` repeated the
+  `OFFICIAL:` label on every segment and packed two groups into one cell. `import_rooms.parse_windows`
+  wants the label **once at the start of the cell** — later segments are bare
+  (`LABEL Day HH:MM-HH:MM|Day HH:MM-HH:MM`) — and one room row carries **one** group. A supplied
+  package copied from the broken sample dry-ran 0 ok / 12 rejected (`bad window syntax`).
+- Samples corrected (label-once; `LAB1` → `OFFICIAL:lab-a`; sessions sample gains a lab row); the
+  grammar rules are now stated in the doc: repeat-per-segment rejected, one row = one group (extra
+  groups via the window editor after import), label = matching key, session group must match ≥1
+  room group.
+- `tests_e2e/test_pilot_doc_pins.py`: new pin extracts every fenced csv block from the doc and runs
+  the rows through the real importer validators — a broken sample now fails tests, not the user.
+- Verification: doc pins 2 passed; ruff clean; resubmitted synthetic package dry-runs 12 ok / 0
+  rejected (rooms) + 20 ok / 0 rejected (sessions).
+
 ## 2026-10-17 — fix: prefixed `windows_group` sessions were unplaceable (import ⇄ matcher mismatch)
 
 - Found during a synthetic pilot-package rehearsal (import → solve → shadow compare placed 0/20
