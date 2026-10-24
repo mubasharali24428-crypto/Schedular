@@ -25,20 +25,27 @@ therefore still exist until that freeze is lifted — see the wave report.
 from __future__ import annotations
 
 import hmac
+import logging
+from datetime import datetime, timezone as dt_timezone
+from email.utils import format_datetime
 from functools import wraps
 
 from django.conf import settings
 from django.db import DatabaseError
 from django.db.models import Q
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from ninja import NinjaAPI, Schema
 from ninja.errors import HttpError
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.security import HttpBearer
 
-from scheduler.models_token import SCOPE_READ, ApiToken, hash_token
+from scheduler.models_token import SCOPE_READ, SCOPE_WRITE, ApiToken, hash_token
 from scheduler.models_version import TimetableVersion
+from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import published_version
+
+v1_log = logging.getLogger("scheduler.api")
 
 #: Page size for the v2 list endpoints, and the ceiling a caller can ask for.
 #: Bounded on purpose: `version.assignments` is unbounded per version (5,000+
@@ -174,6 +181,32 @@ def scoped(*required: str):
     return decorate
 
 
+# --- v1 deprecation (P1.10) -----------------------------------------------------
+# v1 stays byte-identical per the integration contract, but it is now marked:
+# every v1 response carries `Deprecation: true`, `Sunset: <http-date>` when the
+# operator configured SCHED_API_V1_SUNSET (stamped api-wide by
+# V1AwareNinjaAPI.create_temporal_response — see the class docstring for why
+# this cannot live in a per-endpoint decorator), and each request logs one
+# structured usage line (principal + endpoint) so the consumer inventory is
+# measured, not guessed. v2 is the migration target; nothing about v1's shapes
+# changed.
+
+
+def v1_deprecated(view):
+    """Instrument a v1 endpoint: one structured usage line per call."""
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        principal = getattr(request, "auth", None)
+        v1_log.info("api.v1.usage", extra={
+            "event": "api_v1_usage", "entity": "api",
+            "detail": {"endpoint": request.path[:200],
+                       "principal": getattr(principal, "label", "unknown")},
+        })
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
 class VersionOut(Schema):
     semester: str
     department: str
@@ -189,10 +222,37 @@ class AssignmentOut(Schema):
     substitute_teacher: str | None = None
 
 
-api = NinjaAPI(version="1", auth=ApiTokenAuth())
+class V1AwareNinjaAPI(NinjaAPI):
+    """NinjaAPI that stamps the P1.10 deprecation headers on every /api/v1/*
+    response at the ONE place ninja builds responses (the per-request temporal
+    response). A decorator cannot do this reliably: an endpoint returning a
+    plain list gets its HttpResponse built AFTER the decorator returns, so
+    headers set there are lost — this api-level stamp covers list, dict and
+    HttpResponse returns (and any future v1 endpoint) uniformly."""
+
+    def create_temporal_response(self, request: HttpRequest) -> HttpResponse:
+        response = super().create_temporal_response(request)
+        # Segment match, not a prefix: production mounts this API at /api/ so a
+        # real request path is /api/v1/... while ninja's TestClient sees /v1/...
+        # (the prefix check matched only the test client — the audit caught it).
+        if "v1" in request.path.lstrip("/").split("/"):
+            response["Deprecation"] = "true"
+            sunset = str(getattr(settings, "SCHED_API_V1_SUNSET", "") or "").strip()
+            if sunset:
+                try:
+                    when = datetime.fromisoformat(sunset).replace(tzinfo=dt_timezone.utc)
+                    response["Sunset"] = format_datetime(when, usegmt=True)
+                except ValueError:
+                    v1_log.warning(
+                        "SCHED_API_V1_SUNSET %r is not ISO YYYY-MM-DD; no Sunset header", sunset)
+        return response
+
+
+api = V1AwareNinjaAPI(version="1", auth=ApiTokenAuth())
 
 
 @api.get("/v1/versions", response=list[VersionOut])
+@v1_deprecated
 @scoped(SCOPE_READ)
 def list_versions(request):
     """Every published version (semester/department/label); drafts never listed."""
@@ -204,6 +264,7 @@ def list_versions(request):
 
 
 @api.get("/v1/versions/{semester}/{department}/assignments", response=list[AssignmentOut])
+@v1_deprecated
 @scoped(SCOPE_READ)
 def version_assignments(request, semester: str, department: str):
     """Saved Assignment rows for one published version (404 when none published)."""
@@ -255,3 +316,73 @@ def version_assignments_v2(request, semester: str, department: str):
          "room": a.room_id, "substitute_teacher": a.substitute_teacher}
         for a in version.assignments.all()
     ]
+
+
+class RoomWindowOut(Schema):
+    id: int
+    room: str
+    days: list
+    start: str
+    end: str
+    applies_to: str
+    is_official: bool
+
+
+class RoomWindowIn(Schema):
+    room_code: str
+    days: list
+    start: str
+    end: str
+    applies_to: str = ""
+
+
+class SessionValidateIn(Schema):
+    course: str = ""
+    duration_min: int | None = None
+    section_ids: list = []
+
+
+@api.get("/v1/rules/windows", response=list[RoomWindowOut])
+@v1_deprecated
+@scoped(SCOPE_READ)
+def list_room_windows(request):
+    """Every room window, MOCK and official (P1.9: the stub's GET is real)."""
+    return [
+        {"id": w.pk, "room": w.room.code, "days": list(w.days or []), "start": w.start,
+         "end": w.end, "applies_to": w.applies_to, "is_official": w.is_official}
+        for w in RoomWindow.objects.select_related("room").order_by("room__code", "start")
+    ]
+
+
+@api.post("/v1/rules/windows", response=RoomWindowOut)
+@v1_deprecated  # usage log: every v1 request is inventoried, writes included
+@scoped(SCOPE_WRITE)
+def create_room_window(request, payload: RoomWindowIn):
+    """Create one room window through the same domain path as the UI form
+    (services.create_room_window: validation + MOCK:/OFFICIAL: labelling +
+    audit). The FIRST write endpoint on /api/ — it needs a SCOPE_WRITE token."""
+    from scheduler import services
+
+    try:
+        window = services.create_room_window(
+            room_code=payload.room_code, days=payload.days,
+            start=payload.start, end=payload.end, applies_to=payload.applies_to)
+    except services.DomainError as exc:
+        raise HttpError(400, "; ".join(exc.errors)) from None
+    return {"id": window.pk, "room": window.room.code, "days": list(window.days or []),
+            "start": window.start, "end": window.end, "applies_to": window.applies_to,
+            "is_official": window.is_official}
+
+
+@api.post("/v1/rules/sessions/validate")
+@v1_deprecated
+@scoped(SCOPE_READ)
+def validate_session_rules(request, payload: SessionValidateIn):
+    """Run the frozen session rules over a payload — stateless, writes nothing."""
+    from scheduler.rules_api import validate_session
+
+    errors = validate_session({
+        "course": payload.course, "duration_min": payload.duration_min,
+        "section_ids": payload.section_ids,
+    })
+    return {"ok": not errors, "errors": errors}

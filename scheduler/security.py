@@ -224,6 +224,36 @@ def role_of(user) -> str:
     return "teacher"
 
 
+def require_write_role(view):
+    """View-level `WRITE_ROLES` gate for mutating endpoints that do not sit
+    behind the middleware's role check (P1.7).
+
+    `/api/` is exempt from `SecurityMiddleware` (token auth lives there), and
+    JSON POST views such as the AI tool executor were guarded only by
+    `login_required` — a teacher could drive every AI mutation. This decorator
+    is the missing per-view half of the same rule, applied at the view so it
+    holds regardless of how the deployment configures `SCHED_REQUIRE_LOGIN`.
+    Every refusal audits `authz_denied`, like the domain layer's other gates.
+    """
+    from functools import wraps
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        role = role_of(getattr(request, "user", None))
+        if role not in WRITE_ROLES:
+            from scheduler.services import audit  # deferred: services imports this module
+
+            audit("authz_denied", "Endpoint", getattr(request, "path", "")[:200],
+                  f"write role required; caller role is {role!r}")
+            return JsonResponse(
+                {"success": False, "error": "your role cannot change scheduling data"},
+                status=403,
+            )
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
 def _take_token(key: str) -> tuple[bool, int]:
     """Sliding-window counter in the cache. Returns (allowed, retry_after).
 

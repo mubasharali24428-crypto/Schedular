@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 from ai import advanced_scheduling as adv
 from django.urls import path
 from ai.errors import server_error
+from scheduler.security import require_write_role  # P1.7: AI mutations are write-role only
 
 
 @require_http_methods(["GET"])
@@ -29,8 +30,13 @@ def list_advanced_tools(request: HttpRequest) -> JsonResponse:
 
 
 @require_http_methods(["POST"])
+@require_write_role
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
-    """Execute an advanced AI scheduling tool."""
+    """Execute an advanced AI scheduling tool.
+
+    P1.7: write-role gated in the view — this endpoint drives scheduling
+    tools, and `require_http_methods` only proves the verb, not the role."""
+
     try:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")

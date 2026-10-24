@@ -1,4 +1,11 @@
-"""P53 — publish webhook, HMAC-signed (stdlib only; send-side, NOT wired)."""
+"""P53 — publish webhook, HMAC-signed (stdlib only).
+
+Phase 1 (P1.6) wiring: `fire_publish` keeps its original signature and
+fail-safe contract; `post_event` is the primitive the publish outbox
+(`services.dispatch_publish_event`) uses, so a delivery that fails is recorded
+against a stable `delivery_id` and can be retried by `manage.py webhook_retry`
+without the receiver seeing a second event identity.
+"""
 
 import hashlib
 import hmac
@@ -16,23 +23,36 @@ def sign(payload_bytes: bytes, secret: str) -> str:
     return "sha256=" + hmac.new(secret.encode(), payload_bytes, hashlib.sha256).hexdigest()
 
 
-def fire_publish(version_label: str, placed: int, total: int, conflicts: int) -> bool:
-    """POST the publish event; False when disabled/failing, never raises except blank secret."""
+def build_payload(*, label: str, placed: int, total: int, conflicts: int,
+                  event_id=None, delivery_id=None, revision: str | None = None) -> bytes:
+    """The signed body. `event_id`/`delivery_id` ride along once the outbox
+    dispatches: the receiver deduplicates retries on `delivery_id`."""
+    body = {"event": EVENT, "label": label, "placed": placed, "total": total,
+            "conflicts": conflicts, "at": datetime.now(timezone.utc).isoformat()}
+    if event_id is not None:
+        body["event_id"] = str(event_id)
+    if delivery_id is not None:
+        body["delivery_id"] = str(delivery_id)
+    if revision is not None:
+        body["revision"] = revision
+    return json.dumps(body).encode()
+
+
+def post_event(payload_bytes: bytes) -> tuple[bool, int | None, str]:
+    """POST one signed body. Returns `(ok, status_code, error)` — never raises
+    except a blank secret (config error, must be loud)."""
     url = getattr(settings, "SCHED_WEBHOOK_URL", "") or ""
     secret = getattr(settings, "SCHED_WEBHOOK_SECRET", "") or ""
     if not url:
-        return False
+        return False, None, ""
     if not secret:
         raise ValueError("SCHED_WEBHOOK_SECRET blank: refusing unsigned publish webhook")
-    body = json.dumps({"event": EVENT, "label": version_label, "placed": placed,
-                       "total": total, "conflicts": conflicts,
-                       "at": datetime.now(timezone.utc).isoformat()}).encode()
     req = urllib.request.Request(
         url,
-        data=body,
+        data=payload_bytes,
         headers={
             "Content-Type": "application/json",
-            "X-Sched-Signature": sign(body, secret),
+            "X-Sched-Signature": sign(payload_bytes, secret),
             "X-Sched-Event": EVENT,
         },
         method="POST",
@@ -40,8 +60,15 @@ def fire_publish(version_label: str, placed: int, total: int, conflicts: int) ->
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             status = getattr(resp, "status", getattr(resp, "code", 0))
-            return 200 <= status < 300
-    except Exception:
-        # Fail-safe: publish must never break on webhook outage — unlike P45 notify.py
-        # which is fail-loud (zero try/except) so a missing mail server surfaces loudly.
-        return False
+            return 200 <= status < 300, status, ""
+    except Exception as exc:  # noqa: BLE001 — fail-safe: publish must never break on webhook outage
+        return False, None, str(exc)[:500]
+
+
+def fire_publish(version_label: str, placed: int, total: int, conflicts: int,
+                 event_id=None, delivery_id=None, revision: str | None = None) -> bool:
+    """POST the publish event; False when disabled/failing, never raises except blank secret."""
+    ok, _, _ = post_event(build_payload(
+        label=version_label, placed=placed, total=total, conflicts=conflicts,
+        event_id=event_id, delivery_id=delivery_id, revision=revision))
+    return ok

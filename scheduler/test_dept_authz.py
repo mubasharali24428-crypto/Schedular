@@ -340,8 +340,11 @@ def dept():
     s_mixed = session(DP + "S-MIXED", None)   # sections span departments
     s_blank = session(DP + "S-BLANK", "")     # mapped to nothing at all
 
+    # published versions are created as drafts and flipped after their rows are
+    # seeded — the D2 model guard (audit fix) refuses Assignment writes on a
+    # published version.
     versions = {key: TimetableVersion.objects.create(semester=DP + "TERM", department=dept_code,
-                                                     state=state)
+                                                     state="draft")
                 for key, (dept_code, state) in {
                     "cse_draft": ("CSE", "draft"), "mech_draft": ("MECH", "draft"),
                     "cse_pub": ("CSE", "published"),
@@ -354,6 +357,8 @@ def dept():
                               day=0, start="09:00", end="10:00", room_id=DP + "R-CSE")
     Assignment.objects.create(version=versions["mech_pub"], session_id=DP + "S-MECH",
                               day=1, start="11:00", end="12:00", room_id=DP + "R-MECH")
+    for key in ("cse_pub", "mech_pub"):
+        TimetableVersion.objects.filter(pk=versions[key].pk).update(state="published")
 
     return {"admin": admin, "hod_cse": hod_cse, "hod_mech": hod_mech, "hod_none": hod_none,
             "t_cse": t_cse, "t_mech": t_mech, "t_none": t_none,

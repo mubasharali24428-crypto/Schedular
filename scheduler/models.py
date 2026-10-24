@@ -94,6 +94,7 @@ from .models_ai_conversation import (  # noqa: E402,F401
     ToolUsageLog,
     ToolUsageAggregate,
 )
+from .models_publish import PublishEvent, SolveRun, WebhookDelivery  # noqa: E402,F401
 
 # =============================================================================
 # STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)

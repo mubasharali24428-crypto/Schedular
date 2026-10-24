@@ -30,12 +30,15 @@ def term():
         StudentEnrollment.objects.create(student=student, section=section, session=s)
     Room.objects.create(code="R101", type="theory", capacity=60)
     Room.objects.create(code="L201", type="lab", capacity=30)
-    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="published")
+    # Rows are written while the version is still a draft — the model-level D2
+    # guard (audit fix) refuses Assignment writes on a published version.
+    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="draft")
     Assignment.objects.bulk_create([
         Assignment(version=version, session_id="CS101-lab", day=2, start="14:30", end="16:30", room_id="L201"),
         Assignment(version=version, session_id="CS101-th", day=0, start="09:00", end="10:00", room_id="R101"),
         Assignment(version=version, session_id=other.code, day=1, start="09:00", end="10:00", room_id="R101"),
     ])
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     return student
 
 

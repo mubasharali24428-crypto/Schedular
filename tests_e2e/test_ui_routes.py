@@ -404,7 +404,7 @@ def test_publishing_supersedes_the_previous_version_instead_of_crashing(client):
     assert (first.state, second.state) == ("archived", "published")
 
 
-def test_export_csv_downloads_a_real_timetable(client):
+def test_export_csv_downloads_a_real_timetable(client, admin_user):
     response = client.get(reverse("ui:export_csv"))
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/csv")
@@ -422,7 +422,7 @@ def test_export_csv_downloads_a_real_timetable(client):
     assert "BEGIN:VCALENDAR" in ics.content.decode()
 
 
-def test_publish_persists_assignments_and_exports_read_the_snapshot(client):
+def test_publish_persists_assignments_and_exports_read_the_snapshot(client, admin_user):
     """S11 gap closed: publishing solves once and stores the rows; every export
     then reads the saved snapshot instead of re-solving the current DB state."""
     draft = TimetableVersion.objects.create(semester="UITEST3", department="UITEST3", state="draft")

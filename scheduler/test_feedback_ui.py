@@ -11,12 +11,14 @@ from scheduler.models_version import TimetableVersion
 
 @pytest.fixture
 def client(db):
-    version = TimetableVersion.objects.create(semester="FB-TEST", department="FB", state="published")
+    version = TimetableVersion.objects.create(semester="FB-TEST", department="FB", state="draft")
     Assignment.objects.create(version=version, session_id="FB-S1", day=1, start="09:00", end="10:30",
                               room_id="FB-R1")
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")  # D2 guard: rows first
     yield Client()
-    # pytest-django rolls back the transaction, but explicit cleanup for safety
-    TimetableVersion.objects.filter(semester="FB-TEST").delete()
+    # pytest-django rolls back the transaction; a bulk delete of a published
+    # version would now (correctly) trip the D2 model guard, so no manual
+    # teardown of versions here.
     ChangeRequest.objects.filter(teacher__startswith="FB-T").delete()
 
 

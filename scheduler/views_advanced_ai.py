@@ -13,6 +13,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 from ai.errors import server_error
+from scheduler.security import require_write_role  # P1.7: AI mutations are write-role only
 
 from ai import advanced_scheduling as adv
 
@@ -35,8 +36,14 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["POST"])
+@login_required
+@require_write_role
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
-    """Execute an advanced AI scheduling tool."""
+    """Execute an advanced AI scheduling tool.
+
+    P1.7 (audit): this route is mounted directly in config/urls.py outside the
+    /api/ lane, so the token scope gate never sees it — login + WRITE_ROLES are
+    the only things in front of a scheduling mutation, and they must both hold."""
     try:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")

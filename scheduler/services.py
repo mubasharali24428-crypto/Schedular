@@ -44,6 +44,7 @@ import ipaddress
 import os
 import secrets
 import tempfile
+import uuid
 from collections.abc import Mapping
 from datetime import date
 from urllib.parse import urlsplit
@@ -71,6 +72,8 @@ from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_llm import PROVIDERS, LLMCredential
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
+from scheduler.models_publish import PublishEvent, WebhookDelivery
+from scheduler.models_assignments import PublishedImmutableError, SnapshotVersionConflict
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import apply as _reschedule_apply
 from scheduler.rules_api import validate_session, validate_window
@@ -131,6 +134,15 @@ class PublishConflict(Exception):
 
     The atomic block has already unwound, so nothing is half-published. The loser
     must RELOAD rather than retry: a blind retry would archive the winner's version.
+    """
+
+
+class VersionConflict(Exception):
+    """The publish carried an expected-version that no longer matches.
+
+    The draft changed under the admin between page render and publish (fix #20
+    guards concurrent PUBLISHES; this guards the whole draft->publish window).
+    Nothing was published; the caller reloads and re-reviews.
     """
 
 
@@ -622,8 +634,134 @@ def decide_change_request(user, pk, status: str):
 # --- timetable versions -------------------------------------------------------
 
 
-def publish_version(pk) -> tuple[TimetableVersion, int, int, str]:
+def validate_draft(version: TimetableVersion) -> dict:
+    """Snapshot integrity check for a draft about to publish (P1.3).
+
+    Returns `{"hard": [...], "warnings": [...]}`. HARD violations block
+    publication: a published snapshot is what ERP, exports and students read,
+    so it must never ship with dangling references, invalid slots, or overlapping
+    room, teacher, section or session bookings on the same day. Warnings do NOT
+    block — a missing session may be
+    deliberate (department-scoped draft, a repair that could not place it) and
+    a capacity overrun means data drifted after the solve; both are shown on
+    the Validate Draft page for the admin to judge before publishing.
+
+    Everything is checked against the STORED snapshot rows, not a fresh solve:
+    a repaired draft publishes the repair the admin validated (S11-R4), so the
+    repair is what gets validated.
+    """
+    hard: list[str] = []
+    warnings: list[str] = []
+    rows = list(version.assignments.all())
+    known_sessions = {session.code: session for session in Session.objects.all()}
+    known_rooms = dict(Room.objects.values_list("code", "capacity"))
+
+    for row in rows:
+        if row.session_id not in known_sessions:
+            hard.append(f"assignment references unknown session {row.session_id!r}")
+        if row.room_id not in known_rooms:
+            hard.append(f"assignment references unknown room {row.room_id!r}")
+
+    placed = {row.session_id for row in rows}
+    missing = sorted(set(known_sessions) - placed)
+    if missing:
+        # WARNING, not hard: a draft's rows may legitimately cover a subset —
+        # department-scoped solves (P30), a disruption repair that could not
+        # place a session anywhere, or a DB holding several departments'
+        # sessions. Hard-blocking on "not everything is placed" would make
+        # those unpublishable. The Validate Draft page still shows it, so an
+        # accidentally partial solve is visible before it ships.
+        warnings.append(f"{len(missing)} session(s) not placed in the draft: "
+                        f"{', '.join(missing[:10])}{'…' if len(missing) > 10 else ''}")
+
+    # Every occupied resource is grouped by weekday. A class may legitimately
+    # repeat at the same time on another day, including split-session parts.
+    # Keep the furthest-reaching interval so nested blocks cannot hide clashes.
+    def sweep(group: list, label: str) -> None:
+        group.sort(key=lambda row: (row.start, row.end))
+        earlier = group[0]
+        for later in group[1:]:
+            if earlier.end > later.start:
+                hard.append(f"{label} double-booked {later.day_name()} "
+                            f"{earlier.start}-{earlier.end} vs {later.start}-{later.end}")
+            if later.end > earlier.end:
+                earlier = later
+
+    def valid_time(value):
+        parsed = minutes(value)
+        return (parsed is not None and 0 <= parsed < 24 * 60
+                and value == f"{parsed // 60:02d}:{parsed % 60:02d}")
+
+    by_resource_day: dict[tuple, list] = {}
+    for row in rows:
+        if row.session_id not in known_sessions or row.room_id not in known_rooms:
+            continue  # already reported as a dangling reference; don't sweep it again
+        if (not 0 <= row.day <= 6 or not valid_time(row.start) or not valid_time(row.end)
+                or row.start >= row.end):
+            hard.append(f"assignment for {row.session_id!r} has an invalid day or time slot")
+            continue
+        session = known_sessions[row.session_id]
+        resources = [("room", row.room_id), ("session", row.session_id)]
+        teacher = row.substitute_teacher or session.teacher
+        if teacher:
+            resources.append(("teacher", teacher))
+        sections = session.section_ids
+        if (not isinstance(sections, list)
+                or any(not isinstance(section, str) or not section.strip() for section in sections)):
+            hard.append(f"session {row.session_id!r} has invalid section_ids")
+        else:
+            resources.extend(("section", section) for section in sorted(set(sections)))
+        for kind, identifier in resources:
+            by_resource_day.setdefault((kind, identifier, row.day), []).append(row)
+    for (kind, identifier, _day), group in by_resource_day.items():
+        sweep(group, f"{kind} {identifier}")
+
+    for row in rows:
+        capacity = known_rooms.get(row.room_id)
+        session = known_sessions.get(row.session_id)
+        if capacity is None or session is None:
+            continue
+        strength = session.combined_strength
+        if strength > capacity:
+            warnings.append(f"session {row.session_id} (strength {strength}) exceeds "
+                            f"room {row.room_id} capacity {capacity} — data changed after solve?")
+    return {"hard": hard, "warnings": warnings}
+
+
+def publish_event_for_key(idempotency_key: str | None):
+    """The stored PublishEvent for `idempotency_key`, or None."""
+    if not idempotency_key:
+        return None
+    return PublishEvent.objects.filter(idempotency_key=idempotency_key).first()
+
+
+def publish_version(pk, *, expected_updated_at: str | None = None,
+                    idempotency_key: str | None = None) -> tuple[TimetableVersion, int, int, str]:
     """Publish one version, superseding its predecessor by ARCHIVING it.
+
+    The publish transaction boundary (P1.1), in the order it defends:
+
+    1. STATE — only a draft publishes. draft -> published is the whole
+       transition; an archived or published row is refused instead of being
+       silently re-published or re-solved (D2).
+    2. IDEMPOTENCY — a publish carrying an `Idempotency-Key` that already has a
+       stored PublishEvent REPLAYS that event's recorded outcome and touches
+       nothing: the retried request that arrives after a slow solve, or a
+       double-clicked button, is a no-op. A key seen for the first time wins;
+       a concurrent keyed loser rolls back and replays the winner.
+    3. EXPECTED VERSION — the caller presents the `updated_at` its page
+       rendered; a mismatch raises `VersionConflict` instead of publishing a
+       snapshot the admin never reviewed.
+    4. VALIDATION — the snapshot that will ship is checked by `validate_draft`;
+       hard violations refuse the publish before anything changes.
+    5. ATOMICITY — superseding (archive) + the state flip + the durable
+       PublishEvent row land in ONE transaction; the event row is what the
+       webhook dispatch reads, so an external system is never told about a
+       publish that did not commit, and the event exists before the webhook.
+    6. DISPATCH — the webhook fires only after the transaction commits and is
+       recorded in WebhookDelivery (attempts, status, stable delivery_id) so a
+       failed POST is retryable by `manage.py webhook_retry` without a second
+       event identity.
 
     Publishing supersedes because (semester, department, state) is unique, so the
     previously published version for the same term is archived first, never deleted.
@@ -631,8 +769,7 @@ def publish_version(pk) -> tuple[TimetableVersion, int, int, str]:
     saved snapshot — an archived version exports what was published, not today's
     data.
 
-    Two load-bearing invariants sit around this code and neither is disturbed by
-    this extraction:
+    Two load-bearing invariants sit around this code and neither is disturbed:
       * `solve_and_store` still refuses to mutate anything that is not a draft
         (D2), and it is the only writer of Assignment rows here;
       * superseding is still done by archiving, never by deleting.
@@ -656,16 +793,86 @@ def publish_version(pk) -> tuple[TimetableVersion, int, int, str]:
     Returns `(version, placed, conflicts, how)`; the caller owns the notification
     and the message, both of which need a request.
     """
+    replay = publish_event_for_key(idempotency_key)
+    if replay is not None:
+        payload = replay.payload
+        return (replay.version, payload.get("placed", 0), payload.get("conflicts", 0),
+                "idempotent replay")
+
     version = _get(TimetableVersion, pk)
+    if version.state == "published":
+        raise DomainError(
+            [f"version {pk} is already published — it is the live snapshot (D2); "
+             "archive it first, then publish the replacement"])
+    if version.state not in ("draft", "archived"):
+        # draft -> publish is the normal transition; archived -> publish is the
+        # documented ROLLBACK (P87 drill): the archived rows are immutable, the
+        # same validation below runs, and the supersede here archives whatever
+        # went wrong in its place. Anything else (there are no other states
+        # today) refuses rather than guessing.
+        raise DomainError(
+            [f"version {pk} is {version.state}, not a draft or archived snapshot — "
+             "only those two publish"])
+    if expected_updated_at is not None and version.updated_at.isoformat() != expected_updated_at:
+        audit("publish_conflict", "TimetableVersion", pk,
+              "expected-version mismatch: draft changed since page render")
+        raise VersionConflict(pk)
     if version.assignments.exists():
         # S11-R4: a repaired draft already carries its validated snapshot (D2) —
         # re-solving here would silently drop the repair the admin just applied.
         placed, conflicts, how = version.assignments.count(), 0, "stored repaired snapshot kept"
     else:
-        placed, conflicts = solve_and_store(version)
+        try:
+            placed, conflicts = solve_and_store(
+                version, expected_updated_at=version.updated_at.isoformat())
+        except (SnapshotVersionConflict, PublishedImmutableError):
+            # Another request may finish publishing the same empty draft while
+            # this request is still solving it. Never overwrite its snapshot.
+            replayed = (PublishEvent.objects.filter(version_id=pk, version__state="published")
+                        .select_related("version").order_by("-created_at").first())
+            if replayed is not None:
+                return (replayed.version, replayed.payload.get("placed", 0),
+                        replayed.payload.get("conflicts", 0), "idempotent replay")
+            audit("publish_conflict", "TimetableVersion", pk, "draft changed while solving")
+            raise VersionConflict(pk) from None
         how = "solved from current data"
+    # Solving an empty draft advances its revision. Only that solve's own
+    # replacement is accepted; subsequent edits must still invalidate review.
+    checked_revision = version.updated_at.isoformat()
     try:
         with transaction.atomic():
+            # Re-read under the lock so the state write targets the row we locked,
+            # not the copy fetched before the (unbounded) solve above.
+            version = TimetableVersion.objects.select_for_update().get(pk=version.pk)
+            # Post-solve re-check (audit): the expected-version check ran BEFORE
+            # the solve, which can take minutes — a mutation landing during it
+            # (an AI repair, an import) must not publish under a stale review.
+            # An already-published state here means the SAME draft was just
+            # published concurrently: replay that event's outcome instead of
+            # recording a second PublishEvent for one publish.
+            if version.state == "published":
+                replayed = (PublishEvent.objects.filter(version=version)
+                            .order_by("-created_at").first())
+                if replayed is not None:
+                    payload = replayed.payload
+                    return (replayed.version, payload.get("placed", 0),
+                            payload.get("conflicts", 0), "idempotent replay")
+            if version.updated_at.isoformat() != checked_revision:
+                raise VersionConflict(pk)
+            # Snapshot writers take the same parent lock, so validation and
+            # publication observe one revision, including for legacy callers.
+            violations = validate_draft(version)["hard"]
+            if violations:
+                raise DomainError(["draft failed pre-publish validation:"] + violations)
+            version.refresh_from_db()
+            if version.updated_at.isoformat() != checked_revision:
+                raise VersionConflict(pk)
+            if version.state == "published":
+                replayed = PublishEvent.objects.filter(version=version).order_by("-created_at").first()
+                if replayed is not None:
+                    return (version, replayed.payload.get("placed", 0),
+                            replayed.payload.get("conflicts", 0), "idempotent replay")
+                raise PublishConflict(pk)
             superseded = TimetableVersion.objects.select_for_update().filter(
                 semester=version.semester, department=version.department, state="published"
             ).exclude(pk=version.pk)
@@ -673,19 +880,102 @@ def publish_version(pk) -> tuple[TimetableVersion, int, int, str]:
                 previous.state = "archived"
                 previous.save(update_fields=["state"])
                 audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
-            # Re-read under the lock so the state write targets the row we locked,
-            # not the copy fetched before the (unbounded) solve above.
-            version = TimetableVersion.objects.select_for_update().get(pk=version.pk)
+            # Authoritative flip: a conditional UPDATE re-evaluates the WHERE
+            # against the live row even where select_for_update is inert
+            # (SQLite), so a concurrent publish of this same draft that we did
+            # not see in the re-read still cannot double-flip here — and
+            # .update() skips auto_now, keeping the revision the event records
+            # identical to the reviewed one.
+            flipped = TimetableVersion.objects.filter(
+                pk=version.pk, state__in=("draft", "archived"),
+                updated_at=checked_revision).update(state="published")
+            if not flipped:
+                replayed = (PublishEvent.objects.filter(version_id=version.pk)
+                            .order_by("-created_at").first())
+                if replayed is not None:
+                    payload = replayed.payload
+                    return (replayed.version, payload.get("placed", 0),
+                            payload.get("conflicts", 0), "idempotent replay")
+                audit("publish_conflict", "TimetableVersion", pk,
+                      "lost the state race for this draft")
+                raise PublishConflict(pk) from None
             version.state = "published"
-            version.save(update_fields=["state"])
+            event = PublishEvent.objects.create(
+                version=version,
+                event_id=uuid.uuid4(),
+                idempotency_key=idempotency_key or None,
+                payload={
+                    "label": f"{version.semester}/{version.department}",
+                    "placed": placed, "total": placed, "conflicts": conflicts, "how": how,
+                    "revision": version.updated_at.isoformat(),
+                },
+            )
+            audit("publish", "TimetableVersion", version.pk,
+                  f"{placed} assignments persisted, {conflicts} conflicts ({how})")
+            # An enclosing transaction can still roll back. Register inside
+            # this savepoint so neither a rollback nor a failed audit sends.
+            transaction.on_commit(lambda: dispatch_publish_event(event), robust=True)
+    except VersionConflict:
+        audit("publish_conflict", "TimetableVersion", pk,
+              "expected-version mismatch after solve: draft changed mid-publish")
+        raise
     except IntegrityError:
-        # unique_published_per_term fired: a concurrent publish won. The atomic
-        # block has already rolled back, so nothing is half-published here.
+        # unique_published_per_term OR the idempotency-key unique fired: a
+        # concurrent publish won. The atomic block has already rolled back, so
+        # nothing is half-published here; a keyed loser replays the winner.
+        winner = publish_event_for_key(idempotency_key)
+        if winner is not None:
+            payload = winner.payload
+            return (winner.version, payload.get("placed", 0), payload.get("conflicts", 0),
+                    "idempotent replay")
         audit("publish_conflict", "TimetableVersion", pk, "lost the race for unique_published_per_term")
         raise PublishConflict(pk) from None
-    audit("publish", "TimetableVersion", version.pk,
-          f"{placed} assignments persisted, {conflicts} conflicts ({how})")
     return version, placed, conflicts, how
+
+
+def dispatch_publish_event(event: PublishEvent):
+    """Fire one outbox event to the configured subscriber, recording the attempt.
+
+    Best-effort by contract: a webhook outage is recorded on the delivery row
+    (attempts, last_error, ok=False) and never breaks the publish that already
+    committed. Retries reuse the SAME delivery row and delivery_id, so the
+    receiver sees one event identity across attempts; `manage.py webhook_retry`
+    re-fires every event without a successful delivery.
+    """
+    from django.conf import settings as dj_settings
+
+    url = getattr(dj_settings, "SCHED_WEBHOOK_URL", "") or ""
+    if not url:
+        return None
+    from django.utils import timezone as _tz
+
+    from scheduler import webhooks
+
+    delivery, created = WebhookDelivery.objects.get_or_create(
+        event=event,
+        defaults={"delivery_id": uuid.uuid4(), "url": url[:500]},
+    )
+    if not created:
+        delivery.attempts += 1
+    body = webhooks.build_payload(
+        label=event.payload.get("label", ""),
+        placed=event.payload.get("placed", 0),
+        total=event.payload.get("total", 0),
+        conflicts=event.payload.get("conflicts", 0),
+        event_id=event.event_id, delivery_id=delivery.delivery_id,
+        revision=event.payload.get("revision"),
+    )
+    try:
+        ok, status, error = webhooks.post_event(body)
+    except Exception as exc:  # noqa: BLE001 — post_event already contains its own
+        # failures, but the publish has committed either way: an unexpected
+        # dispatch error is a delivery-row fact, never a broken publish.
+        ok, status, error = False, None, str(exc)[:500]
+    delivery.url = url[:500]
+    delivery.ok, delivery.status_code, delivery.last_error = ok, status, error
+    delivery.delivered_at = _tz.now() if ok else None
+    delivery.save()
+    return delivery
 
 
 def archive_version(pk) -> TimetableVersion:

@@ -17,7 +17,6 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from scheduler.models_version import TimetableVersion
 from scheduler.reschedule_api import apply, preview, published_version
 
 
@@ -54,21 +53,18 @@ def test_repair_then_supersede_publish_keeps_everything_byte_identical(client):
     assert plan["stats"]["changed"] == len(plan["changes"]) >= 1
 
     draft, stats = apply([_event()])
-    try:
-        assert stats == plan["stats"], "apply must replay the previewed plan exactly"
-        assert _snapshot(original) == published_before, "published rows are immutable (D2)"
-        unplaced = sum(1 for change in plan["changes"] if change["action"] == "unplaced")
-        assert draft.assignments.count() == len(published_before) - unplaced
-        draft_before = _snapshot(draft)
+    assert stats == plan["stats"], "apply must replay the previewed plan exactly"
+    assert _snapshot(original) == published_before, "published rows are immutable (D2)"
+    unplaced = sum(1 for change in plan["changes"] if change["action"] == "unplaced")
+    assert draft.assignments.count() == len(published_before) - unplaced
+    draft_before = _snapshot(draft)
 
-        assert client.post(reverse("ui:publish", args=[draft.pk])).status_code == 204
-        original.refresh_from_db()
-        draft.refresh_from_db()
-        assert (original.state, draft.state) == ("archived", "published")
-        assert _snapshot(draft) == draft_before, "publish must keep the repaired snapshot (D2)"
-    finally:
-        TimetableVersion.objects.filter(id=draft.id).delete()
-        TimetableVersion.objects.filter(id=original.id).update(state="published")
+    assert client.post(reverse("ui:publish", args=[draft.pk])).status_code == 204
+    original.refresh_from_db()
+    draft.refresh_from_db()
+    assert (original.state, draft.state) == ("archived", "published")
+    assert _snapshot(draft) == draft_before, "publish must keep the repaired snapshot (D2)"
+    # pytest-django rolls this test back; published history must not be deleted.
 
 
 def test_get_on_apply_is_405(client):

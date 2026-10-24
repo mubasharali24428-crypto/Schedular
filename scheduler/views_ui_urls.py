@@ -49,6 +49,7 @@ urlpatterns = [
     path("publish/", views.publish_page, name="publish_page"),
     path("publish/<int:pk>/", views.publish_version, name="publish"),
     path("publish/<int:pk>/archive/", views.archive_version, name="archive"),
+    path("publish/<int:pk>/validate/", views.validate_draft_page, name="validate_draft"),
     path("export/", views.export_page, name="export"),
     path("export/csv/", views.export_csv, name="export_csv"),
     path("export/pdf/", views.export_pdf, name="export_pdf"),

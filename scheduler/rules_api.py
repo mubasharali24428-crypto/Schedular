@@ -18,12 +18,23 @@ def validate_window(payload: dict) -> list[str]:
 
 def validate_session(payload: dict) -> list[str]:
     errors = []
-    if not 60 <= int(payload.get("duration_min", 0)) <= 180:
+    raw = payload.get("duration_min")
+    try:
+        minutes = int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        minutes = None
+    if minutes is None or not 60 <= minutes <= 180:
         errors.append("duration_min must be 60-180")
     if not payload.get("section_ids"):
         errors.append("section_ids must be non-empty")
     return errors
 
 
-# Ninja router wiring is S10-adjacent; A3/A5 consume these validators via stub.
-ROUTES = ["GET /api/rules/windows", "POST /api/rules/windows", "POST /api/rules/sessions/validate"]
+# P1.9: the validator surface is live — `scheduler/api.py` exposes these as
+# /api/v1/rules/windows (GET read-scoped, POST write-scoped) and
+# /api/v1/rules/sessions/validate (read-scoped), with tests in test_phase1_api.py.
+ROUTES = [
+    "GET /api/v1/rules/windows",
+    "POST /api/v1/rules/windows",
+    "POST /api/v1/rules/sessions/validate",
+]

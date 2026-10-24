@@ -13,10 +13,15 @@ publishes: a draft is reviewable, and publishing stays the guarded step (D2).
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+
 from scheduler.assignments_api import solver_request_from_db, store_assignments
+from scheduler.models import Session
 from scheduler.models_assignments import DisruptionEvent
 from scheduler.models_version import TimetableVersion
 from solver.reschedule import plan_reschedule
+from solver.types import normalize_session
 
 
 class RescheduleError(Exception):
@@ -91,11 +96,37 @@ def apply(events: list, created_by: str = "admin") -> tuple[TimetableVersion, di
     """
     version = published_version()
     plan = _plan(events, version)
-    draft = TimetableVersion.objects.create(
-        semester=version.semester, department=version.department, state="draft"
-    )
-    store_assignments(draft, plan["assignments"])
-    _record_disruption_events(draft, events, plan, created_by)
+    # The extra class is a new catalogue session, not just an assignment code.
+    # Preview remains pure; applying saves the input, draft and history together.
+    with transaction.atomic():
+        for event in events:
+            if event["kind"] != "extra_class":
+                continue
+            payload = normalize_session(event["session"])
+            session = Session(
+                code=payload["id"], course=payload["course"],
+                duration_min=payload["duration_min"], is_merged=payload["is_merged"],
+                section_ids=payload["section_ids"], combined_strength=payload["combined_strength"],
+                teacher=payload.get("teacher_id") or None,
+                required_room_type=payload.get("required_room_type"),
+                windows_group=payload.get("windows_group"), dept=version.department,
+            )
+            try:
+                session.full_clean(validate_unique=False)
+            except ValidationError as exc:
+                raise RescheduleError(f"extra class {session.code!r} is invalid: {exc}") from None
+            try:
+                with transaction.atomic():
+                    session.save(force_insert=True)
+            except IntegrityError:
+                raise RescheduleError(
+                    f"extra class session code {session.code!r} already exists; reload before retrying"
+                ) from None
+        draft = TimetableVersion.objects.create(
+            semester=version.semester, department=version.department, state="draft"
+        )
+        store_assignments(draft, plan["assignments"])
+        _record_disruption_events(draft, events, plan, created_by)
     return draft, plan["stats"]
 
 
@@ -138,9 +169,13 @@ def _record_disruption_events(draft: TimetableVersion, events: list, plan: dict,
             event_type = "room_closed"
             week = event.get("days") if isinstance(event.get("days"), list) else [event.get("day")]
             scope = {"room_ids": [event["room"]], "days": sorted(week)}
-        else:  # extra_class
-            event_type = "teacher_absent"  # extra_class is a new session, not a disruption type
-            scope = {"teacher_ids": [event["session"].get("teacher_id", "")]}
+        elif kind == "extra_class":  # P1.5: its own event type, not a mislabeled absence
+            session = event.get("session") or {}
+            event_type = "extra_class"
+            scope = {"session_ids": [session.get("id", "")],
+                     "teacher_ids": [session.get("teacher_id", "")]}
+        else:
+            continue
 
         DisruptionEvent.objects.create(
             version=draft,

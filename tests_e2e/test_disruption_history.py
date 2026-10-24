@@ -89,6 +89,7 @@ def test_expand_reveals_full_json(client, published_version):
 
 def test_page_handles_no_versions_gracefully(client):
     # Delete all versions to test empty state
+    TimetableVersion.objects.filter(state="published").update(state="draft")
     TimetableVersion.objects.all().delete()
     DisruptionEvent.objects.all().delete()
 
@@ -100,6 +101,8 @@ def test_page_handles_no_versions_gracefully(client):
 
 
 def test_falls_back_to_latest_draft_when_no_published(client):
+    # Unpublish first: the D2 model guard refuses deleting published snapshots.
+    TimetableVersion.objects.filter(state="published").update(state="draft")
     TimetableVersion.objects.filter(state="published").delete()
     # Create a draft version for this test
     draft = TimetableVersion.objects.create(semester="FALL2026", department="TEST", state="draft")

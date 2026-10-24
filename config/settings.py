@@ -407,6 +407,9 @@ SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
 # so no deployment could actually configure the webhook).
 SCHED_WEBHOOK_URL = _env("SCHED_WEBHOOK_URL", "")
 SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
+# P1.10: API v1 deprecation. Empty = no Sunset header (Deprecation header still
+# emitted); an ISO date like "2027-04-30" is emitted as an RFC 8594 HTTP-date.
+SCHED_API_V1_SUNSET = _env("SCHED_API_V1_SUNSET", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
 

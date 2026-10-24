@@ -47,13 +47,15 @@ def _bearer(token: str) -> dict:
 @pytest.fixture
 def seed():
     version = TimetableVersion.objects.create(
-        semester="TOK-TERM", department="TOK", state="published"
+        semester="TOK-TERM", department="TOK", state="draft"
     )
     for i in range(3):
         Assignment.objects.create(
             version=version, session_id=f"TOK-S{i}", day=i % 5, start="09:00",
             end="10:00", room_id="TOK-R1",
         )
+    # D2 model guard: rows must exist before the version is published
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     TimetableVersion.objects.create(
         semester="TOK-DRAFT", department="TOK", state="draft"
     )
@@ -259,7 +261,8 @@ def test_every_endpoint_declares_its_scopes():
                 assert required, f"{path} declares no scopes"
                 declared[path] = required
     assert declared, "no operations found — the introspection broke, not the API"
-    assert len(declared) == 4, f"a /api/ view exists that this test cannot see: {sorted(declared)}"
+    # 4 original endpoints + 2 rules endpoints (P1.9)
+    assert len(declared) == 6, f"a /api/ view exists that this test cannot see: {sorted(declared)}"
     for path in ("/v1/versions", "/v1/versions/{semester}/{department}/assignments"):
         assert declared[path] == (SCOPE_READ,)
     for path in ("/v2/versions", "/v2/versions/{semester}/{department}/assignments"):

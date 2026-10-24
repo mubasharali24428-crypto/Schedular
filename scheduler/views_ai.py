@@ -23,12 +23,19 @@ from ai.prompts import system_prompt as get_system_prompt
 from django.contrib.auth.decorators import login_required
 from django.urls import path
 from ai.errors import server_error
+from scheduler.security import require_write_role  # P1.7: AI mutations are write-role only
 
 
 @login_required
 @require_POST
+@require_write_role
 def ai_assistant(request: HttpRequest) -> HttpResponse:
-    """AI tool execution endpoint (the assistant page was removed, F-23)."""
+    """AI tool execution endpoint (the assistant page was removed, F-23).
+
+    P1.7: gated on WRITE_ROLES in the view itself — `login_required` only
+    proves identity, and every action under `handle_tool_execution` (tool
+    execution, advanced tools, proposal review) is a scheduling mutation the
+    locked domain rule reserves for Admin/HR (HODs included)."""
     return handle_tool_execution(request)
 
 

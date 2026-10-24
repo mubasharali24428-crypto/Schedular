@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import uuid
 
 from django import forms
 from django.conf import settings as dj_settings
@@ -635,22 +636,36 @@ def _versions(state: str, user=None) -> list:
 
 
 def _version_row(version) -> dict:
+    # `updated_at` feeds the publish button's expected-version check (P1.1);
+    # `publish_key` is a per-render idempotency key, so a double-clicked or
+    # retried Publish POST replays instead of re-solving and re-publishing.
     return {"id": version.pk, "type": "version", "name": f"{version.semester}/{version.department}",
             "details": version.created_at.strftime("%Y-%m-%d %H:%M") if version.created_at else "—",
-            "status": version.state}
+            "status": version.state,
+            "updated_at": version.updated_at.isoformat() if version.updated_at else "",
+            "publish_key": uuid.uuid4().hex}
 
 
 def publish_version(request, pk: int):
     """Publish, superseding the previous version for this term by ARCHIVING it.
 
-    The write, the two invariants around it (D2: a non-draft is never re-solved;
-    supersede-by-archive-never-delete) and the fix-#20 concurrency handling are
-    documented where they now live: `scheduler/services.py::publish_version`.
+    The write, the transaction boundary around it (state transition, idempotency
+    key, expected-version check, durable publish event, post-commit webhook) and
+    the fix-#20 concurrency handling are documented where they live:
+    `scheduler/services.py::publish_version`. This view adds the request shape:
+    `expected_updated_at` (hidden field stamped at render) and the
+    `Idempotency-Key` header (or `idempotency_key` field).
     """
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
+    key = (request.headers.get("Idempotency-Key")
+           or request.POST.get("idempotency_key") or "").strip() or None
     try:
-        version, placed, conflicts, how = services.publish_version(pk)
+        version, placed, conflicts, how = services.publish_version(
+            pk,
+            expected_updated_at=request.POST.get("expected_updated_at") or None,
+            idempotency_key=key,
+        )
     except services.PublishConflict:
         # unique_published_per_term fired: a concurrent publish won and the
         # service's atomic block has already rolled back, so nothing is
@@ -663,14 +678,51 @@ def publish_version(request, pk: int):
             response["HX-Redirect"] = reverse("ui:publish_page")
             return response
         return redirect("ui:publish_page")
+    except services.VersionConflict:
+        # The draft changed since this page rendered (expected-version check).
+        # Reload, review the current snapshot, then publish.
+        messages.error(request, "This draft changed since the page loaded — reload, "
+                                "review, then publish again.")
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("ui:publish_page")
+            return response
+        return redirect("ui:publish_page")
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
+    except services.DomainError as exc:
+        # Pre-publish validation refused (or the row is not a draft). Nothing
+        # was published; the wording is the bare domain list.
+        messages.error(request, f"Not published — {exc}")
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("ui:publish_page")
+            return response
+        return redirect("ui:publish_page")
     _maybe_notify(request, "NOTIFY_ON_PUBLISH",
                   lambda to: notify_publish(f"{version.semester}/{version.department}", to))
-    messages.success(request, f"{version.semester}/{version.department} published (ERP reads published only).")
+    messages.success(request, f"{version.semester}/{version.department} published "
+                              f"({placed} placed, {conflicts} conflicts — {how}).")
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
     return response
+
+
+def validate_draft_page(request, pk: int):
+    """P1.3 — Validate Draft: snapshot integrity for one version, read-only.
+
+    Same department scope as the publish page's listing: a version a caller
+    cannot see is a 404 (hide-don't-confirm), not a validation report.
+    """
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    scope = _department_scope(getattr(request, "user", None))
+    if scope is not None and scope != (version.department or ""):
+        raise Http404("No TimetableVersion matches the given query.")
+    result = services.validate_draft(version)
+    audit("validate_draft", "TimetableVersion", pk,
+          f"{len(result['hard'])} hard, {len(result['warnings'])} warnings")
+    return render(request, "partials/publish_validate.html",
+                  {"version": version, "result": result, "can_write": _can_write(request)})
 
 
 def archive_version(request, pk: int):
@@ -687,7 +739,18 @@ def archive_version(request, pk: int):
 
 
 def export_page(request):
-    return render(request, "export.html", {"can_write": _can_write(request)})
+    # P1.4 + audit: the version selector is a department-scoped read like the
+    # publish page — a version's name is "<semester>/<department>", so an
+    # unfiltered list would let one department see (and export) another's
+    # snapshots. Unrestricted scope (admin/staff) sees every row.
+    scope = _department_scope(getattr(request, "user", None))
+    queryset = TimetableVersion.objects.order_by("-id")
+    if scope is not None:
+        queryset = queryset.filter(department=scope) if scope else queryset.none()
+    versions = [{"id": v.pk, "label": f"{v.semester}/{v.department}", "state": v.state}
+                for v in queryset]
+    return render(request, "export.html", {"can_write": _can_write(request),
+                                           "export_versions": versions})
 
 
 _solver_request_from_db = solver_request_from_db  # A1's single implementation
@@ -708,7 +771,8 @@ def _published_label(semester: str | None = None, department: str | None = None)
     return f"{latest.semester}/{latest.department}" if latest else "draft"
 
 
-def _saved_assignments(semester: str | None = None, department: str | None = None) -> tuple[str, list] | tuple[None, None]:
+def _saved_assignments(semester: str | None = None, department: str | None = None,
+                       version_pk: int | None = None) -> tuple[str | None, list | None]:
     """The published version's persisted rows, or (None, None) when nothing is saved.
 
     Exports prefer the snapshot: publishing solved and stored the rows, so the
@@ -717,13 +781,26 @@ def _saved_assignments(semester: str | None = None, department: str | None = Non
 
     P30: (semester, department) scopes to that term's published version so a
     dual-published DB exports each dept's own snapshot; no args = global-latest
-    (today's behavior). The export page has no version-picker UI yet (P23b/A3
-    backlog), so it calls this unscoped — documented fallback, not a bug.
+    (today's behavior).
+
+    P1.4: `version_pk` pins the export to ONE version row — the export page's
+    version selector. A non-published pin (draft/archived) is allowed but the
+    label says DRAFT, so a draft export can never be mistaken for the published
+    snapshot. An unknown pk falls through to the default resolution.
     """
-    published = _published_version(semester, department)
-    if published is None:
-        return None, None
-    label = f"{published.semester}/{published.department}"
+    if version_pk is not None:
+        published = (TimetableVersion.objects.filter(pk=version_pk)
+                     .prefetch_related("assignments").first())
+        if published is None:
+            return None, None
+        label = f"{published.semester}/{published.department}"
+        if published.state != "published":
+            label += " (DRAFT)"
+    else:
+        published = _published_version(semester, department)
+        if published is None:
+            return None, None
+        label = f"{published.semester}/{published.department}"
     # Solver-shaped rows: export/build.py's `build()` expects exactly these keys.
     rows = [
         {"session_id": a.session_id, "day": a.day, "start": a.start, "end": a.end,
@@ -731,6 +808,56 @@ def _saved_assignments(semester: str | None = None, department: str | None = Non
         for a in published.assignments.all()
     ]
     return label, rows
+
+
+def _export_version_pk(request) -> int | None:
+    """The `?version=` pin from the export page's selector, or None.
+
+    Audit (P1.4): the pin is also an authorization boundary — exporting a
+    pinned version is a department-scoped read, so a pin pointing at another
+    department's version is a 404 (fail closed), never that snapshot's rows.
+    Unrestricted scope (admin/staff) may pin anything. All six export views
+    resolve the pin through here, so the check holds for every one of them.
+    """
+    raw = (request.GET.get("version") or "").strip()
+    try:
+        pk = int(raw) if raw else None
+    except ValueError:
+        raise Http404("No TimetableVersion matches the given query.") from None
+    if pk is not None:
+        scope = _department_scope(getattr(request, "user", None))
+        department = (TimetableVersion.objects.filter(pk=pk)
+                      .values_list("department", flat=True).first())
+        if department is None or (scope is not None and (not scope or department != scope)):
+            raise Http404("No TimetableVersion matches the given query.")
+    return pk
+
+
+def _export_saved_assignments(request):
+    """Apply the same read scope to pinned and default exports."""
+    pk = _export_version_pk(request)
+    scope = _department_scope(getattr(request, "user", None))
+    if scope == "":
+        return None, None
+    label, rows = _saved_assignments(department=scope, version_pk=pk)
+    if scope is not None and rows is not None:
+        # Existing publications may contain a whole-institution solve. A
+        # version's department alone must not expose another faculty's rows.
+        visible = set(services.visible_sessions(request.user).values_list("code", flat=True))
+        rows = [row for row in rows if row["session_id"] in visible]
+    return label, rows
+
+
+def _export_solver_request(request):
+    """The draft fallback must obey the caller's department too."""
+    scope = _department_scope(getattr(request, "user", None))
+    if scope == "":
+        return {"sessions": [], "rooms": [], "change_requests": []}
+    payload = _solver_request_from_db()
+    if scope is not None:
+        visible = set(services.visible_sessions(request.user).values_list("code", flat=True))
+        payload["sessions"] = [row for row in payload["sessions"] if row["id"] in visible]
+    return payload
 
 
 GRID_DAY_START_MIN = 8 * 60  # mirrors solver/grid.py DAY_START_MIN (data, not import)
@@ -790,9 +917,9 @@ def timetable_grid(request):
 
 
 def export_csv(request):
-    """Real CSV download: the published version's saved rows when one exists,
-    otherwise a fresh solve of the current DB state (labelled draft)."""
-    label, saved = _saved_assignments()
+    """Real CSV download: the pinned/published version's saved rows when one
+    exists, otherwise a fresh solve of the current DB state (labelled draft)."""
+    label, saved = _export_saved_assignments(request)
     if label is not None:
         audit("export", "TimetableVersion", label, f"{len(saved)} saved rows")
         response = HttpResponse(export_to_csv(saved, version=label), content_type="text/csv")
@@ -801,7 +928,7 @@ def export_csv(request):
 
     from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
 
-    payload = _solver_request_from_db()
+    payload = _export_solver_request(request)
     if not payload["sessions"]:
         return render(request, "partials/export_output.html", {
             "format": "CSV", "rows": 0, "version": "draft",
@@ -817,7 +944,7 @@ def export_csv(request):
 def export_pdf(request):
     """Print-ready HTML timetable from the saved published rows (browser prints
     it to PDF; a binary writer would need an A0 library sign-off)."""
-    label, saved = _saved_assignments()
+    label, saved = _export_saved_assignments(request)
     if label is None:
         return render(request, "partials/export_output.html", {
             "format": "PDF", "rows": 0, "version": "draft",
@@ -831,7 +958,7 @@ def export_pdf(request):
 
 def export_ics(request):
     """RFC 5545 calendar feed from the saved published rows (weekly recurring)."""
-    label, saved = _saved_assignments()
+    label, saved = _export_saved_assignments(request)
     if label is None:
         return render(request, "partials/export_output.html", {
             "format": "ICS", "rows": 0, "version": "draft",
@@ -877,8 +1004,8 @@ def _enrich_rows(rows: list) -> list:
 
 
 def export_pdf_enhanced(request):
-    """Enhanced professional PDF export with analytics."""
-    label, saved = _saved_assignments()
+    """Enhanced professional PDF export with analytics (P1.4: honours ?version=)."""
+    label, saved = _export_saved_assignments(request)
     if label is None:
         return render(request, "partials/export_output.html", {
             "format": "PDF", "rows": 0, "version": "draft",
@@ -913,8 +1040,9 @@ def export_pdf_enhanced(request):
 
 
 def export_pdf_download(request):
-    """Direct HTML-to-PDF download via print (browser handles conversion)."""
-    label, saved = _saved_assignments()
+    """Direct HTML-to-PDF download via print (browser handles conversion).
+    P1.4: honours ?version= like the other exports."""
+    label, saved = _export_saved_assignments(request)
     if label is None:
         return render(request, "partials/export_output.html", {
             "format": "PDF", "rows": 0, "version": "draft",
@@ -931,10 +1059,10 @@ def export_pdf_download(request):
 
 def export_enhanced_csv(request):
     """Enhanced CSV export with additional columns."""
-    label, saved = _saved_assignments()
+    label, saved = _export_saved_assignments(request)
     if label is None:
         from solver.engine import solve_current
-        payload = _solver_request_from_db()
+        payload = _export_solver_request(request)
         if not payload["sessions"]:
             return render(request, "partials/export_output.html", {
                 "format": "CSV", "rows": 0, "version": "draft",
@@ -960,10 +1088,12 @@ RESCHEDULE_KINDS = (
     ("room_unavailable", "Room unavailable"),
     ("equipment_failure", "Equipment failure"),
     ("instructor_absent", "Instructor absent"),
+    ("extra_class", "Extra class (place a new session)"),
 )
-# extra_class is solver-supported (spec §2.2) but deliberately not in the form yet:
-# applying one stores rows for a session with no DB row behind it (phantom on export).
-# S11 backlog: create the Session row at apply time, then add the kind to the form.
+# P1.5: extra_class is end-to-end now — the form collects the Session-shaped
+# payload the solver contract wants, apply persists it as its own
+# DisruptionEvent.event_type, and the placed block ships in the repaired draft
+# snapshot (so exports carry it like any other row).
 
 
 def _published_for_repair():
@@ -1001,7 +1131,33 @@ def _events_from_form(form) -> list:
             "day": day,
             "allow_day_move": form.get("allow_day_move") == "on",
         }]
+    if kind == "extra_class":
+        return [{
+            "kind": kind,
+            "session": {
+                "id": (form.get("extra_code") or "").strip(),
+                "course": (form.get("extra_course") or "").strip(),
+                "teacher_id": (form.get("extra_teacher") or "").strip(),
+                "duration_min": _extra_int(form, "extra_duration"),
+                "is_merged": False,
+                "section_ids": [s.strip() for s in (form.get("extra_sections") or "").split(",") if s.strip()],
+                "combined_strength": _extra_int(form, "extra_strength"),
+                "required_room_type": (form.get("extra_room_type") or "").strip() or None,
+            },
+        }]
     raise ValueError(f"unknown disruption kind {kind!r}")
+
+
+def _extra_int(form, name: str) -> int:
+    """Positive int from an extra-class form field; ValueError names the field."""
+    raw = (form.get(name) or "").strip()
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name.removeprefix('extra_')} must be a number") from None
+    if value <= 0:
+        raise ValueError(f"{name.removeprefix('extra_')} must be a positive number")
+    return value
 
 
 def _display_changes(plan: dict) -> list:
