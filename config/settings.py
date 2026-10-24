@@ -412,12 +412,6 @@ LOGOUT_REDIRECT_URL = "login"
 # Access gate: enforced in production, off while DEBUG so the pilot/dev loop
 # and the existing suite behave exactly as before. Env can force either way.
 SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
-# Read-only maintenance mode (4.10): unsafe methods get 503, health/exports/
-# login stay up. Read per-request so flipping the env + restart takes effect.
-SCHED_READ_ONLY = _env_bool("SCHED_READ_ONLY", False)
-# External audit anchor file (4.8): where anchor_audit appends the chain head.
-# Empty = <BASE_DIR>/var/audit_anchor.jsonl.
-SCHED_AUDIT_ANCHOR_PATH = _env("SCHED_AUDIT_ANCHOR_PATH", "")
 # Published-read API v1 (P49 A0 wiring): bearer token for ERP callers.
 # Empty default = fail-closed (every API request 401s until configured).
 SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
