@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Draft #{{ version.pk }} — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between flex-wrap gap-2 mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Draft editor — {{ version.semester }}/{{ version.department }}</h1>
+  <a class="btn btn-outline text-sm" href="{% url 'ui:publish_page' %}">← Publish</a>
+</div>
+
+{% include "partials/draft_grid.html" %}
+
+{% if can_write %}
+<script>
+  // 3.3 drag-drop: one delegated listener set survives every fragment swap —
+  // the fragment (#draft-grid-root) is replaced wholesale after each POST.
+  (function () {
+    var payload = null;
+    document.addEventListener("dragstart", function (event) {
+      var block = event.target.closest(".wg-block");
+      if (!block) return;
+      payload = {
+        session_id: block.dataset.sessionId,
+        part_index: block.dataset.partIndex || "",
+      };
+      event.dataTransfer.setData("text/plain", block.dataset.sessionId);
+      block.classList.add("wg-dragging");
+    });
+    document.addEventListener("dragend", function () {
+      document.querySelectorAll(".wg-dragging").forEach(function (el) { el.classList.remove("wg-dragging"); });
+      payload = null;
+    });
+    document.addEventListener("dragover", function (event) {
+      if (event.target.closest(".wg-drop")) event.preventDefault();
+    });
+    document.addEventListener("drop", function (event) {
+      var cell = event.target.closest(".wg-drop");
+      if (!cell || !payload) return;
+      event.preventDefault();
+      var form = new FormData();
+      form.append("session_id", payload.session_id);
+      form.append("part_index", payload.part_index);
+      form.append("to_day", cell.dataset.day);
+      form.append("to_start", cell.dataset.start);
+      form.append("expected_updated_at", document.getElementById("draft-grid-root").dataset.revision);
+      form.append("csrfmiddlewaretoken", document.querySelector("[name=csrfmiddlewaretoken]").value);
+      fetch(cell.closest(".weekgrid").dataset.moveUrl, { method: "POST", body: form })
+        .then(function (response) {
+          if (!response.ok) throw new Error("Move failed. Reload the page and try again.");
+          return response.text();
+        })
+        .then(function (html) {
+          var root = document.getElementById("draft-grid-root");
+          var holder = document.createElement("div");
+          holder.innerHTML = html;
+          if (!holder.firstElementChild || holder.firstElementChild.id !== "draft-grid-root") {
+            throw new Error("Your session changed. Reload the page before editing.");
+          }
+          root.replaceWith(holder.firstElementChild);
+        }).catch(function (error) { window.alert(error.message); });
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

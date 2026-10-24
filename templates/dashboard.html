@@ -66,4 +66,23 @@
   </div>
 </div>
 {% endif %}
+
+{% if waste.version and waste.rows %}
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="text-lg font-medium">Capacity waste (3.8)</h3>
+    <span class="text-sm text-gray-500">{{ waste.total }} empty seats across the published snapshot</span>
+  </div>
+  <div class="heat-rows">
+    {% for row in waste.rows %}
+    <div class="heat-row">
+      <span class="heat-room">{{ row.session_id }} @ {{ row.room_id }}</span>
+      <span class="heat-track"><span class="heat-fill heat-fill-waste" style="width: {{ row.capacity }}%;"></span></span>
+      <span class="heat-pct">{{ row.strength }}/{{ row.capacity }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="text-sm mt-2" style="color: var(--text-muted)">Turn this into a solve objective with the waste_strength weight on a draft's grid editor.</p>
+</div>
+{% endif %}
 {% endblock %}

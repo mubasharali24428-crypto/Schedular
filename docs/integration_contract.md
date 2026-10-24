@@ -44,3 +44,26 @@
 
 - Draft/archived reads (published-only everywhere); internal helpers (`_saved_assignments`, `published_version`); email subjects; audit contents.
 - Lab-window provenance: rows circulating here may carry MOCK-prefilled timings (data, never official) — runtimes, not this contract, carry official timings when they arrive.
+
+## Phase 3 internal solver additions (owner-authorized, 2026-10-24)
+
+The public solve signature and result remain unchanged. Optional input fields
+default to no additional constraints: room `features`, session
+`required_features` (hard in both engines), and teacher `prefer`/`avoid` windows
+(`{day: 0..6, start: HH:MM, end: HH:MM}`). Substituted assignment rows retain
+their `substitute_teacher` through repairs; replacement teachers must be qualified
+and free for the entire block, and absent teachers cannot act as substitutes.
+
+Partial re-solves pass `fixed_assignments` alongside the target sessions. Each
+fixed reservation contains `{day, start, end, room_id, teacher_id?, section_ids[]}`;
+its room, effective teacher and sections remain busy in both engines. These
+reservations are not emitted as newly solved rows, and the stored original rows
+are preserved. Missing reservations default to an empty list, retaining the
+historical full-solve behavior and goldens.
+
+Profiles are isolated per execution context. New waste, room-change, buffer and
+availability soft terms apply to the default heuristic engine; the opt-in CP-SAT
+objective still applies only its historical home preference. Hard room features
+and fixed reservations apply to both engines. Draft weight changes and moves
+advance the publication revision and serialize with publication under the same
+parent row lock.

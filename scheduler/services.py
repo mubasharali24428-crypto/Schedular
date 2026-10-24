@@ -41,6 +41,7 @@ import hashlib
 import hmac
 import io
 import ipaddress
+import json
 import os
 import secrets
 import tempfile
@@ -59,7 +60,7 @@ from django.utils import timezone
 
 from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
 from scheduler import crypto, notify
-from scheduler.assignments_api import solve_and_store
+from scheduler.assignments_api import solve_and_store, solver_request_from_db
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_recurrence import (
     DEFAULT_TIMEZONE,
@@ -70,7 +71,9 @@ from scheduler.models_recurrence import (
 )
 from scheduler.logfields import request_id
 from scheduler.models_audit import AuditLog, audit_entry
+from scheduler.models_assignments import Assignment
 from scheduler.models_llm import PROVIDERS, LLMCredential
+from scheduler.models_power import TeacherAvailability, TeacherSkill
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_publish import PublishEvent, WebhookDelivery
@@ -80,7 +83,9 @@ from scheduler.models_notify import (
     NotificationPreference,
     WebhookEndpoint,
 )
-from scheduler.models_assignments import PublishedImmutableError, SnapshotVersionConflict
+from scheduler.models_assignments import (
+    PublishedImmutableError, SnapshotVersionConflict, touch_assignment_versions,
+)
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import apply as _reschedule_apply
 from scheduler.rules_api import validate_session, validate_window
@@ -375,7 +380,7 @@ def insert_session(code_factory=None, **fields) -> Session:
 
 def create_session(*, course, duration_min, section_ids, is_merged=False, combined_strength=0,
                    required_room_type=None, windows_group=None, user=None, dept=None,
-                   code_factory=None) -> Session:
+                   code_factory=None, required_features=None) -> Session:
     """Validate, stamp `dept` and store one Session.
 
     `duration_min`/`combined_strength` arrive already parsed (the view turns form
@@ -412,6 +417,7 @@ def create_session(*, course, duration_min, section_ids, is_merged=False, combin
         required_room_type=required_room_type,
         windows_group=windows_group,
         dept=stamped,
+        required_features=_clean_features(required_features),
     )
     audit("create", "Session", session.pk, f"{session.code} {session.course}")
     return session
@@ -428,7 +434,7 @@ def delete_session(pk) -> str:
 # --- rooms --------------------------------------------------------------------
 
 
-def create_room(*, code, capacity, room_type="theory", home_dept="—") -> tuple[Room, bool]:
+def create_room(*, code, capacity, room_type="theory", home_dept="—", features=None) -> tuple[Room, bool]:
     """Get-or-create a Room by code. Returns `(room, created)`.
 
     Idempotent on purpose: the form is idempotent, so a double submit reports
@@ -445,10 +451,25 @@ def create_room(*, code, capacity, room_type="theory", home_dept="—") -> tuple
         raise DomainError(errors)  # every reason at once, as the form always showed
     room, created = Room.objects.get_or_create(
         code=code,
-        defaults={"capacity": capacity, "type": room_type, "home_dept": home_dept or "—"},
+        defaults={"capacity": capacity, "type": room_type, "home_dept": home_dept or "—",
+                  "features": _clean_features(features)},
     )
     audit("create" if created else "noop", "Room", room.pk, room.code)
     return room, created
+
+
+def _clean_features(features) -> list:
+    """Trimmed, deduped equipment tags; junk entries dropped silently (form data)."""
+    return sorted({f.strip() for f in (features or []) if isinstance(f, str) and f.strip()})
+
+
+def set_room_features(user, pk, features) -> Room:
+    """Replace a room's equipment tags (3.7) — the tags the solver now enforces."""
+    room = _get(Room, pk)
+    room.features = _clean_features(features)
+    room.save(update_fields=["features"])
+    audit("features", "Room", room.pk, f"{room.code}: {', '.join(room.features) or 'none'}")
+    return room
 
 
 def delete_room(pk) -> str:
@@ -675,6 +696,7 @@ def validate_draft(version: TimetableVersion) -> dict:
     rows = list(version.assignments.all())
     known_sessions = {session.code: session for session in Session.objects.all()}
     known_rooms = dict(Room.objects.values_list("code", "capacity"))
+    room_features = dict(Room.objects.values_list("code", "features"))
 
     for row in rows:
         if row.session_id not in known_sessions:
@@ -721,6 +743,13 @@ def validate_draft(version: TimetableVersion) -> dict:
             hard.append(f"assignment for {row.session_id!r} has an invalid day or time slot")
             continue
         session = known_sessions[row.session_id]
+        needed = session.required_features or []
+        available = room_features.get(row.room_id) or []
+        if (not isinstance(needed, list) or not isinstance(available, list)
+                or any(not isinstance(feature, str) for feature in needed + available)):
+            hard.append(f"session {row.session_id!r} or room {row.room_id!r} has invalid features")
+        elif not set(needed) <= set(available):
+            hard.append(f"session {row.session_id!r} requires missing room features in {row.room_id!r}")
         resources = [("room", row.room_id), ("session", row.session_id)]
         teacher = row.substitute_teacher or session.teacher
         if teacher:
@@ -1443,21 +1472,27 @@ def archive_version(pk) -> TimetableVersion:
 # --- disruption repair --------------------------------------------------------
 
 
-def apply_reschedule(events: list, created_by: str = "admin") -> tuple[TimetableVersion, dict]:
+def apply_reschedule(events: list, created_by: str = "admin",
+                     substitutes: dict | None = None) -> tuple[TimetableVersion, dict]:
     """Apply previewed disruption events -> a NEW draft. Returns `(draft, stats)`.
 
     Never publishes and never touches a published row: the repaired snapshot lands
     under a fresh draft and publishing stays the guarded step (D2). Conflicts do
     not block — a draft is reviewable.
 
+    `substitutes` (3.2) maps session_id -> chosen substitute; reschedule_api
+    qualification-gates every name against TeacherSkill before the planner runs.
+
     Propagates `RescheduleError` / `ContractError` / `ValueError` from the planner
     rather than rewrapping them: those are already domain exceptions carrying the
     wording the caller shows, and rewrapping would put this module in the middle of
     a message it does not own.
     """
-    draft, stats = _reschedule_apply(events, created_by=created_by)
+    draft, stats = _reschedule_apply(events, created_by=created_by, substitutes=substitutes)
+    covered = len(substitutes or {})
     audit("reschedule_apply", "TimetableVersion", draft.pk,
-          f"{stats['changed']} of {stats['total']} blocks changed")
+          f"{stats['changed']} of {stats['total']} blocks changed"
+          + (f", {covered} substituted" if covered else ""))
     return draft, stats
 
 
@@ -2018,3 +2053,423 @@ def delete_event(pk) -> str:
     audit("delete", "TermEvent", event.code, note)
     event.delete()
     return note
+
+
+# --- Phase 3 scheduling power tools -------------------------------------------
+# 3.1 skills matrix, 3.2 substitute flow, 3.4/3.5 weights + profiles,
+# 3.3 drag-drop draft editing, 3.6 scoped re-solve, 3.8 waste, 3.9 availability,
+# 3.10 what-if compare. All read paths are plain queries; every mutation audits.
+
+# 3.5: named presets the weight editor buttons fill in. "balanced" is the
+# pinned default; every other preset differs from it only in the keys it lists.
+SOLVER_PROFILES = {
+    "balanced": {},
+    "compact_teacher_day": {"gap_strength": 4.0},
+    "minimize_room_moves": {"room_moves_strength": 4.0},
+    "fit_room_size": {"waste_strength": 2.0},
+}
+
+WEIGHT_EXPLANATIONS = (
+    ("home_strength", "Keep sessions in the department's own rooms (5 penalty points per session seated elsewhere)."),
+    ("gap_strength", "Compact teacher/section days (2 points per idle half-hour between blocks)."),
+    ("room_moves_strength", "Avoid same-day room switches between a teacher's consecutive blocks (5 points each)."),
+    ("waste_strength", "Discourage oversized rooms (1 point per 10 empty seats)."),
+    ("teacher_buffer_min", "Minimum minutes between a teacher's consecutive blocks (8 points per violation)."),
+)
+
+
+def qualified_teachers(course: str) -> list[str]:
+    """Teachers holding the skill for `course` (3.1) — the 3.2 gate list."""
+    if not course:
+        return []
+    return sorted(TeacherSkill.objects.filter(course=course).values_list("teacher", flat=True))
+
+
+def power_teacher_names(user) -> set[str] | None:
+    """Names visible in skills/availability; None means the administrator's global view."""
+    scope = department_scope(user)
+    if scope is None:
+        return None
+    if not scope:
+        return set()
+    if role_of(user) == "teacher":
+        return set(teacher_names(user))
+    profiles = AppUser.objects.filter(department=scope).select_related("user")
+    names = set(Session.objects.filter(dept=scope).exclude(teacher__isnull=True)
+                .exclude(teacher="").values_list("teacher", flat=True))
+    for profile in profiles:
+        names.add(profile.name)
+        if profile.user_id:
+            names.add(profile.user.get_username())
+    # Ambiguous names shared with another department fail closed.
+    names.difference_update(Session.objects.exclude(dept=scope).exclude(dept__isnull=True)
+                            .exclude(dept="").values_list("teacher", flat=True))
+    names.difference_update(AppUser.objects.exclude(department=scope).exclude(department="")
+                            .values_list("name", flat=True))
+    return names - {"", None}
+
+
+def _require_power_teacher(user, teacher: str) -> None:
+    if user is None:  # internal service callers; HTTP callers always supply their user
+        return
+    names = power_teacher_names(user)
+    if names is not None and teacher not in names:
+        raise DomainError(["teacher is not visible to this caller"])
+
+
+def set_skill(user, teacher: str, course: str, on: bool) -> None:
+    """Add or remove one (teacher, course) qualification (3.1). Audited."""
+    teacher = (teacher or "").strip()
+    course = (course or "").strip()
+    if not teacher or not course:
+        raise DomainError(["teacher and course are both required"])
+    _require_power_teacher(user, teacher)
+    if on:
+        skill, created = TeacherSkill.objects.get_or_create(teacher=teacher, course=course)
+        if created:
+            audit("create", "TeacherSkill", skill.pk, f"{teacher} teaches {course}")
+    else:
+        deleted, _ = TeacherSkill.objects.filter(teacher=teacher, course=course).delete()
+        if deleted:
+            audit("delete", "TeacherSkill", f"{teacher}/{course}", f"{teacher} no longer teaches {course}")
+
+
+def skills_audit(version: TimetableVersion | None = None, *, user=None) -> dict:
+    """Check a snapshot's assignments against the skills matrix (3.1).
+
+    Default snapshot: the latest published version. Rows where the teacher is
+    unset or unknown to the matrix are reported, not hidden — the point of the
+    page is to show where the matrix is silent. Returns
+    `{"rows": [...], "unqualified": int, "total": int}`.
+    """
+    if version is None:
+        versions = TimetableVersion.objects.filter(state="published")
+        if user is not None and department_scope(user) is not None:
+            versions = versions.filter(department=department_scope(user))
+        version = versions.order_by("-id").first()
+    courses = dict(Session.objects.values_list("code", "course"))
+    skills = set(TeacherSkill.objects.values_list("teacher", "course"))
+    rows = []
+    unqualified = 0
+    for row in (version.assignments.select_related("version").all() if version else []):
+        if user is not None and department_scope(user) is not None:
+            if not visible_sessions(user).filter(code=row.session_id).exists():
+                continue
+        course = courses.get(row.session_id, "")
+        teacher = row.substitute_teacher or ""
+        has_teacher = bool(Session.objects.filter(code=row.session_id).exclude(teacher__isnull=True)
+                           .exclude(teacher="").values_list("pk", flat=True))
+        if not teacher and has_teacher:
+            teacher = Session.objects.filter(code=row.session_id).values_list("teacher", flat=True).first() or ""
+        qualified = bool(teacher) and (teacher, course) in skills
+        unqualified += 0 if qualified else 1
+        rows.append({"session_id": row.session_id, "course": course, "teacher": teacher,
+                     "substitute": bool(row.substitute_teacher), "qualified": qualified})
+    return {"rows": rows, "unqualified": unqualified, "total": len(rows)}
+
+
+def substitute_suggestions(events: list, plan: dict) -> list[dict]:
+    """Qualified, free-at-that-slot teachers for every unplaced absent block (3.2).
+
+    Reads the plan's `unplaced` change entries: the block's ORIGINAL slot comes
+    from the entry's `from` field, candidates from TeacherSkill for the
+    session's course, and `free` means no overlap with any placed block of
+    that candidate across the whole repaired week (open-slot capacity).
+    """
+    courses = dict(Session.objects.values_list("code", "course"))
+    teacher_of = {}
+    for session in Session.objects.exclude(teacher__isnull=True).exclude(teacher=""):
+        teacher_of[session.code] = session.teacher
+    skills: dict[str, set] = {}
+    for teacher, course in TeacherSkill.objects.values_list("teacher", "course"):
+        skills.setdefault(course, set()).add(teacher)
+
+    busy: dict[tuple, list] = {}
+    for row in plan.get("assignments", []):
+        teacher = row.get("substitute_teacher") or teacher_of.get(row["session_id"])
+        if teacher:
+            busy.setdefault((teacher, row["day"]), []).append(
+                (minutes(row["start"]), minutes(row["end"])))
+
+    def free(teacher: str, day: int, start: int, end: int) -> bool:
+        return all(end <= s or e <= start for s, e in busy.get((teacher, day), ()))
+
+    suggestions = []
+    unavailable = {(event.get("teacher"), event.get("day")) for event in events
+                   if isinstance(event, dict) and event.get("kind") == "instructor_absent"}
+    for change in plan.get("changes", []):
+        if change.get("action") != "unplaced" or not change.get("from"):
+            continue
+        session_id = change["session_id"]
+        course = courses.get(session_id, "")
+        absent = teacher_of.get(session_id, "")
+        day, start, end = change["from"]["day"], minutes(change["from"]["start"]), minutes(change["from"]["end"])
+        candidates = [
+            {"teacher": teacher, "free": (teacher, day) not in unavailable and free(teacher, day, start, end)}
+            for teacher in sorted(skills.get(course, set()) - {absent})
+        ]
+        candidates.sort(key=lambda c: not c["free"])  # free candidates first
+        suggestions.append({"session_id": session_id, "course": course, "day": day,
+                            "start": change["from"]["start"], "end": change["from"]["end"],
+                            "candidates": candidates})
+    return suggestions
+
+
+def set_version_weights(user, version: TimetableVersion, weights, *, expected_updated_at=None) -> dict:
+    """Validate and store a draft's weights profile (3.4). Audited.
+
+    Fail-loud through solver.soft.validate_weights: a typo'd key reaching the
+    solve silently would make the solve unexplainable. Published versions are
+    immutable (D2) — their weights are what the recorded SolveRun used.
+    """
+    if version.state != "draft":
+        raise DomainError([f"version {version.pk} is {version.state} — weights are editable on drafts only"])
+    from solver.soft import validate_weights
+    try:
+        cleaned = validate_weights(weights or {})
+    except Exception as exc:
+        raise DomainError([str(exc)]) from None
+    using = version._state.db or "default"
+    with transaction.atomic(using=using):
+        current = TimetableVersion.objects.select_for_update().get(pk=version.pk)
+        if current.state != "draft":
+            raise DomainError(["weights are editable on drafts only; reload this version"])
+        if expected_updated_at and current.updated_at.isoformat() != expected_updated_at:
+            raise DomainError(["this draft changed; reload before saving weights"])
+        current.weights = cleaned or None
+        current.save(update_fields=["weights"])
+        touch_assignment_versions([current.pk], using)
+        audit("weights", "TimetableVersion", current.pk,
+              f"profile set to {json.dumps(cleaned, sort_keys=True) if cleaned else 'default (null)'}")
+        version.refresh_from_db(fields=["weights", "updated_at"])
+    return cleaned
+
+
+def compare_versions(a: TimetableVersion, b: TimetableVersion, *, user=None) -> dict:
+    """Two snapshots diffed side by side (3.10).
+
+    Blocks are keyed (session_id, part_index); a same-key different-slot block
+    is a move, a b-only block an addition, an a-only block a removal. Teacher
+    load deltas count each version's blocks per owning teacher.
+    """
+    def keyed(version):
+        return {(row.session_id, row.part_index if row.part_index is not None else -1): row
+                for row in rows(version)}
+
+    visible_codes = (set(visible_sessions(user).values_list("code", flat=True))
+                     if user is not None else None)
+
+    def rows(version):
+        query = version.assignments.all()
+        return query if visible_codes is None else query.filter(session_id__in=visible_codes)
+
+    left, right = keyed(a), keyed(b)
+    courses = dict(Session.objects.values_list("code", "course"))
+    moves, added, removed = [], [], []
+    for key in sorted(set(left) | set(right)):
+        old, new = left.get(key), right.get(key)
+        if old is not None and new is not None:
+            if ((old.day, old.start, old.end, old.room_id, old.substitute_teacher)
+                    != (new.day, new.start, new.end, new.room_id, new.substitute_teacher)):
+                moves.append({
+                    "session_id": key[0], "course": courses.get(key[0], key[0]),
+                    "was": f"{old.day_name()} {old.start}-{old.end} @ {old.room_id}",
+                    "now": f"{new.day_name()} {new.start}-{new.end} @ {new.room_id}",
+                })
+        elif new is not None:
+            added.append({"session_id": key[0], "course": courses.get(key[0], key[0]),
+                          "now": f"{new.day_name()} {new.start}-{new.end} @ {new.room_id}"})
+        else:
+            removed.append({"session_id": key[0], "course": courses.get(key[0], key[0]),
+                            "was": f"{old.day_name()} {old.start}-{old.end} @ {old.room_id}"})
+
+    teacher_of = dict(Session.objects.exclude(teacher__isnull=True).exclude(teacher="")
+                      .values_list("code", "teacher"))
+    load: dict = {}
+    for label, version in (("a", a), ("b", b)):
+        for row in rows(version):
+            teacher = row.substitute_teacher or teacher_of.get(row.session_id, "")
+            load.setdefault(teacher, {"teacher": teacher or "—", "a": 0, "b": 0})[label] += 1
+    deltas = sorted(load.values(), key=lambda entry: (-abs(entry["a"] - entry["b"]), entry["teacher"]))
+    for entry in deltas:
+        entry["delta"] = entry["b"] - entry["a"]
+    return {"moves": moves, "added": added, "removed": removed, "load": deltas,
+            "a_label": f"{a.semester}/{a.department} #{a.pk} ({a.state})",
+            "b_label": f"{b.semester}/{b.department} #{b.pk} ({b.state})"}
+
+
+def check_draft_move(version: TimetableVersion, session_id: str, part_index,
+                     to_day: int, to_start: str, to_room: str) -> tuple[bool, str | None]:
+    """Feasibility of one draft block move, by the solver's own legality code (3.3).
+
+    Builds the same `_State` a solve would (rooms, sessions, all OTHER draft
+    blocks seeded) and asks `can_place` — so drag-drop can never produce a row
+    the solver itself would reject. Returns (ok, None) or (False, reason).
+    """
+    if version.state != "draft":
+        return False, "published snapshots are immutable (D2) — move blocks on a draft"
+    target = _draft_row(version, session_id, part_index)
+    if target is None:
+        return False, "no such block in this draft"
+    if isinstance(to_day, bool) or not isinstance(to_day, int) or not 0 <= to_day <= 6:
+        return False, "day must be 0-6"
+    room = Room.objects.filter(code=to_room).first()
+    if room is None:
+        return False, f"unknown room {to_room!r}"
+    session_row = Session.objects.filter(code=session_id).first()
+    if session_row is None:
+        return False, f"unknown session {session_id!r}"
+    start = minutes(to_start)
+    if start is None or start % 30 or start < 8 * 60:
+        return False, f"start {to_start!r} is off the 08:00-18:00 half-hour grid"
+    if to_start != f"{start // 60:02d}:{start % 60:02d}":
+        return False, "start must use HH:MM"
+    duration = minutes(target.end) - minutes(target.start)
+    end = start + duration
+    if end > 18 * 60:
+        return False, f"{to_start}+{duration}min runs past 18:00"
+
+    from solver.solver import _State
+    from solver.types import normalize_request
+
+    payload = normalize_request(solver_request_from_db())
+    sessions = {s["id"]: s for s in payload["sessions"]}
+    state = _State(payload)
+    for row in version.assignments.all():
+        if row.pk == target.pk:
+            continue
+        if target.part_index is not None and row.session_id == target.session_id and row.day == to_day:
+            return False, "split parts must stay on distinct days"
+        other = sessions.get(row.session_id)
+        if other is None:
+            continue
+        other = {**other, "teacher_id": row.substitute_teacher or other.get("teacher_id")}
+        state.add(other, row.day, minutes(row.start), minutes(row.end), row.room_id)
+    candidate = {**sessions[session_id],
+                 "teacher_id": target.substitute_teacher or sessions[session_id].get("teacher_id")}
+    reason = state.can_place(candidate, to_day, start, end, to_room)
+    if reason is not None:
+        return False, f"target slot rejected: {reason}"
+    return True, None
+
+
+@transaction.atomic
+def apply_draft_move(user, version: TimetableVersion, session_id: str, part_index,
+                     to_day: int, to_start: str, to_room: str, *, expected_updated_at=None) -> Assignment:
+    """One audited drag-drop edit on a draft (3.3). Refuses non-drafts via the
+    same feasibility gate the model layer enforces (D2)."""
+    version = TimetableVersion.objects.select_for_update().get(pk=version.pk)
+    if expected_updated_at and version.updated_at.isoformat() != expected_updated_at:
+        raise DomainError(["this draft changed; reload before moving a block"])
+    ok, reason = check_draft_move(version, session_id, part_index, to_day, to_start, to_room)
+    if not ok:
+        raise DomainError([reason or "move rejected"])
+    row = _draft_row(version, session_id, part_index)
+    end = minutes(to_start) + minutes(row.end) - minutes(row.start)
+    note = (f"{session_id} -> {DAY_NAMES[to_day] if 0 <= to_day <= 6 else to_day} "
+            f"{to_start}-{end // 60:02d}:{end % 60:02d} @ {to_room}")
+    row.day = to_day
+    row.start = to_start
+    row.end = f"{end // 60:02d}:{end % 60:02d}"
+    row.room_id = to_room
+    row.save()
+    audit("draft_move", "TimetableVersion", version.pk, note)
+    return row
+
+
+def draft_block(version: TimetableVersion, session_id: str, part_index) -> Assignment | None:
+    """Public read for one draft row (the drag-drop view's target lookup)."""
+    return _draft_row(version, session_id, part_index)
+
+
+def _draft_row(version: TimetableVersion, session_id: str, part_index) -> Assignment | None:
+    """The one draft row a move targets; part_index None matches unsplit blocks."""
+    query = version.assignments.filter(session_id=session_id)
+    query = query.filter(part_index=part_index) if part_index is not None else query.filter(part_index__isnull=True)
+    return query.first()
+
+
+def capacity_waste_report(version: TimetableVersion | None = None, *, top: int = 10) -> dict:
+    """Oversized-room waste for the dashboard heatmap (3.8).
+
+    Waste = empty seats per assignment (room capacity minus the session's
+    strength). Default snapshot: latest published. Returns the worst rows and
+    the seat total — the denominator of "how much room are we heating for
+    nobody".
+    """
+    if version is None:
+        version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if version is None:
+        return {"rows": [], "total": 0, "version": None}
+    strengths = dict(Session.objects.values_list("code", "combined_strength"))
+    capacities = dict(Room.objects.values_list("code", "capacity"))
+    rows = []
+    total = 0
+    for row in version.assignments.all():
+        waste = max(0, capacities.get(row.room_id, 0) - strengths.get(row.session_id, 0))
+        total += waste
+        rows.append({"session_id": row.session_id, "room_id": row.room_id,
+                     "capacity": capacities.get(row.room_id, 0),
+                     "strength": strengths.get(row.session_id, 0), "waste": waste})
+    rows.sort(key=lambda r: (-r["waste"], r["session_id"]))
+    return {"rows": rows[:top], "total": total, "version": version.pk}
+
+
+def set_availability(user, *, teacher: str, day: int, start: str, end: str, kind: str) -> TeacherAvailability:
+    """Add one availability window (3.9). Audited; the unique constraint keeps
+    the matrix clean (a duplicate is a no-op, not an error)."""
+    teacher = (teacher or "").strip()
+    if not teacher:
+        raise DomainError(["teacher is required"])
+    _require_power_teacher(user, teacher)
+    if kind not in ("prefer", "avoid"):
+        raise DomainError(["kind must be prefer or avoid"])
+    if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
+        raise DomainError(["day must be 0-6"])
+    start_min, end_min = minutes(start), minutes(end)
+    if start_min is None or end_min is None or start_min >= end_min:
+        raise DomainError(["start must be an HH:MM before end"])
+    if start_min < 8 * 60 or end_min > 18 * 60 or start_min % 30 or end_min % 30:
+        raise DomainError(["windows sit on the 08:00-18:00 half-hour grid"])
+    window, created = TeacherAvailability.objects.get_or_create(
+        teacher=teacher, day=day, start=start, end=end, kind=kind)
+    if created:
+        audit("create", "TeacherAvailability", window.pk,
+              f"{teacher} {kind}s {DAY_NAMES[day]} {start}-{end}")
+    return window
+
+
+def delete_availability(user, pk: int) -> None:
+    """Remove one availability window (3.9). Audited."""
+    window = _get(TeacherAvailability, pk)
+    _require_power_teacher(user, window.teacher)
+    audit("delete", "TeacherAvailability", pk, str(window))
+    window.delete()
+
+
+def honor_rate(teacher: str, version: TimetableVersion | None = None) -> float | None:
+    """Share of a teacher's published blocks that dodge their avoided windows (3.9).
+
+    None when there is nothing to honor (no avoid rows or no blocks) — the UI
+    hides the line instead of showing a fake 100%.
+    """
+    avoid = list(TeacherAvailability.objects.filter(teacher=teacher, kind="avoid"))
+    if not avoid:
+        return None
+    if version is None:
+        version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if version is None:
+        return None
+    teachers = dict(Session.objects.values_list("code", "teacher"))
+    blocks = [row for row in version.assignments.all()
+              if (row.substitute_teacher or teachers.get(row.session_id)) == teacher]
+    if not blocks:
+        return None
+    dodged = sum(
+        1 for row in blocks
+        if all(row.day != window.day
+               or minutes(row.end) <= minutes(window.start)
+               or minutes(row.start) >= minutes(window.end)
+               for window in avoid)
+    )
+    return round(100 * dodged / len(blocks))

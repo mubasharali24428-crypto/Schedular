@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}Skills — Scheduler{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Teacher qualifications (3.1)</h1>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Published-snapshot audit</h3>
+  {% if audit_total %}
+  <p class="text-sm mb-2">
+    {{ audit_total }} blocks checked ·
+    {% if unqualified %}<span style="color: var(--danger)">{{ unqualified }} unqualified or unmapped</span>
+    {% else %}<span style="color: var(--primary-600)">all qualified</span>{% endif %}
+  </p>
+  <div class="table-scroll">
+  <table class="table text-sm">
+    <thead><tr><th>Session</th><th>Course</th><th>Teacher</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for row in audit_rows %}
+      {% if not row.qualified %}
+      <tr>
+        <td>{{ row.session_id }}</td><td>{{ row.course|default:"—" }}</td>
+        <td>{{ row.teacher|default:"—" }}{% if row.substitute %} (substitute){% endif %}</td>
+        <td><span class="badge badge-conflict">unqualified</span></td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if audit_more %}<p class="text-sm" style="color: var(--text-muted)">…and {{ audit_more }} more rows (all qualified or unmapped).</p>{% endif %}
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">Nothing published yet — the audit checks the latest published snapshot.</p>
+  {% endif %}
+</div>
+
+{% if matrix %}
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Who can teach what</h3>
+  <div class="table-scroll">
+  <table class="table text-sm">
+    <thead>
+      <tr><th>Teacher</th>{% for course in courses %}<th class="text-xs">{{ course|truncatechars:14 }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in matrix %}
+      <tr>
+        <td>{{ row.teacher }}</td>
+        {% for skill in row.skills %}
+        <td>
+          {% if can_write %}
+          <form method="post" action="{% url 'ui:skills_page' %}" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="teacher" value="{{ row.teacher }}">
+            <input type="hidden" name="course" value="{{ skill.course }}">
+            <input type="hidden" name="action" value="{% if skill.held %}off{% else %}on{% endif %}">
+            <button type="submit" class="btn btn-outline text-xs" title="{% if skill.held %}Remove{% else %}Grant{% endif %} {{ skill.course }}">
+              {% if skill.held %}✓{% else %}—{% endif %}
+            </button>
+          </form>
+          {% else %}
+          {% if skill.held %}✓{% else %}—{% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+{% if can_write %}
+<div class="card">
+  <h3 class="font-medium mb-2">Add a qualification</h3>
+  <form method="post" action="{% url 'ui:skills_page' %}" class="flex flex-wrap gap-2 items-end">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="on">
+    <label class="text-sm">Teacher <input name="teacher" class="form-input" list="skill-teachers" required></label>
+    <datalist id="skill-teachers">
+      {% for row in matrix %}<option value="{{ row.teacher }}"></option>{% endfor %}
+    </datalist>
+    <label class="text-sm">Course <input name="course" class="form-input" list="skill-courses" required></label>
+    <datalist id="skill-courses">
+      {% for course in courses %}<option value="{{ course }}"></option>{% endfor %}
+    </datalist>
+    <button class="btn btn-primary" type="submit">Grant</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

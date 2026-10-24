@@ -44,6 +44,7 @@ from scheduler.assignments_api import solver_request_from_db
 from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_notify import NOTIFY_EVENTS, Notification, NotificationPreference
+from scheduler.models_power import TeacherAvailability, TeacherSkill
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
@@ -222,6 +223,7 @@ def dashboard(request):
         "grid": grid,
         "heatmap": heatmap,
         "util_note": util_note,
+        "waste": services.capacity_waste_report(),
     })
 
 
@@ -299,6 +301,7 @@ def sessions(request):
                     combined_strength=strength,
                     required_room_type=request.POST.get("required_room_type") or None,
                     windows_group=request.POST.get("windows_group") or None,
+                    required_features=[part for part in (request.POST.get("required_features") or "").split(",") if part.strip()],
                     # The stamp is the service's decision (department_scope, or the
                     # posted code for an admin), and an unknown code is refused there
                     # before anything is inserted.
@@ -368,6 +371,7 @@ def rooms(request):
                     capacity=capacity,
                     room_type=request.POST.get("type") or "theory",
                     home_dept=request.POST.get("home_dept", "").strip(),
+                    features=[part for part in (request.POST.get("features") or "").split(",") if part.strip()],
                 )
             except services.DomainError as exc:
                 for error in exc.errors:
@@ -873,7 +877,7 @@ GRID_DAY_START_MIN = 8 * 60  # mirrors solver/grid.py DAY_START_MIN (data, not i
 GRID_SLOT_MIN = 30
 
 
-def build_weekgrid(rows: list, courses: dict, room_types: dict) -> dict:
+def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5) -> dict:
     """Solver-shaped assignment rows -> weekgrid partial dict (pure, Mon-Fri).
 
     `courses`: session_id -> course name; `room_types`: room_id -> theory/lab.
@@ -889,7 +893,7 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict) -> dict:
         day = row.get("day")
         start = _minutes(row.get("start"))
         end = _minutes(row.get("end"))
-        if not isinstance(day, int) or day < 0 or day > 4 or start is None or end is None:
+        if not isinstance(day, int) or day < 0 or day >= days or start is None or end is None:
             continue
         slot = (start - GRID_DAY_START_MIN) // GRID_SLOT_MIN
         if slot < 0 or start >= 18 * 60:
@@ -904,10 +908,11 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict) -> dict:
             "subtitle": f"{row.get('start')}-{row.get('end')} · {room_id}",
             "kind": room_types.get(room_id, "theory"),
             "merged": False, "substitute": row.get("substitute_teacher"),
+            "part_index": row.get("part_index"), "room_id": room_id,
             "url": None,
         })
     return {
-        "days": [{"index": d, "name": name} for d, name in enumerate(DAY_NAMES[:5])],
+        "days": [{"index": d, "name": name} for d, name in enumerate(DAY_NAMES[:days])],
         "slots": slots, "blocks": blocks,
     }
 
@@ -1221,6 +1226,11 @@ def reschedule_preview(request):
         if block["session_id"] in changed_ids:
             block["changed"] = True
     context["grid_after"] = grid_after
+    # 3.2: qualified, free-at-that-slot substitute suggestions for every block
+    # the absence left unplaced — the apply form's substitute_<session_id>
+    # selects are built from exactly these.
+    context["substitutes"] = services.substitute_suggestions(
+        _events_from_form(request.POST), plan)
     audit(
         "reschedule_preview",
         "TimetableVersion",
@@ -1234,8 +1244,14 @@ def reschedule_apply(request):
     """POST-only: apply the previewed events → NEW draft → redirect to publish."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
+    # 3.2: substitute_<session_id> selects ride along with the same events the
+    # preview planned; empty choices mean "no substitute for that block".
+    substitutes = {key.removeprefix("substitute_"): value.strip()
+                   for key, value in request.POST.items()
+                   if key.startswith("substitute_") and value.strip()}
     try:
-        draft, stats = services.apply_reschedule(_events_from_form(request.POST))
+        draft, stats = services.apply_reschedule(_events_from_form(request.POST),
+                                                 substitutes=substitutes or None)
     except (ContractError, RescheduleError, ValueError) as exc:
         messages.error(request, f"Reschedule failed: {exc}")
         if request.headers.get("HX-Request"):
@@ -1456,8 +1472,12 @@ def my_timetable(request):
     if grid_rows:
         room_types = {r.code: r.type for r in Room.objects.all()}
         grid = build_weekgrid(grid_rows, courses, room_types)
+    # 3.9: how often the published week dodges this teacher's avoided windows;
+    # None (no prefs or no blocks) hides the line instead of faking 100%.
+    honor = services.honor_rate(names[0]) if names else None
     return render(request, "my_timetable.html", {"can_write": _can_write(request), "version": version,
                                                 "rows": rows, "grid": grid,
+                                                "honor": honor,
                                                 "teacher_name": names[0] if names else ""})
 
 
@@ -2139,3 +2159,314 @@ def _llm_ctx(request, **extra):
         "can_write": _can_write(request),
         **extra,
     }
+
+
+# --- Phase 3 scheduling power tools -------------------------------------------
+# 3.1 skills matrix, 3.2 substitute picks on the repair form, 3.3 drag-drop
+# draft editing (+ 3.4/3.5 weights, 3.6 scoped re-solve on the same page),
+# 3.7 room features, 3.10 what-if compare. Read paths render; every mutation
+# goes through services (which audits).
+
+POWER_WEIGHT_KEYS = ("home_strength", "gap_strength", "room_moves_strength", "waste_strength")
+
+
+def _visible_version(request, pk: int) -> TimetableVersion:
+    """Dept-scoped version read (hide-don't-confirm), shared by the draft pages."""
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    scope = _department_scope(getattr(request, "user", None))
+    if scope is not None and scope != (version.department or ""):
+        raise Http404("No TimetableVersion matches the given query.")
+    return version
+
+
+def _draft_grid_context(request, version, error=None, notice=None) -> dict:
+    from scheduler.assignments_api import resolve_weights
+    courses = {s.code: s.course for s in Session.objects.all()}
+    room_types = {r.code: r.type for r in Room.objects.all()}
+    visible_codes = set(services.visible_sessions(request.user).values_list("code", flat=True))
+    rows = [{"session_id": r.session_id, "day": r.day, "start": r.start, "end": r.end,
+             "room_id": r.room_id, "part_index": r.part_index, "substitute_teacher": r.substitute_teacher}
+            for r in version.assignments.all() if r.session_id in visible_codes]
+    return {
+        "version": version,
+        "grid": build_weekgrid(rows, courses, room_types, days=7),
+        "rooms": list(Room.objects.order_by("code")),
+        "error": error,
+        "notice": notice,
+        "can_write": _can_write(request),
+        "weights": resolve_weights(version),
+        "profiles": services.SOLVER_PROFILES,
+        "days": DAY_NAMES,
+        "weight_explanations": services.WEIGHT_EXPLANATIONS,
+    }
+
+
+def draft_grid(request, pk: int):
+    """3.3 — the drag-drop draft editor. Weights (3.4/3.5) and the scoped
+    re-solve (3.6) live on this page too: one surface for reshaping a draft."""
+    version = _visible_version(request, pk)
+    return render(request, "draft_grid.html", _draft_grid_context(request, version))
+
+
+def draft_move(request, pk: int):
+    """3.3 POST — one dropped block: feasibility via the solver's own `_State`
+    (services.check_draft_move), then one audited row edit on the draft.
+
+    The drop target is a (day, slot) cell; the room falls back to the first
+    room the solver's legality accepts when the block's own room cannot take
+    the slot, so a drop lands somewhere legal instead of dying on room choice.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    version = _visible_version(request, pk)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    session_id = request.POST.get("session_id", "")
+    if (services.department_scope(request.user) is not None
+            and not services.visible_sessions(request.user).filter(code=session_id).exists()):
+        return HttpResponse(status=404)
+    raw_part = (request.POST.get("part_index") or "").strip()
+    try:
+        part_index = int(raw_part) if raw_part else None
+    except ValueError:
+        return HttpResponseBadRequest("Invalid part index")
+    try:
+        to_day = int(request.POST.get("to_day", -1))
+    except (TypeError, ValueError):
+        to_day = -1
+    to_start = request.POST.get("to_start", "")
+    row = services.draft_block(version, session_id, part_index)
+    error, chosen = None, None
+    if row is None:
+        error = "no such block in this draft"
+    else:
+        candidates = [row.room_id] + [r.code for r in Room.objects.order_by("code") if r.code != row.room_id]
+        for code in dict.fromkeys(candidates):
+            ok, reason = services.check_draft_move(version, session_id, part_index, to_day, to_start, code)
+            if ok:
+                chosen = code
+                break
+            error = reason
+    if chosen is not None:
+        try:
+            services.apply_draft_move(getattr(request, "user", None), version,
+                                      session_id, part_index, to_day, to_start, chosen,
+                                      expected_updated_at=request.POST.get("expected_updated_at"))
+            version.refresh_from_db()
+            error = None
+        except services.DomainError as exc:
+            error = "; ".join(exc.errors)
+    return render(request, "partials/draft_grid.html", _draft_grid_context(request, version, error=error))
+
+
+def draft_weights(request, pk: int):
+    """3.4/3.5 POST — store a draft's weights profile: an explicit panel submit
+    or a named preset button (presets REPLACE the profile, so 'balanced' is how
+    you get back to the pinned default)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    version = _visible_version(request, pk)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    notice, error = None, None
+    profile = (request.POST.get("profile") or "").strip()
+    if profile:
+        weights = services.SOLVER_PROFILES.get(profile)
+        if weights is None:
+            error = f"unknown profile {profile!r}"
+    else:
+        weights, error = _weights_from_form(request.POST)
+    if error is None:
+        try:
+            services.set_version_weights(getattr(request, "user", None), version, weights,
+                                         expected_updated_at=request.POST.get("expected_updated_at"))
+            notice = "Weights saved — the next solve/re-solve uses them."
+        except services.DomainError as exc:
+            error = "; ".join(exc.errors)
+    return render(request, "partials/draft_grid.html", _draft_grid_context(request, version, error=error, notice=notice))
+
+
+def _weights_from_form(form) -> tuple[dict, str | None]:
+    weights: dict = {}
+    for key in POWER_WEIGHT_KEYS:
+        raw = (form.get(key) or "").strip()
+        if raw == "":
+            continue
+        try:
+            weights[key] = float(raw)
+        except ValueError:
+            return {}, f"{key} must be a number"
+    raw = (form.get("teacher_buffer_min") or "").strip()
+    if raw:
+        try:
+            weights["teacher_buffer_min"] = int(raw)
+        except ValueError:
+            return {}, "teacher_buffer_min must be a whole number of minutes"
+    return weights, None
+
+
+def draft_resolve(request, pk: int):
+    """3.6 POST — partial re-solve of one draft under a scope picker.
+
+    Scope keys AND together (department / room_type / day); only the targeted
+    sessions' rows are replaced, so the rest of the draft is untouched. New
+    clashes with untouched rows are exactly what validate_draft reports before
+    any publish.
+    """
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    version = _visible_version(request, pk)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    scope: dict = {}
+    if (request.POST.get("department") or "").strip():
+        scope["department"] = request.POST["department"].strip()
+    department = services.department_scope(request.user)
+    if department is not None:
+        if scope.get("department", department) != department:
+            return HttpResponse(status=404)
+        scope["department"] = department
+    if (request.POST.get("room_type") or "").strip():
+        scope["room_type"] = request.POST["room_type"].strip()
+    raw_day = (request.POST.get("day") or "").strip()
+    if raw_day:
+        try:
+            scope["day"] = int(raw_day)
+        except ValueError:
+            return render(request, "partials/draft_grid.html",
+                          _draft_grid_context(request, version, error="day must be 0-6"))
+    notice, error = None, None
+    try:
+        placed, conflicts = services.solve_and_store(
+            version, scope=scope or None, expected_updated_at=request.POST.get("expected_updated_at") or None)
+        version.refresh_from_db()
+        notice = f"Re-solved {placed} blocks ({conflicts} conflicts) — review before publishing."
+    except (ValueError, services.SnapshotVersionConflict) as exc:
+        from solver.types import ContractError
+        error = str(exc) if not isinstance(exc, ContractError) else str(exc)
+    except Exception as exc:  # ContractError arrives as plain Exception subclass
+        error = str(exc)
+    return render(request, "partials/draft_grid.html", _draft_grid_context(request, version, error=error, notice=notice))
+
+
+def skills_page(request):
+    """3.1 — the qualification matrix plus the published-snapshot audit."""
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        try:
+            services.set_skill(getattr(request, "user", None),
+                               request.POST.get("teacher", ""),
+                               request.POST.get("course", ""),
+                               request.POST.get("action") != "off")
+            messages.success(request, "Skills updated.")
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, error)
+        return redirect("ui:skills_page")
+    teachers = sorted(
+        set(TeacherSkill.objects.values_list("teacher", flat=True))
+        | set(Session.objects.exclude(teacher__isnull=True).exclude(teacher="")
+              .values_list("teacher", flat=True)))
+    visible_names = services.power_teacher_names(request.user)
+    if visible_names is not None:
+        teachers = [teacher for teacher in teachers if teacher in visible_names]
+    courses = sorted(set(services.visible_sessions(request.user).values_list("course", flat=True)))
+    held = set(TeacherSkill.objects.values_list("teacher", "course"))
+    matrix = [{"teacher": teacher,
+               "skills": [{"course": course, "held": (teacher, course) in held} for course in courses]}
+              for teacher in teachers]
+    report = services.skills_audit(user=request.user)
+    return render(request, "skills.html", {
+        "matrix": matrix, "courses": courses,
+        "audit_rows": report["rows"][:50], "audit_more": max(0, report["total"] - 50),
+        "unqualified": report["unqualified"], "audit_total": report["total"],
+        "can_write": _can_write(request),
+    })
+
+
+def availability_page(request):
+    """3.9 — preferred/avoided weekly windows per teacher (soft constraints)."""
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        if request.POST.get("action") == "delete":
+            try:
+                services.delete_availability(getattr(request, "user", None),
+                                             int(request.POST.get("pk") or 0))
+                messages.success(request, "Availability window removed.")
+            except (ValueError, services.NotFound, services.DomainError):
+                messages.error(request, "No such availability window.")
+            return redirect("ui:availability_page")
+        try:
+            day = int(request.POST.get("day", -1))
+        except (TypeError, ValueError):
+            day = -1
+        try:
+            services.set_availability(getattr(request, "user", None),
+                                      teacher=request.POST.get("teacher", ""),
+                                      day=day,
+                                      start=request.POST.get("start", ""),
+                                      end=request.POST.get("end", ""),
+                                      kind=request.POST.get("kind") or "avoid")
+            messages.success(request, "Availability window saved — the next solve ranks around it.")
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, error)
+        return redirect("ui:availability_page")
+    known_teachers = sorted(
+        set(Session.objects.exclude(teacher__isnull=True).exclude(teacher="")
+            .values_list("teacher", flat=True))
+        | set(AppUser.objects.filter(role="teacher").values_list("name", flat=True)))
+    visible_names = services.power_teacher_names(request.user)
+    rows = TeacherAvailability.objects.order_by("teacher", "day", "start")
+    if visible_names is not None:
+        known_teachers = [name for name in known_teachers if name in visible_names]
+        rows = rows.filter(teacher__in=visible_names)
+    return render(request, "availability.html", {
+        "rows": rows,
+        "known_teachers": known_teachers,
+        "days": DAY_NAMES,
+        "can_write": _can_write(request),
+    })
+
+
+def compare_page(request):
+    """3.10 — two snapshots diffed side by side (moves, adds, removals, load deltas)."""
+    scope = _department_scope(getattr(request, "user", None))
+    queryset = TimetableVersion.objects.order_by("-id")
+    if scope is not None:
+        queryset = queryset.filter(department=scope) if scope else queryset.none()
+    versions = [{"id": version.pk, "label": f"{version.semester}/{version.department} #{version.pk} ({version.state})"}
+                for version in queryset[:60]]
+    diff = None
+    raw_a, raw_b = request.GET.get("a"), request.GET.get("b")
+    if raw_a and raw_b:
+        try:
+            a_pk, b_pk = int(raw_a), int(raw_b)
+            if not 0 < a_pk < 2**63 or not 0 < b_pk < 2**63:
+                raise ValueError
+        except (TypeError, ValueError):
+            return HttpResponseBadRequest("Version IDs must be positive integers")
+        a = _visible_version(request, a_pk)
+        b = _visible_version(request, b_pk)
+        diff = services.compare_versions(a, b, user=request.user)
+    return render(request, "compare.html", {"versions": versions, "diff": diff,
+                                            "a_pk": raw_a or "", "b_pk": raw_b or "",
+                                            "can_write": _can_write(request)})
+
+
+def room_features(request, pk: int):
+    """3.7 POST — replace a room's equipment tags (what the solver enforces)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    features = [part for part in (request.POST.get("features") or "").split(",") if part.strip()]
+    try:
+        services.set_room_features(getattr(request, "user", None), pk, features)
+        messages.success(request, "Room features saved.")
+    except services.NotFound:
+        messages.error(request, "No such room.")
+    return render(request, "partials/rooms_grid.html",
+                  {"rooms": Room.objects.all(), "can_write": _can_write(request)})

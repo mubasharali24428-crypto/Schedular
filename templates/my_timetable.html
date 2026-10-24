@@ -17,6 +17,9 @@
     <h3 class="font-medium">Your blocks ({{ rows|length }})</h3>
     {% if teacher_name %}<a class="btn btn-outline text-sm" href="{% url 'ui:export_ics' %}?teacher={{ teacher_name|urlencode }}">Download ICS</a>{% endif %}
   </div>
+  {% if honor is not None %}
+  <p class="text-sm mb-2" style="color: var(--text-muted)">Availability honored: <strong>{{ honor }}%</strong> of your blocks dodge the windows you asked to avoid.</p>
+  {% endif %}
   {% if rows %}
   <div class="table-scroll">
 <table class="table">

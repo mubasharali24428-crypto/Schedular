@@ -1,9 +1,11 @@
 """A2 S11-P11 (E2) — CP-SAT full model (pure dicts, no Django).
 
-Hard filters (capacity incl merged +10%, room type, windows/group, grid) + splits
-(atomic, distinct days) + merges (buffered capacity, atomic single block); soft
-objective mirrors home-dept only — gap term omitted: idle-slot gaps are
+Hard filters (capacity incl merged +10%, room type, required features, windows/group,
+grid) + splits (atomic, distinct days) + merges (buffered capacity, atomic single
+block); soft objective mirrors home-dept only — gap term omitted: idle-slot gaps are
 order-dependent and need quadratic/order vars (>60 lines); see soft.GAP_SLOT delta.
+The phase-3 soft terms (gap/waste/room-moves/buffer/availability) rank in the
+heuristic placement_cost only, same as the gap term before them.
 engine="cpsat" only; workers=1 + seed + stable order (D3).
 """
 
@@ -35,6 +37,7 @@ def _need(session: dict) -> int:
 def solve_feasibility(request: dict) -> dict:
     """Full-model placement (E2; name kept for E0/E1 compat): hard-filtered cands."""
     payload = normalize_request(request)  # drift raises before any model work
+    fixed_state = _State(payload)
     rooms_map = {room["id"]: room for room in payload["rooms"]}
     room_ids = [room["id"] for room in payload["rooms"]]  # payload order = heuristic room_order
     days = _schedulable_days(rooms_map)
@@ -58,7 +61,13 @@ def solve_feasibility(request: dict) -> dict:
                             continue
                         if session.get("required_room_type") and room["type"] != session["required_room_type"]:
                             continue
+                        needed = session.get("required_features") or []
+                        if needed and not set(needed) <= set(room.get("features") or []):
+                            continue  # P3 (3.7): feature match is hard in both engines
                         if not windows_allow(room["windows"], day, start, end, session.get("windows_group")):
+                            continue
+                        if payload["fixed_assignments"] and fixed_state.can_place(
+                                session, day, start, end, room_id) is not None:
                             continue
                         var = model.NewBoolVar(f"b{i}-{p}-{room_id}-{day}-{start}")
                         # P25: home_cost already carries home_weight — single application point, both engines comparable.

@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Compare — Scheduler{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">What-if compare (3.10)</h1>
+
+<div class="card mb-4">
+  <form method="get" action="{% url 'ui:compare_page' %}" class="flex flex-wrap gap-2 items-end">
+    <label class="text-sm">A
+      <select name="a" class="form-input">
+        <option value="">—</option>
+        {% for v in versions %}<option value="{{ v.id }}" {% if v.id|stringformat:"s" == a_pk %}selected{% endif %}>{{ v.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="text-sm">B
+      <select name="b" class="form-input">
+        <option value="">—</option>
+        {% for v in versions %}<option value="{{ v.id }}" {% if v.id|stringformat:"s" == b_pk %}selected{% endif %}>{{ v.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">Compare</button>
+  </form>
+</div>
+
+{% if diff %}
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">{{ diff.a_label }} → {{ diff.b_label }}</h3>
+  <div class="flex flex-wrap gap-2 mb-4">
+    <span class="badge reschedule-kpi">{{ diff.moves|length }} moved</span>
+    <span class="badge badge-ok">{{ diff.added|length }} added</span>
+    <span class="badge badge-conflict">{{ diff.removed|length }} removed</span>
+  </div>
+  {% if diff.moves %}
+  <div class="table-scroll mb-4">
+  <table class="table text-sm">
+    <thead><tr><th>Session</th><th>Course</th><th>A</th><th>B</th></tr></thead>
+    <tbody>
+      {% for move in diff.moves %}
+      <tr><td>{{ move.session_id }}</td><td>{{ move.course }}</td><td>{{ move.was }}</td><td>{{ move.now }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if diff.added or diff.removed %}
+  <div class="grid grid-cols-2 gap-4 mb-4">
+    <div>
+      <h4 class="text-sm font-medium mb-1" style="color: var(--primary-600)">Added in B</h4>
+      <ul class="text-sm space-y-1">
+        {% for row in diff.added %}<li>{{ row.session_id }} — {{ row.now }}</li>{% empty %}<li style="color: var(--text-muted)">none</li>{% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h4 class="text-sm font-medium mb-1" style="color: var(--danger)">Removed from A</h4>
+      <ul class="text-sm space-y-1">
+        {% for row in diff.removed %}<li>{{ row.session_id }} — {{ row.was }}</li>{% empty %}<li style="color: var(--text-muted)">none</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-2">Teacher load deltas</h3>
+  <div class="table-scroll">
+  <table class="table text-sm">
+    <thead><tr><th>Teacher</th><th>A blocks</th><th>B blocks</th><th>Δ</th></tr></thead>
+    <tbody>
+      {% for row in diff.load %}
+      <tr>
+        <td>{{ row.teacher }}</td><td>{{ row.a }}</td><td>{{ row.b }}</td>
+        <td>{% if row.delta > 0 %}<span style="color: var(--primary-600)">+{{ row.delta }}</span>
+            {% elif row.delta < 0 %}<span style="color: var(--danger)">−{{ row.delta|cut:"-" }}</span>
+            {% else %}0{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+<p class="text-sm" style="color: var(--text-muted)">Pick two snapshots (drafts, published or archived) to diff them.</p>
+{% endif %}
+{% endblock %}

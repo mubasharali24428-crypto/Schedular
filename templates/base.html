@@ -37,6 +37,9 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:term_schedule' %} active{% endif %}" href="{% url 'ui:term_schedule' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Term schedule</a>
         {% if can_write %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Reschedule</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:skills_page' %} active{% endif %}" href="{% url 'ui:skills_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>Skills</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:availability_page' %} active{% endif %}" href="{% url 'ui:availability_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Availability</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Compare</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
         {% endif %}

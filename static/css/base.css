@@ -426,7 +426,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* Phase A1: week timetable grid — 5 day columns + time gutter, 30-min rows. */
 .weekgrid-scroll { overflow-x: auto; max-width: 100%; }
-.weekgrid { display: grid; grid-template-columns: 64px repeat(5, minmax(150px, 1fr)); grid-auto-rows: 26px; gap: 2px; min-width: 860px; }
+.weekgrid { display: grid; grid-template-columns: 64px repeat(var(--wg-days, 5), minmax(150px, 1fr)); grid-auto-rows: 26px; gap: 2px; min-width: 860px; }
 .wg-corner { position: sticky; left: 0; background: var(--card-bg); z-index: 6; }
 .wg-dayhead { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); padding: 0.25rem 0.5rem; background: var(--card-bg); position: sticky; top: 0; z-index: 5; }
 .wg-slot { grid-column: 1; font-size: 0.7rem; color: var(--text-secondary); text-align: right; padding-right: 0.5rem; font-variant-numeric: tabular-nums; position: sticky; left: 0; background: var(--card-bg); z-index: 6; }
@@ -440,6 +440,13 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* Phase B: moved blocks outlined in the repair after-grid. */
 .wg-block.wg-changed { outline: 2px solid var(--primary-600); outline-offset: 1px; }
+
+/* Phase 3 (3.3): draft-editor drop cells — invisible until a block is dragged. */
+.wg-drop { border: 1px dashed transparent; border-radius: 6px; min-height: 26px; }
+.wg-drop:hover, .wg-drop.wg-over { border-color: var(--primary-400); background: color-mix(in srgb, var(--primary-500) 8%, transparent); }
+.wg-block[draggable="true"] { cursor: grab; position: relative; z-index: 3; }
+.wg-block.wg-dragging { opacity: 0.5; }
+.heat-fill-waste { background: #d97706; }
 
 /* Phase C: room-use heat bars (pure CSS, no chart library). */
 .heat-rows { display: flex; flex-direction: column; gap: 0.35rem; }

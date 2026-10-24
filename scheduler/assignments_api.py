@@ -23,10 +23,24 @@ from scheduler.models_assignments import (
     Assignment, SnapshotVersionConflict, locked_assignment_versions,
 )
 from scheduler.models_dept import sessions_for
+from scheduler.models_power import TeacherAvailability
 from scheduler.models_publish import SolveRun
 from scheduler.models_section import Section
-from scheduler.models_version import DEFAULT_WEIGHTS, TimetableVersion
-from solver.soft import home_weight, set_home_strength
+from scheduler.models_version import TimetableVersion
+from solver.soft import (
+    BUFFER_DEFAULT, BUFFER_KEY, WEIGHT_DEFAULTS, runtime_weights, set_weights,
+)
+
+
+def _availability_windows() -> dict:
+    """Teacher name -> {"prefer": [...], "avoid": [...]} in the solver window
+    shape (3.9). One query, grouped here — the solver sees prefs as
+    additive-optional session fields and costs nothing when they are absent."""
+    prefs: dict = {}
+    for row in TeacherAvailability.objects.all():
+        prefs.setdefault(row.teacher, {"prefer": [], "avoid": []})[row.kind].append(
+            {"day": row.day, "start": row.start, "end": row.end})
+    return prefs
 
 
 def solver_request_from_db(department: str | None = None) -> dict:
@@ -36,11 +50,18 @@ def solver_request_from_db(department: str | None = None) -> dict:
     keeps the default, so no call-site changes. A department scopes SESSIONS
     only (via models_dept.sessions_for); rooms stay shared cross-faculty per
     the domain rules. P24's scoped builder consumes this seam.
+
+    Phase 3: rooms carry `features` and sessions `required_features` (3.7 hard
+    match) plus the owning teacher's availability windows (3.9 soft costs) —
+    all additive-optional, absent => no constraint, exactly like
+    required_room_type before them.
     """
     session_rows = Session.objects.all() if department is None else sessions_for(department)
+    prefs = _availability_windows()
     rooms = [
         {"id": room.code, "erp_id": room.erp_id, "capacity": room.capacity, "type": room.type,
-         "home_dept": room.home_dept, "windows": [w.to_contract() for w in room.window_rows.all()]}
+         "home_dept": room.home_dept, "features": list(room.features or []),
+         "windows": [w.to_contract() for w in room.window_rows.all()]}
         for room in Room.objects.all()
     ]
     sessions = [
@@ -48,7 +69,10 @@ def solver_request_from_db(department: str | None = None) -> dict:
          "section_ids": list(s.section_ids or []), "combined_strength": s.combined_strength,
          "teacher_id": s.teacher,
          "required_room_type": s.required_room_type, "windows_group": s.windows_group,
-         "dept": s.dept}
+         "required_features": list(s.required_features or []),
+         "dept": s.dept,
+         "prefer": (prefs.get(s.teacher) or {}).get("prefer", []),
+         "avoid": (prefs.get(s.teacher) or {}).get("avoid", [])}
         for s in session_rows
     ]
     return {"sessions": sessions, "rooms": rooms, "change_requests": []}
@@ -81,7 +105,10 @@ def store_assignments(version: TimetableVersion, rows: list, *, expected_updated
                 end=row["end"],
                 room_id=row["room_id"],
                 part_index=row.get("part_index"),
-                substitute_teacher=None,  # D1 phase 2: solver emits no substitutes yet (P34 wires it)
+                # 3.2: the repair plan emits substitute_teacher for blocks a
+                # chosen substitute covers in place; from-scratch solves never
+                # set it. Persist what the plan says instead of forcing None.
+                substitute_teacher=row.get("substitute_teacher"),
             )
             for row in rows
         )
@@ -89,21 +116,40 @@ def store_assignments(version: TimetableVersion, rows: list, *, expected_updated
     return len(rows)
 
 
+def resolve_weights(version: TimetableVersion) -> dict:
+    """Version weights -> the full validated solver weight dict.
+
+    Fail-safe per key, same spirit as the old resolve_home_strength: bad or
+    missing data falls back to the pinned default (3.4/3.5 terms default OFF
+    except home/gap, which were always on), so a typo'd profile can never
+    crash a solve — it just solves with the documented defaults.
+    """
+    weights = getattr(version, "weights", None)
+    raw = weights if isinstance(weights, dict) else {}
+    resolved = dict(WEIGHT_DEFAULTS)
+    resolved[BUFFER_KEY] = BUFFER_DEFAULT
+    for key, default in resolved.items():
+        value = raw.get(key, default)
+        if key == BUFFER_KEY:
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 120:
+                continue
+            resolved[key] = value
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if 0.0 <= value <= 4.0:
+            resolved[key] = float(value)
+    return resolved
+
+
 def resolve_home_strength(version: TimetableVersion) -> float:
     """Version weights -> home strength. None/invalid -> default, never raises.
 
-    Fail-safe by design: bad data falls back to the pinned default and is only
-    documented here — solve_and_store writes assignments, never notes, so there
-    is no note channel (validation UI + surfacing = a later session, backlog).
+    Kept as the P25/P26 seam callers know; the phase-3 surface resolves every
+    key through resolve_weights, and this delegates to it so the two answers
+    cannot drift.
     """
-    default = float(DEFAULT_WEIGHTS["home_strength"])
-    weights = getattr(version, "weights", None)
-    if not isinstance(weights, dict):
-        return default
-    value = weights.get("home_strength", default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return default
-    return float(value) if 0.0 <= value <= 4.0 else default
+    return resolve_weights(version)["home_strength"]
 
 
 def _record_solve_run(version: TimetableVersion, department: str | None,
@@ -144,22 +190,61 @@ def _record_solve_run(version: TimetableVersion, department: str | None,
         pass
 
 
+def _scope_session_ids(version: TimetableVersion, scope: dict, request: dict,
+                       section_depts: dict) -> set:
+    """Intersect the scope's filters into one target session-id set (3.6).
+
+    department  -> sessions touching that dept (P23/P24 seam)
+    room_type   -> sessions demanding that room type
+    day         -> sessions the draft currently places on that day
+    Multiple keys AND together; an empty result is the caller's problem
+    (raised there, with the scope in the message).
+    """
+    from solver.scope import for_department
+
+    ids: set | None = None
+
+    def narrow(candidate: set) -> None:
+        nonlocal ids
+        ids = candidate if ids is None else (ids & candidate)
+
+    dept = scope.get("department")
+    if dept:
+        scoped, _ = for_department(request, dept, section_depts)
+        narrow({s["id"] for s in scoped["sessions"]})
+    room_type = scope.get("room_type")
+    if room_type:
+        narrow({s["id"] for s in request["sessions"] if s.get("required_room_type") == room_type})
+    day = scope.get("day")
+    if day is not None:
+        narrow(set(version.assignments.filter(day=day).values_list("session_id", flat=True)))
+    return ids or set()
+
+
 def solve_and_store(version: TimetableVersion, department: str | None = None,
-                    *, expected_updated_at=None) -> tuple[int, int]:
+                    *, expected_updated_at=None, scope: dict | None = None) -> tuple[int, int]:
     """Solve the current DB state and store the assignments under `version`.
 
     Replaces the version's rows atomically, so re-publishing never stacks
     duplicates on the unique constraint. Returns (placed, conflicts).
 
     P26: the version's weights profile drives the single solve call (None =
-    pinned default, byte-identical to before); the global is restored after,
-    so no strength leaks into later solves. solve() signature untouched.
+    pinned default, byte-identical to before); the runtime weight dict is
+    restored after, so no strength leaks into later solves. solve() signature
+    untouched.
 
     P30: `department` scopes the refresh to one dept — the solve sees only
     that dept's sessions (P23 seam + P24 scope) and only that dept's stored
     rows are replaced; other depts' rows under the same version are preserved.
     None (default) = whole-DB re-solve, byte-identical to before. Published
     versions are never mutated (D2): refresh raises unless state == draft.
+
+    P3 (3.6): `scope` generalizes the same semantics to any subset —
+    {"department": d, "room_type": t, "day": n} ANDed together (a department
+    alone is what the legacy kwarg already did). Only the targeted sessions'
+    rows are replaced, so a partial re-solve cannot disturb the rest of the
+    draft. Untouched rows are fixed reservations supplied to both engines,
+    including their effective teacher and sections.
 
     P1.8: every run is recorded as a SolveRun telemetry row — "solved",
     "infeasible", and (audit fix) "error" when the solver itself raises, so a
@@ -171,24 +256,43 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
     if current.state != "draft":
         raise SnapshotVersionConflict(f"version {version.pk} is {current.state}, not draft")
     expected_revision = expected_updated_at or current.updated_at.isoformat()
+    version.weights = current.weights
     from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
-    from solver.scope import for_department
 
-    previous = home_weight()
-    set_home_strength(resolve_home_strength(version))
+    if scope is not None and not isinstance(scope, dict):
+        raise ValueError("scope must be a dict of {department, room_type, day}")
+    full_solve = department is None and not scope
+
+    previous = runtime_weights()
+    set_weights(resolve_weights(current))
     started = time.perf_counter()
     request: dict = {}
     try:
         try:
-            if department is None:
+            if full_solve:
                 request = solver_request_from_db()
                 result = solve_current(request)
             else:
-                request = solver_request_from_db(department)
+                effective = {"department": department} if department is not None else dict(scope or {})
+                effective = {key: value for key, value in effective.items() if value is not None}
+                request = solver_request_from_db()
                 section_depts = dict(Section.objects.values_list("code", "department"))
-                scoped, _ = for_department(request, department, section_depts)
-                request = scoped
-                result = solve_current(scoped)
+                target_ids = _scope_session_ids(version, effective, request, section_depts)
+                if not target_ids:
+                    raise ValueError(f"scope {effective} matched no sessions")
+                index = {s["id"]: s for s in request["sessions"]}
+                fixed = []
+                for row in version.assignments.exclude(session_id__in=target_ids):
+                    session = index.get(row.session_id)
+                    if session is None:
+                        raise ValueError(f"preserved assignment references unknown session {row.session_id!r}")
+                    fixed.append({"day": row.day, "start": row.start, "end": row.end,
+                                  "room_id": row.room_id,
+                                  "teacher_id": row.substitute_teacher or session.get("teacher_id"),
+                                  "section_ids": session["section_ids"]})
+                request = {**request, "sessions": [s for s in request["sessions"] if s["id"] in target_ids],
+                           "fixed_assignments": fixed}
+                result = solve_current(request)
         except Exception as exc:
             # Audit (P1.8): a solver crash still leaves telemetry. Re-raise
             # after recording — the caller's error handling is unchanged.
@@ -197,14 +301,14 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
                               round((time.perf_counter() - started) * 1000),
                               status="error", error=exc)
             raise
-        if department is None:
+        if full_solve:
             store_assignments(version, result["assignments"], expected_updated_at=expected_revision)
         else:
-            dept_sessions = {s["id"] for s in request["sessions"]}
+            target_ids = {s["id"] for s in request["sessions"]}
             with locked_assignment_versions([version.pk], version._state.db or "default") as locked:
                 if locked[0].updated_at.isoformat() != expected_revision:
                     raise SnapshotVersionConflict("draft changed while solving; reload before publishing")
-                Assignment.objects.filter(version=version, session_id__in=dept_sessions).delete()
+                Assignment.objects.filter(version=version, session_id__in=target_ids).delete()
                 Assignment.objects.bulk_create(
                     Assignment(
                         version=version,
@@ -214,13 +318,13 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
                         end=row["end"],
                         room_id=row["room_id"],
                         part_index=row.get("part_index"),
-                        substitute_teacher=None,  # D1 phase 2: solver emits no substitutes yet (P34 wires it)
+                        substitute_teacher=row.get("substitute_teacher"),
                     )
                     for row in result["assignments"]
                 )
                 version.refresh_from_db(fields=["updated_at"])
     finally:
-        set_home_strength(previous)
+        set_weights(previous)
     runtime_ms = round((time.perf_counter() - started) * 1000)
     _record_solve_run(version, department, request, result, runtime_ms)
     return len(result["assignments"]), len(result["conflicts"])

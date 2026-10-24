@@ -54,9 +54,30 @@
   </div>
   {% endif %}
 
+  {% if substitutes %}
+  <div class="card mb-4" style="border: 1px solid var(--border)">
+    <h4 class="text-sm font-medium mb-2">Qualified substitutes (3.2)</h4>
+    <p class="text-sm mb-2" style="color: var(--text-muted)">Blocks the absence left unplaced; picking a qualified teacher covers the class in place instead of moving it. Free candidates first.</p>
+    <div class="space-y-2">
+      {% for suggestion in substitutes %}
+      <div class="flex flex-wrap gap-2 items-center text-sm">
+        <strong>{{ suggestion.session_id }}</strong>
+        <span style="color: var(--text-muted)">{{ suggestion.course }} · {{ suggestion.start }}–{{ suggestion.end }}</span>
+        <select name="substitute_{{ suggestion.session_id }}" form="apply-repair" class="form-input" style="max-width: 260px" aria-label="Substitute for {{ suggestion.session_id }}">
+          <option value="">— leave unplaced / move —</option>
+          {% for candidate in suggestion.candidates %}
+          <option value="{{ candidate.teacher }}" {% if not candidate.free %}disabled{% endif %}>{{ candidate.teacher }}{% if candidate.free %} (free){% else %} (busy){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   {% if plan.stats.changed %}
   {% if can_write %}
-  <form method="post" action="{% url 'ui:reschedule_apply' %}">
+  <form id="apply-repair" method="post" action="{% url 'ui:reschedule_apply' %}">
     {% csrf_token %}
     <input type="hidden" name="kind" value="{{ form.kind }}">
     <input type="hidden" name="day" value="{{ form.day }}">

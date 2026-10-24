@@ -52,6 +52,10 @@ class Session(models.Model):
     # as Room.home_dept (CharField 32) so home_cost's == is string-vs-
     # string; null => no home preference applied.
     dept = models.CharField(max_length=32, null=True, blank=True)
+    # P3 (3.7): equipment tags the room must have ("projector", "fume_hood").
+    # Hard match in the solver (feature_mismatch) and in validate_draft;
+    # absent/empty => no feature constraint. Mirrors Room.features.
+    required_features = models.JSONField(default=list, blank=True)
 
     def __str__(self) -> str:
         return self.code
@@ -106,6 +110,7 @@ from .models_notify import (  # noqa: E402,F401
     NotificationPreference,
     WebhookEndpoint,
 )
+from .models_power import TeacherAvailability, TeacherSkill  # noqa: E402,F401
 
 # =============================================================================
 # STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)

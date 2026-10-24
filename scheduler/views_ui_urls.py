@@ -62,6 +62,17 @@ urlpatterns = [
     path("reschedule/", views.reschedule_page, name="reschedule_page"),
     path("reschedule/preview/", views.reschedule_preview, name="reschedule_preview"),
     path("reschedule/apply/", views.reschedule_apply, name="reschedule_apply"),
+    # Phase 3 scheduling power tools: skills matrix (3.1), availability prefs
+    # (3.9), drag-drop draft editor with weights + scoped re-solve (3.3-3.6),
+    # what-if compare (3.10), room feature tags (3.7).
+    path("skills/", views.skills_page, name="skills_page"),
+    path("availability/", views.availability_page, name="availability_page"),
+    path("drafts/<int:pk>/", views.draft_grid, name="draft_grid"),
+    path("drafts/<int:pk>/move/", views.draft_move, name="draft_move"),
+    path("drafts/<int:pk>/weights/", views.draft_weights, name="draft_weights"),
+    path("drafts/<int:pk>/resolve/", views.draft_resolve, name="draft_resolve"),
+    path("compare/", views.compare_page, name="compare_page"),
+    path("rooms/<int:pk>/features/", views.room_features, name="room_features"),
     path("import/", views.import_page, name="import_page"),
     path("import/<str:kind>/preview/", views.import_preview, name="import_preview"),
     path("import/<str:kind>/apply/", views.import_apply, name="import_apply"),

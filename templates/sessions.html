@@ -17,19 +17,27 @@
       <div class="grid grid-cols-2 gap-4 mb-4">
         <div>
           <label class="form-label">Course</label>
-          <input aria-label="Course" class="form-input" required>
+          <input name="course" aria-label="Course" class="form-input" required>
         </div>
         <div>
           <label class="form-label">Duration (min, 60-180)</label>
-          <input aria-label="Duration in minutes, 60 to 180" type="number" min="60" max="180" value="60" class="form-input" required>
+          <input name="duration_min" aria-label="Duration in minutes, 60 to 180" type="number" min="60" max="180" value="60" class="form-input" required>
         </div>
         <div>
           <label class="form-label">Section IDs</label>
-          <input aria-label="Section IDs, comma-separated" class="form-input" placeholder="comma-separated">
+          <input name="section_ids" aria-label="Section IDs, comma-separated" class="form-input" placeholder="comma-separated">
         </div>
         <div>
-          <label class="form-label">Room ID</label>
-          <input aria-label="Room ID (optional)" class="form-input">
+          <label class="form-label">Department</label>
+          <input name="dept" aria-label="Department (optional for administrators)" class="form-input">
+        </div>
+        <div>
+          <label class="form-label">Class size</label>
+          <input name="combined_strength" type="number" min="0" value="0" aria-label="Class size" class="form-input">
+        </div>
+        <div>
+          <label class="form-label">Required features (3.7)</label>
+          <input name="required_features" aria-label="Required room features, comma-separated" class="form-input" placeholder="comma-separated (hard match)">
         </div>
       </div>
       <label class="flex items-center gap-2 mb-4">
