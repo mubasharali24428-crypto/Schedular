@@ -77,9 +77,10 @@ def test_enhanced_csv_route_prints_course_teacher_room_type_and_real_duration():
     Room.objects.create(code="L201", type="lab", capacity=30)
     Session.objects.create(code="CS102-lab", course="Systems Lab", duration_min=120,
                            combined_strength=30, teacher="t-cse-2")
-    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="published")
+    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="draft")
     Assignment.objects.create(version=version, session_id="CS102-lab", day=1, start="14:30", end="16:30",
                               room_id="L201")
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     client = Client()
     client.force_login(get_user_model().objects.create_superuser("r31-export"))
     response = client.get("/export/csv/enhanced/")

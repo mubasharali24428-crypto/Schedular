@@ -23,7 +23,7 @@ markers = [
     "django_db: marks test as requiring django database",
     "slow: marks test as slow",
 ]
-testpaths = ["scheduler", "tests_e2e", "solver", "ai"]
+testpaths = ["scheduler", "tests_e2e", "solver", "ai", "export"]
 
 [tool.coverage.run]
 source = ["scheduler", "solver", "export", "ai"]
