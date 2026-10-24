@@ -94,6 +94,9 @@
 
 ## Handoff Notes
 
+- 2026-10-24 (owner-authorized local Docker release rehearsal) — isolated Phase 1–3 from concurrent Phase 4 work at `75f41b5`.
+  - Fixed two real deployment gaps: SMTP settings now read the runtime environment with Django-compatible defaults, and the non-root image owns `/app` itself so cache/log directory creation and management checks succeed. Documented mail variables; added a fresh-process settings regression. No new dependencies or production credential changes.
+  - Named verify: SMTP/notification subset **77 passed**; complete original-checkout suite **1676 passed, 4 skipped**; isolated release suite **1674 passed, 6 skipped**; Django checks, migration drift, Ruff and diff checks clean. Rebuilt ARM64 image; all migrations through 0029 applied to a new fictitious Docker database and Gunicorn starts healthy. Live local delivery and timer verification continue in the external test harness; no production host/TLS/rollback claim.
 - 2026-10-24 (release CI follow-up) — pushed Phase 1–3 through `e8a6577`; remote CI `40104799450` exposed a stale export fixture on both SQLite and PostgreSQL (coverage passed at 85.41%, benchmarks passed).
   - Fixed `export/test_enhanced.py` to create draft assignments before marking the fixture published, preserving the D2 immutability guard. Added `export` to pytest's default testpaths so local default verification includes the same export suite CI already runs.
   - Named verify: `pytest -q export/` **13 passed**; Ruff and diff checks clean. Production deployment preflight stops at missing `.env`; no production host/restart command or repository deployment environment is configured here. Host details and approved email/webhook test targets were requested while CI ran.

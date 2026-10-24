@@ -6,6 +6,37 @@ from django.conf import settings
 from config import settings as live
 
 
+def test_smtp_configuration_reaches_a_fresh_process():
+    import json
+    import os
+    import subprocess
+    import sys
+
+    defaults = {
+        "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "EMAIL_HOST": "localhost", "EMAIL_PORT": 25,
+        "EMAIL_HOST_USER": "", "EMAIL_HOST_PASSWORD": "",
+        "EMAIL_USE_TLS": False, "EMAIL_USE_SSL": False, "EMAIL_TIMEOUT": None,
+        "DEFAULT_FROM_EMAIL": "webmaster@localhost", "SERVER_EMAIL": "root@localhost",
+    }
+    configured = dict(defaults, EMAIL_HOST="mailpit", EMAIL_PORT=1025,
+                      EMAIL_HOST_USER="local-user", EMAIL_HOST_PASSWORD="test-only",
+                      EMAIL_USE_TLS=True, EMAIL_TIMEOUT=12,
+                      DEFAULT_FROM_EMAIL="scheduler@example.test",
+                      SERVER_EMAIL="errors@example.test")
+    code = ("import json; from config import settings as s; "
+            f"print(json.dumps({{k: getattr(s, k) for k in {list(defaults)!r}}}))")
+    env = {k: v for k, v in os.environ.items() if k not in defaults}
+    env.update(DJANGO_DEBUG="1", DJANGO_LOG_TO_FILE="0")
+    for values in (defaults, configured):
+        process_env = env.copy()
+        if values is configured:
+            process_env.update({k: str(v) for k, v in values.items()})
+        result = subprocess.run([sys.executable, "-c", code], env=process_env,
+                                capture_output=True, text=True, check=True)
+        assert json.loads(result.stdout) == values
+
+
 def test_env_helpers(monkeypatch):
     monkeypatch.setenv("T63_I", "42")
     monkeypatch.setenv("T63_BAD", "nope")

@@ -80,6 +80,9 @@ WORKDIR /app
 # --chown covers the app tree AND STATIC_ROOT (BASE_DIR/"staticfiles"), so the
 # runtime user can read collected assets and re-run collectstatic in place.
 COPY --from=build --chown=app:app /app /app
+# WORKDIR created /app as root; COPY --chown owns its contents, not the
+# existing directory. Django needs to create .cache and logs at runtime.
+RUN chown app:app /app
 
 USER app:app
 

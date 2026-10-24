@@ -215,6 +215,19 @@ DATA_UPLOAD_MAX_NUMBER_OF_FIELDS = _env_int("DJANGO_DATA_UPLOAD_MAX_NUMBER_OF_FI
 ADMINS = _admin_list(_env("DJANGO_ADMINS", ""))
 MANAGERS = _admin_list(_env("DJANGO_MANAGERS", ""))
 
+# SMTP configuration must reach the actual container process, not just tests
+# using override_settings. Defaults match Django; credentials stay in the env.
+EMAIL_BACKEND = _env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = _env("EMAIL_HOST", "localhost")
+EMAIL_PORT = _env_int("EMAIL_PORT", 25)
+EMAIL_HOST_USER = _env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = _env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = _env_int("EMAIL_TIMEOUT", 30) if _env("EMAIL_TIMEOUT") else None
+DEFAULT_FROM_EMAIL = _env("DEFAULT_FROM_EMAIL", "webmaster@localhost")
+SERVER_EMAIL = _env("SERVER_EMAIL", "root@localhost")
+
 # --- Trusted Proxy Configuration (Fix #40) -----------------------------------
 # Proxies whose X-Forwarded-* headers this app is allowed to believe: a
 # comma-separated list of IPs or CIDRs, e.g.
@@ -399,6 +412,12 @@ LOGOUT_REDIRECT_URL = "login"
 # Access gate: enforced in production, off while DEBUG so the pilot/dev loop
 # and the existing suite behave exactly as before. Env can force either way.
 SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
+# Read-only maintenance mode (4.10): unsafe methods get 503, health/exports/
+# login stay up. Read per-request so flipping the env + restart takes effect.
+SCHED_READ_ONLY = _env_bool("SCHED_READ_ONLY", False)
+# External audit anchor file (4.8): where anchor_audit appends the chain head.
+# Empty = <BASE_DIR>/var/audit_anchor.jsonl.
+SCHED_AUDIT_ANCHOR_PATH = _env("SCHED_AUDIT_ANCHOR_PATH", "")
 # Published-read API v1 (P49 A0 wiring): bearer token for ERP callers.
 # Empty default = fail-closed (every API request 401s until configured).
 SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
