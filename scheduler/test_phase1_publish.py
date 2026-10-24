@@ -214,8 +214,8 @@ def test_store_assignments_allows_draft():
 @pytest.mark.django_db(transaction=True)
 def test_publish_dispatches_webhook_after_commit_and_records_delivery(monkeypatch):
     seen = {}
-    def fake_post(body):
-        seen["body"] = body
+    def fake_post(body, url=None, secret=None):
+        seen["body"], seen["url"], seen["secret"] = body, url, secret
         return True, 200, ""
     monkeypatch.setattr(webhooks, "post_event", fake_post)
     version = _seed()
@@ -223,6 +223,7 @@ def test_publish_dispatches_webhook_after_commit_and_records_delivery(monkeypatc
     published, *_ = services.publish_version(version.pk, idempotency_key="wh-1")
     event = PublishEvent.objects.get(version=published)
     delivery = WebhookDelivery.objects.get(event=event)
+    assert seen["url"] == WEBHOOK_URL and seen["secret"] == WEBHOOK_SECRET
     payload = json.loads(seen["body"])
     assert payload["event"] == "timetable.published"
     assert payload["event_id"] == str(event.event_id)
@@ -235,7 +236,7 @@ def test_publish_dispatches_webhook_after_commit_and_records_delivery(monkeypatc
 @override_settings(SCHED_WEBHOOK_URL=WEBHOOK_URL, SCHED_WEBHOOK_SECRET=WEBHOOK_SECRET)
 @pytest.mark.django_db(transaction=True)
 def test_webhook_outage_never_breaks_a_committed_publish(monkeypatch):
-    def fail(body):
+    def fail(body, url=None, secret=None):
         raise OSError("connection refused")
     monkeypatch.setattr(webhooks, "post_event", fail)
     version = _seed()
@@ -251,7 +252,7 @@ def test_webhook_outage_never_breaks_a_committed_publish(monkeypatch):
 @pytest.mark.django_db(transaction=True)
 def test_retry_reuses_the_same_delivery_id(monkeypatch):
     seen_ids = []
-    def fake_post(body):
+    def fake_post(body, url=None, secret=None):
         seen_ids.append(json.loads(body)["delivery_id"])
         return len(seen_ids) == 2, (200 if len(seen_ids) == 2 else None), ""
     monkeypatch.setattr(webhooks, "post_event", fake_post)
@@ -261,11 +262,11 @@ def test_retry_reuses_the_same_delivery_id(monkeypatch):
     event = PublishEvent.objects.get(version=published)
     first = WebhookDelivery.objects.get(event=event)
     first.ok, first.status_code, first.last_error = False, None, "down"
+    first.next_attempt_at = None  # due now
     first.save()
-    services.dispatch_publish_event(event)  # what `webhook_retry --confirm` calls
+    delivery = services.redeliver(first)  # what `webhook_retry --confirm` calls
     assert seen_ids[0] == seen_ids[1], "retry keeps one event identity for the receiver"
-    delivery = WebhookDelivery.objects.get(event=event)
-    assert delivery.attempts == 2 and delivery.ok is True
+    assert delivery.ok is True and delivery.attempts == 2
     assert WebhookDelivery.objects.filter(event=event).count() == 1
 
 
@@ -282,11 +283,13 @@ def test_no_webhook_url_means_no_delivery_row():
 @pytest.mark.django_db(transaction=True)
 def test_webhook_retry_command_reports_and_fixes(monkeypatch, capsys):
     from django.core.management import call_command
-    monkeypatch.setattr(webhooks, "post_event", lambda body: (True, 200, ""))
+    monkeypatch.setattr(webhooks, "post_event",
+                        lambda body, url=None, secret=None: (True, 200, ""))
     version = _seed()
     _place(version, PREFIX + "S1", PREFIX + "R1")
     published, *_ = services.publish_version(version.pk)
-    WebhookDelivery.objects.update(ok=False, status_code=None, last_error="down")
+    WebhookDelivery.objects.update(ok=False, status_code=None, last_error="down",
+                                   next_attempt_at=None)
     call_command("webhook_retry")  # dry-run default
     out = capsys.readouterr().out
     assert f"{PREFIX}SEM/{PREFIX}DEPT" in out

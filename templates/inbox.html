@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Inbox — Scheduler{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Inbox</h1>
+  <form method="post" action="{% url 'ui:inbox' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="read_all">
+    <button class="btn btn-outline" type="submit" {% if not unread %}disabled{% endif %}>Mark all read</button>
+  </form>
+</div>
+
+<div class="card">
+  {% if not rows %}
+  <p class="text-gray-500 text-sm">Nothing here yet — publishes, decisions and repairs land in this inbox.</p>
+  {% else %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Event</th><th>When</th><th></th></tr></thead>
+    <tbody>
+      {% for n in rows %}
+      <tr {% if not n.read_at %}style="font-weight:600"{% endif %}>
+        <td style="min-width:0">
+          <div>{{ n.title }}</div>
+          {% if n.body %}<div class="text-sm" style="color:var(--text-muted); white-space:pre-line">{{ n.body }}</div>{% endif %}
+        </td>
+        <td class="text-sm whitespace-nowrap">{{ n.created_at|date:"Y-m-d H:i" }}</td>
+        <td class="whitespace-nowrap">
+          {% if n.url %}<a class="btn btn-outline btn-sm" href="{{ n.url }}">Open</a>{% endif %}
+          {% if not n.read_at %}
+          <form method="post" action="{% url 'ui:inbox' %}" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="read">
+            <input type="hidden" name="id" value="{{ n.pk }}">
+            <button class="btn btn-outline btn-sm" type="submit">Mark read</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+<p class="text-sm mt-4"><a href="{% url 'ui:notifications' %}">Notification preferences →</a></p>
+{% endblock %}

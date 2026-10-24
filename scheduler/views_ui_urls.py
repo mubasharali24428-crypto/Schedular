@@ -67,6 +67,9 @@ urlpatterns = [
     path("import/<str:kind>/apply/", views.import_apply, name="import_apply"),
     path("disruptions/", views.disruptions_page, name="disruptions_page"),
     path("notifications/", views.notifications_page, name="notifications"),
+    # Phase 2: the in-app inbox (2.1) and the per-request negotiation thread (2.4).
+    path("inbox/", views.inbox, name="inbox"),
+    path("requests/<int:pk>/", views.request_thread, name="request_thread"),
     path("setup/", views.setup_wizard, name="setup_wizard"),
     path("llm-keys/", views.llm_keys, name="llm_keys"),
     # Student ERP Integration (Phase 2)

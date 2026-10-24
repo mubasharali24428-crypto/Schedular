@@ -30,9 +30,10 @@ from django.contrib import messages
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.http import Http404, HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from export.build import to_csv as export_to_csv  # A5's; UI never implements export
 from export.formats import build_ics as export_to_ics  # A5's; UI never implements export
@@ -42,6 +43,7 @@ from scheduler import services
 from scheduler.assignments_api import solver_request_from_db
 from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
 from scheduler.models import ChangeRequest, Room, Session
+from scheduler.models_notify import NOTIFY_EVENTS, Notification, NotificationPreference
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_windows import RoomWindow
@@ -104,13 +106,16 @@ def _department_scope(user) -> str | None:
     return services.department_scope(user)
 
 
-# --- P46: notification wiring (site toggles, no new model) ------------------
-# NOTIFY_ON_PUBLISH / NOTIFY_ON_REQUEST / NOTIFY_ON_REPAIR, read at call time,
-# default True. No-SMTP-env (blank or Django's "localhost" default) = disabled.
+# --- P46: notification wiring (site toggles) + Phase 2 per-user matrix -------
+# The NOTIFY_ON_* settings are the GLOBAL master switches above the per-user
+# matrix (services.NOTIFY_EVENT_MASTER maps event types to them), read at call
+# time, default True. No-SMTP-env (blank or Django's "localhost" default)
+# disables the email channel only — the in-app inbox works without SMTP.
 NOTIFY_TOGGLES = (
     ("NOTIFY_ON_PUBLISH", "Publish notifications"),
     ("NOTIFY_ON_REQUEST", "Request notifications"),
     ("NOTIFY_ON_REPAIR", "Repair notifications"),
+    ("NOTIFY_ON_DIGEST", "Weekly digest notifications"),
 )
 
 
@@ -126,6 +131,9 @@ def _maybe_notify(request, toggle: str, send) -> None:
     """Fail-safe at the call site: send failure is audited, primary action
     continues. Blank recipient = silent skip (nothing to send to)."""
     if not _notify_on(toggle) or not _smtp_configured():
+        return
+    event_type = {"NOTIFY_ON_PUBLISH": "publish", "NOTIFY_ON_REPAIR": "repair"}.get(toggle)
+    if event_type and not services.notify_wants(request.user, event_type, "email"):
         return
     to = (getattr(getattr(request, "user", None), "email", "") or "").strip()
     if not to:
@@ -699,8 +707,9 @@ def publish_version(request, pk: int):
             response["HX-Redirect"] = reverse("ui:publish_page")
             return response
         return redirect("ui:publish_page")
-    _maybe_notify(request, "NOTIFY_ON_PUBLISH",
-                  lambda to: notify_publish(f"{version.semester}/{version.department}", to))
+    if how != "idempotent replay":
+        _maybe_notify(request, "NOTIFY_ON_PUBLISH",
+                      lambda to: notify_publish(f"{version.semester}/{version.department}", to))
     messages.success(request, f"{version.semester}/{version.department} published "
                               f"({placed} placed, {conflicts} conflicts — {how}).")
     response = HttpResponse(status=204)
@@ -1236,6 +1245,14 @@ def reschedule_apply(request):
         return redirect("ui:reschedule_page")
     _maybe_notify(request, "NOTIFY_ON_REPAIR",
                   lambda to: notify_repair_applied(f"{draft.semester}/{draft.department}", stats["changed"], stats["total"], to))
+    # 2.1: the acting user's inbox receipt (the email above is the legacy
+    # acting-user channel; deliver_notification with email=None is in-app only
+    # and honors the master switch + matrix row the same way).
+    services.deliver_notification(
+        getattr(request, "user", None), "repair",
+        title=f"Repair draft created for {draft.semester}/{draft.department}",
+        body=f"{stats['changed']} of {stats['total']} blocks changed — review and publish it.",
+        url=reverse("ui:publish_page"))
     messages.success(
         request,
         f"Repair draft created ({stats['changed']} of {stats['total']} blocks changed) — review and publish it.",
@@ -1902,8 +1919,9 @@ def setup_wizard(request):
 # --- P46: notification preferences (/ui/notifications/) ----------------------
 
 def notifications_page(request):
-    """Toggles (read-only) + own email edit + test send. No new model: the
-    address is the current User's own email field (self-service)."""
+    """The notification console: master switches (read-only), the per-user
+    channel × event matrix (2.2), own email edit + test send, and the link to
+    the in-app inbox (2.1)."""
     if request.method == "POST":
         if not getattr(request.user, "is_authenticated", False):
             return redirect("login")
@@ -1920,17 +1938,112 @@ def notifications_page(request):
                 else:
                     messages.success(request, f"Test email sent to {to}.")
                     audit("notify_test", "User", request.user.pk, to)
+        elif request.POST.get("action") == "prefs":
+            # The matrix posts one checkbox pair per event type; an absent
+            # checkbox means OFF — submitting the form is how a user opts out.
+            saved = 0
+            for event_type, _label in NOTIFY_EVENTS:
+                NotificationPreference.objects.update_or_create(
+                    user=request.user, event_type=event_type,
+                    defaults={"inapp": f"inapp_{event_type}" in request.POST,
+                              "email": f"email_{event_type}" in request.POST},
+                )
+                saved += 1
+            audit("notify_prefs", "User", request.user.pk, f"{saved} event type(s) pinned")
+            messages.success(request, "Notification preferences saved.")
         else:
             services.set_notification_email(request.user, request.POST.get("email"))
             messages.success(request, "Notification email saved.")
         return redirect("ui:notifications")
     email = ""
+    matrix = []
     if getattr(request.user, "is_authenticated", False):
         email = getattr(request.user, "email", "") or ""
+        prefs = {pref.event_type: pref
+                 for pref in NotificationPreference.objects.filter(user=request.user)}
+        for event_type, label in NOTIFY_EVENTS:
+            pref = prefs.get(event_type)
+            matrix.append({
+                "event_type": event_type, "label": label,
+                "inapp": pref.inapp if pref is not None else True,
+                "email": pref.email if pref is not None else True,
+            })
     return render(request, "notifications.html", {
         "can_write": _can_write(request),
         "toggles": [(name, label, _notify_on(name)) for name, label in NOTIFY_TOGGLES],
+        "matrix": matrix,
         "email": email, "smtp_configured": _smtp_configured(),
+    })
+
+
+# --- Phase 2 (2.1): the in-app inbox -----------------------------------------
+
+def inbox(request):
+    """The caller's notifications, newest first, with mark-read actions.
+
+    An anonymous caller is sent to login even if SCHED_REQUIRE_LOGIN is off:
+    the inbox is per-user by definition, and an empty anonymous inbox would
+    look like "you have no notifications" — a lie about someone else's data.
+    """
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "read":
+            try:
+                notification_id = int(request.POST.get("id", ""))
+            except (TypeError, ValueError):
+                return HttpResponseBadRequest("Invalid notification ID")
+            if not 0 < notification_id < 2**63:
+                return HttpResponseBadRequest("Invalid notification ID")
+            Notification.objects.filter(user=request.user,
+                                        pk=notification_id).update(read_at=timezone.now())
+        elif action == "read_all":
+            Notification.objects.filter(user=request.user, read_at__isnull=True) \
+                .update(read_at=timezone.now())
+        if request.headers.get("HX-Request"):
+            return _inbox_fragment(request)
+        return redirect("ui:inbox")
+    return _inbox_fragment(request)
+
+
+def _inbox_fragment(request):
+    rows = list(Notification.objects.filter(user=request.user)
+                .order_by("-created_at")[:100])
+    return render(request, "inbox.html", {
+        "rows": rows,
+        "unread": sum(1 for row in rows if row.read_at is None),
+        "can_write": _can_write(request),
+    })
+
+
+# --- Phase 2 (2.4): the request thread ----------------------------------------
+
+def request_thread(request, pk: int):
+    """One request's negotiation trail: summary, comments, decision log.
+
+    Read gate is `visible_change_request` — the same predicate as the queue,
+    so a thread is visible exactly when its row is. POST appends a comment;
+    any viewer of the request may speak (teachers on their own request, HODs
+    and admins while deciding it).
+    """
+    change = services.visible_change_request(getattr(request, "user", None), pk)
+    if change is None:
+        return _hidden_change_request(request, pk)
+    if request.method == "POST":
+        body = (request.POST.get("comment") or "").strip()
+        if body:
+            services.add_change_request_comment(request.user, change, body)
+            messages.success(request, "Comment added to the thread.")
+        else:
+            messages.error(request, "Comment is empty — nothing added.")
+        return redirect("ui:request_thread", pk)
+    comments = list(change.comments.order_by("created_at"))
+    return render(request, "request_thread.html", {
+        "change": change,
+        "comments": comments,
+        "day_name": services.day_name(change.proposed_day),
+        "can_write": _can_write(request),
     })
 
 

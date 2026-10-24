@@ -46,7 +46,7 @@ import secrets
 import tempfile
 import uuid
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -55,9 +55,10 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
-from scheduler import crypto
+from scheduler import crypto, notify
 from scheduler.assignments_api import solve_and_store
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_recurrence import (
@@ -73,6 +74,12 @@ from scheduler.models_llm import PROVIDERS, LLMCredential
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_publish import PublishEvent, WebhookDelivery
+from scheduler.models_notify import (
+    ChangeRequestComment,
+    Notification,
+    NotificationPreference,
+    WebhookEndpoint,
+)
 from scheduler.models_assignments import PublishedImmutableError, SnapshotVersionConflict
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import apply as _reschedule_apply
@@ -608,6 +615,7 @@ def create_change_request(*, teacher, day, start, duration=None, room=None,
         proposed_duration=duration,
         proposed_room=(room or "").strip() or None,
         reason=reason,
+        created_at=timezone.now(),
     )
     audit("create", "ChangeRequest", change.pk,
           f"flag {session_code or change.pk} by {change.teacher}")
@@ -621,6 +629,10 @@ def decide_change_request(user, pk, status: str):
     the response cannot be used to probe another department's queue. The write-role
     gate is deliberately NOT here: that answers a different question ("may anyone
     decide it") and the caller owns it, because the refusal is a response shape.
+
+    The decision lands on the request's thread as a system comment (2.4 — a
+    decision is a negotiation step, not a silent flip) and the owner learns the
+    outcome in-app/email (2.1), minus the decider themself.
     """
     change = visible_change_request(user, pk)
     if change is None:
@@ -628,6 +640,14 @@ def decide_change_request(user, pk, status: str):
     change.status = status
     change.save(update_fields=["status"])
     audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
+    add_change_request_comment(user, change, f"Request {status}.", system=True)
+    recipients = [recipient for recipient in users_for_teacher(change.teacher)
+                  if recipient.pk != getattr(user, "pk", None)]
+    fan_out("request_decided", recipients,
+            title=f"Request #{change.pk} {status}",
+            body=f"Your change request #{change.pk} was {status} — open the thread for the trail.",
+            url=f"/requests/{change.pk}/",
+            email=notify.request_decided_email(change.pk, change.teacher, status))
     return change
 
 
@@ -839,6 +859,7 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
     # Solving an empty draft advances its revision. Only that solve's own
     # replacement is accepted; subsequent edits must still invalidate review.
     checked_revision = version.updated_at.isoformat()
+    previous_pk = None  # the superseded predecessor, for the 2.3 diff on commit
     try:
         with transaction.atomic():
             # Re-read under the lock so the state write targets the row we locked,
@@ -879,6 +900,7 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
             for previous in superseded:
                 previous.state = "archived"
                 previous.save(update_fields=["state"])
+                previous_pk = previous.pk
                 audit("archive", "TimetableVersion", previous.pk, f"superseded by {version.pk}")
             # Authoritative flip: a conditional UPDATE re-evaluates the WHERE
             # against the live row even where select_for_update is inert
@@ -915,6 +937,10 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
             # An enclosing transaction can still roll back. Register inside
             # this savepoint so neither a rollback nor a failed audit sends.
             transaction.on_commit(lambda: dispatch_publish_event(event), robust=True)
+            # 2.3: affected teachers hear about the publish only after it has
+            # committed — same savepoint rule, same fail-safe posture.
+            transaction.on_commit(
+                lambda: dispatch_publish_diff(version, previous_pk), robust=True)
     except VersionConflict:
         audit("publish_conflict", "TimetableVersion", pk,
               "expected-version mismatch after solve: draft changed mid-publish")
@@ -933,30 +959,56 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
     return version, placed, conflicts, how
 
 
-def dispatch_publish_event(event: PublishEvent):
-    """Fire one outbox event to the configured subscriber, recording the attempt.
+WEBHOOK_BACKOFF_BASE_MINUTES = 2
+WEBHOOK_BACKOFF_CAP_MINUTES = 60
+
+
+def webhook_endpoints() -> list[tuple[str, str]]:
+    """The (url, secret) pairs the outbox fans out to (2.7).
+
+    Active `WebhookEndpoint` rows first, each decrypted per row (an unreadable
+    secret skips THAT endpoint and is audited — one broken subscriber must not
+    silence the others). With no endpoint rows the settings-configured endpoint
+    is the fallback, so the P1.6 configless deployment keeps working.
+    """
+    pairs: list[tuple[str, str]] = []
+    for endpoint in WebhookEndpoint.objects.filter(active=True).order_by("id"):
+        try:
+            secret = endpoint.secret_value()
+        except Exception as exc:  # noqa: BLE001 — decrypt failures are per-endpoint facts
+            audit("notify_failed", "WebhookEndpoint", endpoint.pk,
+                  f"secret unreadable, endpoint skipped: {str(exc)[:150]}")
+            continue
+        if (endpoint.url or "").strip():
+            pairs.append((endpoint.url.strip(), secret))
+    if pairs:
+        return pairs
+    url = (getattr(dj_settings, "SCHED_WEBHOOK_URL", "") or "").strip()
+    if not url:
+        return []
+    return [(url, getattr(dj_settings, "SCHED_WEBHOOK_SECRET", "") or "")]
+
+
+def _backoff_after(attempts: int, now):
+    """next_attempt_at for a failed delivery: 2, 4, 8 ... capped at one hour."""
+    minutes = min(WEBHOOK_BACKOFF_BASE_MINUTES ** min(max(attempts, 1), 6),
+                  WEBHOOK_BACKOFF_CAP_MINUTES)
+    return now + timedelta(minutes=minutes)
+
+
+def _fire_delivery(delivery: WebhookDelivery, *, url: str, secret: str) -> WebhookDelivery:
+    """POST one delivery row once and record the outcome (incl. backoff stamp).
 
     Best-effort by contract: a webhook outage is recorded on the delivery row
-    (attempts, last_error, ok=False) and never breaks the publish that already
-    committed. Retries reuse the SAME delivery row and delivery_id, so the
-    receiver sees one event identity across attempts; `manage.py webhook_retry`
-    re-fires every event without a successful delivery.
+    (attempts, last_error, ok=False, next_attempt_at) and never breaks the
+    publish that already committed. Retries reuse the SAME row and delivery_id,
+    so the receiver sees one event identity across attempts.
     """
-    from django.conf import settings as dj_settings
-
-    url = getattr(dj_settings, "SCHED_WEBHOOK_URL", "") or ""
-    if not url:
-        return None
     from django.utils import timezone as _tz
 
     from scheduler import webhooks
 
-    delivery, created = WebhookDelivery.objects.get_or_create(
-        event=event,
-        defaults={"delivery_id": uuid.uuid4(), "url": url[:500]},
-    )
-    if not created:
-        delivery.attempts += 1
+    event = delivery.event
     body = webhooks.build_payload(
         label=event.payload.get("label", ""),
         placed=event.payload.get("placed", 0),
@@ -966,7 +1018,7 @@ def dispatch_publish_event(event: PublishEvent):
         revision=event.payload.get("revision"),
     )
     try:
-        ok, status, error = webhooks.post_event(body)
+        ok, status, error = webhooks.post_event(body, url=url, secret=secret)
     except Exception as exc:  # noqa: BLE001 — post_event already contains its own
         # failures, but the publish has committed either way: an unexpected
         # dispatch error is a delivery-row fact, never a broken publish.
@@ -974,8 +1026,409 @@ def dispatch_publish_event(event: PublishEvent):
     delivery.url = url[:500]
     delivery.ok, delivery.status_code, delivery.last_error = ok, status, error
     delivery.delivered_at = _tz.now() if ok else None
+    delivery.next_attempt_at = (None if ok
+                                else _backoff_after(delivery.attempts, _tz.now()))
     delivery.save()
     return delivery
+
+
+def dispatch_publish_event(event: PublishEvent) -> list[WebhookDelivery]:
+    """Fire one outbox event to EVERY configured subscriber (2.7), one delivery
+    row per (event, url).
+
+    Returns the delivery rows (empty when no endpoint is configured). The row
+    the caller sees first is not special: each subscriber owns its own
+    `delivery_id`, so two receivers never share an identity, and the unique
+    (event, url) constraint is what keeps a concurrent dispatch from minting
+    a second row for one pair.
+    """
+    deliveries: list[WebhookDelivery] = []
+    pending = []
+    # Register ALL receivers before the first POST. If the process stops
+    # between receivers, retry can find every remaining delivery row.
+    with transaction.atomic():
+        for url, secret in webhook_endpoints():
+            delivery, created = WebhookDelivery.objects.get_or_create(
+                event=event, url=url[:500],
+                defaults={"delivery_id": uuid.uuid4()},
+            )
+            deliveries.append(delivery)
+            if created:
+                pending.append((delivery, url, secret))
+    for delivery, url, secret in pending:
+        _fire_delivery(delivery, url=url, secret=secret)
+    return deliveries
+
+
+def redeliver(delivery: WebhookDelivery) -> WebhookDelivery:
+    """Re-fire one failed delivery (`manage.py webhook_retry`): same row, same
+    delivery_id, attempts + 1, and a fresh backoff stamp when it fails again."""
+    endpoints = dict(webhook_endpoints())
+    secret = endpoints.get(delivery.url)
+    delivery.attempts += 1
+    if secret is None:
+        delivery.last_error = "endpoint no longer configured"
+        delivery.ok, delivery.status_code = False, None
+        from django.utils import timezone as _tz
+
+        delivery.next_attempt_at = _backoff_after(delivery.attempts, _tz.now())
+        delivery.save()
+        return delivery
+    return _fire_delivery(delivery, url=delivery.url, secret=secret)
+
+
+# --- Phase 2: notifications (2.1–2.3, 2.5, 2.6) ------------------------------
+#
+# One dispatcher, two channels, two gates. Every event flows through
+# `deliver_notification`, which reads:
+#   1. the GLOBAL master switch (the NOTIFY_ON_* settings — off kills the
+#      event for everyone, in-app included),
+#   2. the recipient's matrix row (NotificationPreference; a missing row
+#      means all channels on).
+# Email additionally needs SMTP configured and a recipient address; the in-app
+# inbox is the channel that cannot be down. Nothing in this block ever raises
+# to the caller: a notification failure is audited (`notify_failed`), the
+# primary action (publish, decide, repair) is already done.
+
+NOTIFY_EVENT_MASTER = {
+    "publish": "NOTIFY_ON_PUBLISH",
+    "request_decided": "NOTIFY_ON_REQUEST",
+    "request_comment": "NOTIFY_ON_REQUEST",
+    "repair": "NOTIFY_ON_REPAIR",
+    "pending_reminder": "NOTIFY_ON_REQUEST",
+    "weekly_digest": "NOTIFY_ON_DIGEST",
+}
+
+
+def notify_master_on(event_type: str) -> bool:
+    """The settings-level switch above the per-user matrix. Unknown event
+    types answer False — a typo in NOTIFY_EVENT_MASTER must not silently
+    re-enable a killed event."""
+    switch = NOTIFY_EVENT_MASTER.get(event_type)
+    if switch is None:
+        return False
+    return bool(getattr(dj_settings, switch, True))
+
+
+def _smtp_ready() -> bool:
+    """The P46 rule: blank or Django's "localhost" default = email disabled."""
+    return (getattr(dj_settings, "EMAIL_HOST", "") or "") not in ("", "localhost")
+
+
+def notify_wants(user, event_type: str, channel: str) -> bool:
+    """The per-user half of the gate: the matrix row, defaulting to ON.
+
+    Read-only and None-safe: an anonymous or unsaved user wants nothing.
+    """
+    if user is None or getattr(user, "pk", None) is None:
+        return False
+    if channel not in ("inapp", "email"):
+        return False
+    pref = NotificationPreference.objects.filter(user=user, event_type=event_type).first()
+    if pref is not None:
+        return bool(getattr(pref, channel))
+    return True
+
+
+def users_for_teacher(teacher_name: str | None) -> list:
+    """User accounts that speak for a teacher name — the inverse of
+    AppUser.own_names.
+
+    Both a linked AppUser's display name and the auth username match —
+    the same two names `can_view_request` accepts, so a notification and a
+    read gate cannot disagree about who owns a name. Read-only: unlike
+    for_user() this creates nothing, so a session naming a teacher who never
+    logged in notifies nobody rather than minting profiles.
+    """
+    name = (teacher_name or "").strip()
+    if not name:
+        return []
+    pks = set(AppUser.objects.filter(name=name, user__isnull=False)
+              .values_list("user_id", flat=True))
+    pks.update(User.objects.filter(username=name).values_list("pk", flat=True))
+    return list(User.objects.filter(pk__in=pks, is_active=True))
+
+
+def deliver_notification(user, event_type: str, **kwargs) -> str:
+    """Best-effort notification; a channel failure cannot fail the primary action."""
+    try:
+        with transaction.atomic():
+            return _deliver_notification(user, event_type, **kwargs)
+    except Exception as exc:  # noqa: BLE001 — notification failure is secondary
+        try:
+            audit("notify_failed", event_type, getattr(user, "pk", ""), str(exc)[:200])
+        except Exception:  # noqa: BLE001 — even an unavailable audit DB is secondary
+            pass
+        return "skipped:failed"
+
+
+def _deliver_notification(user, event_type: str, *, title: str, body: str = "",
+                         url: str = "", email: tuple[str, str] | None = None) -> str:
+    """One event, one recipient, honoring master switch then matrix row.
+
+    `email` is the (subject, body) to send when the email channel is on —
+    built by scheduler.notify's Phase 2 builders so recipient-specific text is
+    built per recipient. Returns what happened ("both", "inapp", "email" or
+    "skipped:<reason>"); never raises.
+    """
+    if user is None or getattr(user, "pk", None) is None:
+        return "skipped:no-user"
+    if not notify_master_on(event_type):
+        return "skipped:master-off"
+    outcome: list[str] = []
+    if notify_wants(user, event_type, "inapp"):
+        Notification.objects.create(
+            user=user, event_type=event_type,
+            title=(title or "")[:200], body=body or "", url=(url or "")[:300],
+        )
+        outcome.append("inapp")
+    if email is not None and notify_wants(user, event_type, "email") and _smtp_ready():
+        to = (getattr(user, "email", "") or "").strip()
+        if to:
+            subject, message = email
+            try:
+                notify.send_email(subject, message, to)
+            except Exception as exc:  # noqa: BLE001 — fail-safe: the inbox row above stands
+                audit("notify_failed", event_type, to, str(exc)[:200])
+            else:
+                outcome.append("email")
+    return "+".join(outcome) if outcome else "skipped:channels-off"
+
+
+def fan_out(event_type: str, users, *, title: str, body: str = "",
+            url: str = "", email: tuple[str, str] | None = None) -> dict:
+    """One event, many recipients, deduplicated by pk."""
+    counts = {"notified": 0, "skipped": 0}
+    seen: set = set()
+    for user in users:
+        pk = getattr(user, "pk", None)
+        if pk is None or pk in seen:
+            continue
+        seen.add(pk)
+        outcome = deliver_notification(user, event_type, title=title, body=body,
+                                       url=url, email=email)
+        if outcome.startswith("skipped"):
+            counts["skipped"] += 1
+        else:
+            counts["notified"] += 1
+    return counts
+
+
+def compute_publish_diff(old_version, new_version) -> dict:
+    """Changed blocks per teacher between two snapshots: {teacher: [line, ...]}.
+
+    Rows compare as (session, day, start, end, room) — a same-session row that
+    sits elsewhere reports as `moved`, the remainder as `added`/`dropped`.
+    Teacher attribution uses the substitute when set, else Session.teacher;
+    sessions with no effective teacher notify nobody.
+    """
+    old_rows = list(old_version.assignments.all()) if old_version is not None else []
+    new_rows = list(new_version.assignments.all()) if new_version is not None else []
+    if not old_rows and not new_rows:
+        return {}
+    sessions = {s.code: s for s in Session.objects.all()}
+
+    def teacher_of(a):
+        session = sessions.get(a.session_id)
+        return a.substitute_teacher or (session.teacher if session is not None else None) or ""
+
+    def key(a):
+        return (a.session_id, a.day, a.start, a.end, a.room_id, teacher_of(a))
+
+    def label(a):
+        session = sessions.get(a.session_id)
+        course = f" ({session.course})" if session is not None and session.course else ""
+        return (f"{a.session_id}{course} {day_name(str(a.day))} "
+                f"{a.start}-{a.end} @ {a.room_id}")
+
+    old_set, new_set = {key(a): a for a in old_rows}, {key(a): a for a in new_rows}
+    removed = [a for k, a in old_set.items() if k not in new_set]
+    added = [a for k, a in new_set.items() if k not in old_set]
+    # Pair moves greedily by session: each freed old row absorbs one new row
+    # of the same session; leftovers are honest adds/drops.
+    free_old = list(removed)
+    diff: dict[str, list] = {}
+
+    def add(teacher: str, line: str):
+        if teacher:
+            diff.setdefault(teacher, []).append(line)
+
+    for new_row in added:
+        match = next((old_row for old_row in free_old
+                      if old_row.session_id == new_row.session_id
+                      and teacher_of(old_row) == teacher_of(new_row)), None)
+        if match is not None:
+            free_old.remove(match)
+            add(teacher_of(new_row), f"moved: {label(match)} -> {label(new_row)}")
+        else:
+            add(teacher_of(new_row), f"added: {label(new_row)}")
+    for old_row in free_old:
+        add(teacher_of(old_row), f"dropped: {label(old_row)}")
+    for teacher in diff:
+        diff[teacher].sort()
+    return diff
+
+
+def dispatch_publish_diff(version: TimetableVersion, previous=None) -> int:
+    """2.3 — tell each affected teacher what moved when their snapshot changed.
+
+    Runs after the publish transaction commits (publish_version registers it
+    next to the webhook dispatch). The predecessor is the archived version the
+    publish just superseded; a publish with no predecessor (first publish for
+    a term) notifies the teachers of ADDED blocks only. Fail-safe: any error
+    is audited, the publish itself is already done. Returns recipients told.
+    """
+    try:
+        if isinstance(previous, int):
+            # publish_version passes the predecessor's PK so the read happens
+            # at fire time, on the committed row
+            previous = TimetableVersion.objects.filter(pk=previous).first()
+        if previous is None:
+            previous = (TimetableVersion.objects
+                        .filter(semester=version.semester, department=version.department,
+                                state="archived").order_by("-id").first())
+        diff = compute_publish_diff(previous, version)
+        label = f"{version.semester}/{version.department}"
+        told = 0
+        for teacher, lines in sorted(diff.items()):
+            if not lines:
+                continue
+            recipients = users_for_teacher(teacher)
+            if not recipients:
+                continue
+            fan_out("publish", recipients,
+                    title=f"Your timetable changed: {len(lines)} block(s) — {label}",
+                    body="\n".join(lines), url="/my/",
+                    email=notify.publish_diff_email(label, lines))
+            told += len(recipients)
+        return told
+    except Exception as exc:  # noqa: BLE001 — fail-safe: never break a committed publish
+        audit("notify_failed", "publish_diff", version.pk, str(exc)[:200])
+        return 0
+
+
+# --- Phase 2: request threads + reminders (2.4, 2.5) --------------------------
+
+
+def request_reviewers(change: ChangeRequest) -> list:
+    """Active deciders who can read this exact request, using the queue gate."""
+    from scheduler.security import WRITE_ROLES
+
+    # An unlinked HOD has no department and cannot see a request. Skip before
+    # the queue gate, whose lazy profile creation would otherwise write during
+    # a reminder dry run.
+    scoped_users = set(AppUser.objects.exclude(department="").values_list("user_id", flat=True))
+    return [user for user in User.objects.filter(is_active=True).prefetch_related("groups")
+            if role_of(user) in WRITE_ROLES
+            and (role_of(user) == "admin" or user.pk in scoped_users)
+            and AppUser.can_view_request(user, change)]
+
+
+def add_change_request_comment(user, change: ChangeRequest, body: str,
+                               *, system: bool = False) -> ChangeRequestComment:
+    """Append one entry to a request's negotiation trail (2.4).
+
+    Comments by the owner notify authorized reviewers; reviewer comments notify
+    the owner. The author is always excluded. System
+    comments (decisions) notify nobody: the decision itself is the event
+    (`request_decided`), and a comment restating it would be a second email
+    for one fact. Every call is audited; system comments are marked as such.
+    """
+    comment = ChangeRequestComment.objects.create(
+        request=change,
+        author=user if getattr(user, "pk", None) is not None else None,
+        author_name=(user.get_username() if user is not None else "") or "",
+        body=(body or "").strip(),
+    )
+    audit("decision_comment" if system else "comment", "ChangeRequest", change.pk,
+          f"{comment.author_name}: {comment.body[:80]}")
+    if not system:
+        owner_names = AppUser.own_names(user) if user is not None else []
+        recipients = (request_reviewers(change) if (change.teacher or "") in owner_names
+                      else users_for_teacher(change.teacher))
+        recipients = [recipient for recipient in recipients
+                      if recipient.pk != getattr(user, "pk", None)]
+        fan_out("request_comment", recipients,
+                    title=f"New comment on request #{change.pk}",
+                    body=f"{comment.author_name or 'Someone'}: {comment.body}"[:2000],
+                    url=f"/requests/{change.pk}/",
+                    email=notify.request_comment_email(change.pk, change.teacher,
+                                                       comment.author_name))
+    return comment
+
+
+def pending_request_reminders(*, now=None, send: bool = True) -> dict:
+    """2.5 — nag Admin/HOD about pending requests older than SCHED_REQUEST_NAG_DAYS.
+
+    One nag per request per cooldown window (SCHED_REQUEST_NAG_COOLDOWN_HOURS,
+    default 24) — a cron that double-fires cannot spam the queue owners. Rows
+    with no timestamp (pre-Phase-2 requests) are skipped: their age is unknown
+    and a guess could nag about a request decided yesterday. `send=False` is
+    the dry run: it resolves the same list and touches nothing.
+    """
+    from django.utils import timezone as tz
+
+    now = now or tz.now()
+    if not notify_master_on("pending_reminder"):
+        return {"nagged": [], "days": int(getattr(dj_settings, "SCHED_REQUEST_NAG_DAYS", 3) or 3)}
+    days = int(getattr(dj_settings, "SCHED_REQUEST_NAG_DAYS", 3) or 3)
+    cooldown_hours = int(getattr(dj_settings, "SCHED_REQUEST_NAG_COOLDOWN_HOURS", 24) or 24)
+    stale = list(
+        ChangeRequest.objects.filter(status="pending",
+                                     created_at__lte=now - timedelta(days=days))
+        .exclude(reminded_at__gte=now - timedelta(hours=cooldown_hours))
+        .order_by("id")
+    )
+    nagged: list[int] = []
+    for change in stale:
+        recipients = request_reviewers(change)
+        if send:
+            if not recipients:
+                continue
+            # Claim conditionally before sending. A second worker or a decision
+            # landing since the initial read must not produce a duplicate nag.
+            claimed = (ChangeRequest.objects.filter(
+                pk=change.pk, status="pending",
+                created_at__lte=now - timedelta(days=days))
+                .exclude(reminded_at__gte=now - timedelta(hours=cooldown_hours))
+                .update(reminded_at=now))
+            if not claimed:
+                continue
+            fan_out("pending_reminder", recipients,
+                    title=f"Request #{change.pk} pending {days}+ days",
+                    body=(f"{change.teacher}: {change.reason or 'no reason given'} "
+                          f"(filed {change.created_at:%Y-%m-%d})"),
+                    url=f"/requests/{change.pk}/",
+                    email=notify.reminder_email(change.pk, change.teacher, days))
+            audit("notify_reminder", "ChangeRequest", change.pk,
+                  f"pending {days}+ days; nagged {len(recipients)} decider(s)")
+        nagged.append(change.pk)
+    return {"nagged": nagged, "days": days}
+
+
+# --- Phase 2: weekly digest input (2.6) ---------------------------------------
+
+
+def digest_teachers(version: TimetableVersion) -> dict:
+    """Published blocks grouped per teacher for one version — the 2.6 input.
+
+    Rows come back in the solver shape `export.weekly_email.send_weekly`
+    consumes ({session_id, day, start, end, room_id}), since the export module
+    reads dicts, not Assignment objects. Teachers with no name on their session
+    cannot be addressed and are absent from the result rather than lumped
+    under "".
+    """
+    sessions = {s.code: s for s in Session.objects.all()}
+    per_teacher: dict[str, list] = {}
+    for row in version.assignments.all():
+        session = sessions.get(row.session_id)
+        teacher = row.substitute_teacher or (session.teacher if session is not None else None) or ""
+        if teacher:
+            per_teacher.setdefault(teacher, []).append({
+                "session_id": row.session_id, "day": row.day,
+                "start": row.start, "end": row.end, "room_id": row.room_id,
+            })
+    return per_teacher
 
 
 def archive_version(pk) -> TimetableVersion:

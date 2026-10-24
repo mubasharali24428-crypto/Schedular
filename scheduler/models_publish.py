@@ -11,13 +11,15 @@ Three tables that make publishing trustworthy rather than just possible:
   re-solving and re-publishing, and webhook delivery reads the outbox, never
   the request.
 
-- `WebhookDelivery` — the delivery record of a PublishEvent against the
+- `WebhookDelivery` — the delivery record of a PublishEvent against one
   subscriber, carrying a stable `delivery_id` (UUID) that is reused across
   retries so a receiver can deduplicate. Success/failure and the HTTP status
-  are recorded; the retry command re-fires only events without a successful
-  delivery. One row PER EVENT (OneToOne): concurrent retries race on
-  `get_or_create`, and the unique constraint is what keeps a race from
-  minting a second row — and a second `delivery_id` — for one event.
+  are recorded; the retry command re-fires only deliveries without a success,
+  respecting `next_attempt_at` (exponential backoff, 2.7). One row PER
+  (EVENT, URL): an event fans out to every configured endpoint, each receiver
+  getting its own `delivery_id`, and the unique constraint is what keeps a
+  concurrent dispatch from minting a second row — and a second identity —
+  for one (event, endpoint) pair.
 
 - `SolveRun` — one row per `solve_and_store` call (P1.8 telemetry): the engine
   that ran, the shape and hash of its inputs, runtime, result counts and the
@@ -51,20 +53,30 @@ class PublishEvent(models.Model):
 
 
 class WebhookDelivery(models.Model):
-    """One delivery attempt (or retry chain) of a PublishEvent to a subscriber."""
+    """One delivery attempt (or retry chain) of a PublishEvent to one subscriber."""
 
-    event = models.OneToOneField(
-        PublishEvent, on_delete=models.CASCADE, related_name="delivery"
+    event = models.ForeignKey(
+        PublishEvent, on_delete=models.CASCADE, related_name="deliveries"
     )
-    #: Stable across retries of the same event: the receiver deduplicates on it.
+    #: Stable across retries of the same (event, endpoint): the receiver
+    #: deduplicates on it.
     delivery_id = models.UUIDField(unique=True)
     url = models.CharField(max_length=500)
     ok = models.BooleanField(default=False)
     status_code = models.PositiveIntegerField(null=True, blank=True)
     attempts = models.PositiveIntegerField(default=1)
     last_error = models.CharField(max_length=500, blank=True, default="")
+    #: Earliest time the retry command may fire this row again (2.7 backoff).
+    #: NULL means "due now" — a first-failure row without a backoff stamp.
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("event", "url"),
+                                    name="unique_delivery_per_event_url"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.delivery_id} -> {self.url} ({'ok' if self.ok else 'failed'})"

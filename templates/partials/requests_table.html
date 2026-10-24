@@ -23,6 +23,7 @@
       <td>{{ r.reason }}</td>
       <td><span class="badge {% if r.status == 'pending' %}badge-mock{% elif r.status == 'approved' %}badge-ok{% else %}badge-conflict{% endif %}">{{ r.status }}</span></td>
       <td>
+        <a class="text-sm hover:underline" href="{% url 'ui:request_thread' r.id %}">Thread</a>
         {% if can_write %}
         {% if r.status == 'pending' %}
           <button class="text-green-700 text-sm hover:underline" hx-post="{% url 'ui:request_approve' r.id %}" hx-target="#requests-grid" hx-swap="outerHTML">Approve</button>

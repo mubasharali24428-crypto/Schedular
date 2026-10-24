@@ -314,7 +314,7 @@ def test_webhook_waits_for_outer_commit_and_is_discarded_on_rollback(monkeypatch
     version = make_version()
     sent = []
 
-    def post(body):
+    def post(body, url=None, secret=None):
         assert not connection.in_atomic_block
         assert PublishEvent.objects.filter(version=version).exists()
         sent.append(body)

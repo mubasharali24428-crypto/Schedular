@@ -459,6 +459,18 @@ class SecurityMiddleware:
         # Unsafe method: authenticated AND write role required.
         if not request.user.is_authenticated:
             return _unauthenticated_response(request)
+        # These POSTs change only the caller's account/inbox or an authorized
+        # request thread. The views enforce ownership; timetable writes still
+        # require a write role below. Match route names, never URL prefixes.
+        if request.method == "POST":
+            from django.urls import Resolver404, resolve
+
+            try:
+                match = resolve(request.path_info)
+            except Resolver404:
+                match = None
+            if match and match.view_name in ("ui:notifications", "ui:inbox", "ui:request_thread"):
+                return None
         if role_of(request.user) not in WRITE_ROLES:
             return _forbidden_response(request)
         return None

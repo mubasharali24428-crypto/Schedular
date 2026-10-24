@@ -10,7 +10,7 @@
     <tbody>{% for name, label, on in toggles %}<tr><td>{{ label }}</td><td>{{ name }}</td><td>{% if on %}on{% else %}off{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 </div>
-  <p class="text-sm mt-2" style="color: var(--text-muted)">SMTP: {% if smtp_configured %}configured{% else %}not configured — without SMTP, notifications stay disabled{% endif %}</p>
+  <p class="text-sm mt-2" style="color: var(--text-muted)">Email: {% if smtp_configured %}configured{% else %}not configured — in-app notifications remain available{% endif %}</p>
 </div>
 <div class="card mb-4">
   <h3 class="font-medium mb-2">Notify me at</h3>
@@ -20,6 +20,33 @@
     <label class="text-sm">Email <input name="email" class="form-input" value="{{ email }}"></label>
     <button class="btn btn-primary mt-2" type="submit">Save email</button>
   </form>
+</div>
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">My notification channels</h3>
+  {% if matrix %}
+  <form method="post" action="{% url 'ui:notifications' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="prefs">
+    <div class="table-scroll">
+  <table class="table">
+      <thead><tr><th>Event</th><th>In-app inbox</th><th>Email</th></tr></thead>
+      <tbody>
+        {% for row in matrix %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td><input type="checkbox" name="inapp_{{ row.event_type }}" aria-label="{{ row.label }} — in-app inbox" {% if row.inapp %}checked{% endif %}></td>
+          <td><input type="checkbox" name="email_{{ row.event_type }}" aria-label="{{ row.label }} — email" {% if row.email %}checked{% endif %}></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      </table>
+    </div>
+    <button class="btn btn-primary mt-2" type="submit">Save preferences</button>
+  </form>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">Log in to set your per-event channels.</p>
+  {% endif %}
+  <p class="text-sm mt-2"><a href="{% url 'ui:inbox' %}">Open your inbox →</a></p>
 </div>
 <div class="card">
   <h3 class="font-medium mb-2">Test send</h3>

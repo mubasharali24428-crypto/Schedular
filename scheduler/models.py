@@ -67,6 +67,11 @@ class ChangeRequest(models.Model):
     proposed_room = models.CharField(max_length=32, null=True, blank=True)
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=CR_STATUS, default="pending")
+    # 2.5 needs an age to remind about. Null on pre-Phase-2 rows: their age is
+    # unknown and the reminder sweep skips what it cannot date. reminded_at is
+    # the cooldown marker so a daily cron that double-fires cannot double-nag.
+    created_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -95,6 +100,12 @@ from .models_ai_conversation import (  # noqa: E402,F401
     ToolUsageAggregate,
 )
 from .models_publish import PublishEvent, SolveRun, WebhookDelivery  # noqa: E402,F401
+from .models_notify import (  # noqa: E402,F401
+    ChangeRequestComment,
+    Notification,
+    NotificationPreference,
+    WebhookEndpoint,
+)
 
 # =============================================================================
 # STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)

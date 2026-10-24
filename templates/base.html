@@ -56,6 +56,11 @@
         </div>
         {% endif %}
         <div class="footer-actions">
+          {% if user.is_authenticated %}
+          <a class="icon-btn" href="{% url 'ui:inbox' %}" title="Inbox — {{ unread_notifications }} unread" aria-label="Inbox, {{ unread_notifications }} unread">
+            {% include "partials/icon.html" with name="bell" %}{% if unread_notifications %}<span class="badge badge-mock">{{ unread_notifications }}</span>{% endif %}
+          </a>
+          {% endif %}
           <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme"><span class="icon-moon">{% include "partials/icon.html" with name="moon" %}</span><span class="icon-sun">{% include "partials/icon.html" with name="sun" %}</span></button>
           {% if user.is_authenticated %}
           <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Logout</button></form>
@@ -71,6 +76,11 @@
       <header class="mobile-topbar">
         <span class="brand-name-sm">Faculty Scheduler</span>
         <div class="flex items-center gap-2">
+          {% if user.is_authenticated %}
+          <a class="icon-btn" href="{% url 'ui:inbox' %}" title="Inbox — {{ unread_notifications }} unread" aria-label="Inbox, {{ unread_notifications }} unread">
+            {% include "partials/icon.html" with name="bell" %}{% if unread_notifications %}<span class="badge badge-mock">{{ unread_notifications }}</span>{% endif %}
+          </a>
+          {% endif %}
           <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme"><span class="icon-moon">{% include "partials/icon.html" with name="moon" %}</span><span class="icon-sun">{% include "partials/icon.html" with name="sun" %}</span></button>
           <button class="hamburger" id="sidebar-open" aria-label="Open menu">☰</button>
         </div>

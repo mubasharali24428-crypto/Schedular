@@ -38,11 +38,17 @@ def build_payload(*, label: str, placed: int, total: int, conflicts: int,
     return json.dumps(body).encode()
 
 
-def post_event(payload_bytes: bytes) -> tuple[bool, int | None, str]:
+def post_event(payload_bytes: bytes, *, url: str | None = None,
+               secret: str | None = None) -> tuple[bool, int | None, str]:
     """POST one signed body. Returns `(ok, status_code, error)` — never raises
-    except a blank secret (config error, must be loud)."""
-    url = getattr(settings, "SCHED_WEBHOOK_URL", "") or ""
-    secret = getattr(settings, "SCHED_WEBHOOK_SECRET", "") or ""
+    except a blank secret (config error, must be loud).
+
+    `url`/`secret` default to the settings-configured endpoint; the 2.7
+    endpoint registry passes each WebhookEndpoint's own pair so several
+    subscribers can coexist with independent secrets.
+    """
+    url = (url if url is not None else getattr(settings, "SCHED_WEBHOOK_URL", "")) or ""
+    secret = (secret if secret is not None else getattr(settings, "SCHED_WEBHOOK_SECRET", "")) or ""
     if not url:
         return False, None, ""
     if not secret:
