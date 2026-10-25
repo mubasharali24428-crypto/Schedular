@@ -79,6 +79,7 @@ class Command(BaseCommand):
         parser.add_argument("--allow-published", action="store_true")
         parser.add_argument("--semester", default="import")
         parser.add_argument("--department", default="import")
+        parser.add_argument("--actor", default="cli")  # 4.3: who drove the import
 
     def handle(self, *args, **opts):
         self.stdout.write("BACKUP REMINDER: dump the DB first, e.g. sqlite3 db.sqlite3 .dump > sessions_backup.sql")
@@ -109,20 +110,43 @@ class Command(BaseCommand):
             self.stdout.write(f"{len(teachers)} distinct teachers: {', '.join(teachers) or 'none'}")
         if not opts["confirm"]:
             return self.stdout.write("dry-run only — zero writes (re-run with --confirm to write)")
-        if TimetableVersion.objects.filter(state="published").exists() and not opts["allow_published"]:
-            raise CommandError("refusing: a published version exists (re-run with --allow-published)")
-        for p in ok:
-            with transaction.atomic():
+        # 4.3: one transaction owns the complete import and its batch ledger.
+        from scheduler.import_batch import begin, finalize, stamp
+        with transaction.atomic():
+            if (not opts["allow_published"]
+                    and TimetableVersion.objects.select_for_update().filter(state="published").exists()):
+                raise CommandError("refusing: a published version exists (re-run with --allow-published)")
+            batch = begin("sessions", created_by=opts["actor"])
+            for p in ok:
+                prior = Session.objects.filter(code=p["session_id"]).first()
+                before = None
+                if prior is not None:
+                    before = {"course": prior.course, "duration_min": prior.duration_min,
+                              "teacher": prior.teacher, "section_ids": list(prior.section_ids),
+                              "combined_strength": prior.combined_strength,
+                              "is_merged": prior.is_merged,
+                              "required_room_type": prior.required_room_type,
+                              "windows_group": prior.windows_group}
                 Session.objects.update_or_create(code=p["session_id"], defaults={
                     "course": p["course"], "duration_min": p["duration_min"], "teacher": p["teacher"],
                     "section_ids": p["section_ids"], "combined_strength": p["combined_strength"],
                     "is_merged": p["is_merged"], "required_room_type": p["required_room_type"],
                     "windows_group": p["windows_group"]})
+                stamp(batch, "Session", prior.pk if prior else Session.objects.get(code=p["session_id"]).pk,
+                      "update" if before else "create", before)
                 for sec in p["section_ids"]:
-                    Section.objects.get_or_create(code=sec, defaults={"semester": opts["semester"],
-                                                                      "department": opts["department"]})
+                    sec_prior = Section.objects.filter(code=sec).first()
+                    sec_defaults = {"semester": opts["semester"], "department": opts["department"]}
+                    if sec_prior is not None:
+                        before_sec = {"semester": sec_prior.semester, "department": sec_prior.department}
+                        Section.objects.filter(pk=sec_prior.pk).update(**sec_defaults)
+                        stamp(batch, "Section", sec_prior.pk, "update", before_sec)
+                    else:
+                        section = Section.objects.create(code=sec, **sec_defaults)
+                        stamp(batch, "Section", section.pk, "create")
                 AuditLog.objects.create(**audit_entry(actor="import_sessions", action="import", entity="Session",
                     entity_id=p["session_id"], note=f"course={p['course']} dur={p['duration_min']} "
                     f"secs={';'.join(p['section_ids'])} strength={p['combined_strength']} "
                     f"merged={p['is_merged']} teacher={p['teacher']}"))
-        self.stdout.write(self.style.SUCCESS(f"wrote {len(ok)} sessions, skipped {len(bad)} rejected"))
+            finalize(batch, len(ok), len(bad))
+        self.stdout.write(self.style.SUCCESS(f"wrote {len(ok)} sessions, skipped {len(bad)} rejected (batch #{batch.pk})"))

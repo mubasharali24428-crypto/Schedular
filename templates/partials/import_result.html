@@ -16,6 +16,7 @@
   </ul>
   {% if more %}<p class="text-sm mb-4" style="color: var(--text-muted)">+{{ more }} more rejected rows (fix and re-upload)</p>{% endif %}
   {% endif %}
+  {% if mapping %}<p class="text-xs mb-2" style="color: var(--text-muted)">Mapped columns: {% for field, col in mapping %}{% if col %}{{ field }}←{{ col }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}</p>{% endif %}
   {% if teachers %}<p class="text-sm mb-4">{{ teachers|length }} distinct teachers: {{ teachers|join:", " }}</p>{% endif %}
   {% if ok %}
   {% if can_write %}

@@ -69,6 +69,7 @@ class Command(BaseCommand):
         parser.add_argument("csv_path")
         parser.add_argument("--confirm", action="store_true", help="write validated rows")
         parser.add_argument("--allow-published", action="store_true")
+        parser.add_argument("--actor", default="cli")  # 4.3: who drove the import
 
     def handle(self, *args, **opts):
         self.stdout.write("BACKUP REMINDER: dump the DB first, e.g. sqlite3 db.sqlite3 .dump > rooms_backup.sql")
@@ -88,15 +89,34 @@ class Command(BaseCommand):
             self.stdout.write(f"{len(ok)} ok, {len(bad)} rejected of {len(ok) + len(bad)} rows")
         if not opts["confirm"]:
             return self.stdout.write("dry-run only — zero writes (re-run with --confirm to write)")
-        if TimetableVersion.objects.filter(state="published").exists() and not opts["allow_published"]:
-            raise CommandError("refusing: a published version exists (re-run with --allow-published)")
-        for p in ok:
-            with transaction.atomic():
+        # 4.3: the batch row, every entity write and its audit rows commit or
+        # roll back together. Per-row atomic blocks leave a half-import behind
+        # when a later row raises (and an unusable, unfinalized batch record).
+        from scheduler.import_batch import begin, finalize, stamp
+        with transaction.atomic():
+            if (not opts["allow_published"]
+                    and TimetableVersion.objects.select_for_update().filter(state="published").exists()):
+                raise CommandError("refusing: a published version exists (re-run with --allow-published)")
+            batch = begin("rooms", created_by=opts["actor"])
+            for p in ok:
+                prior = Room.objects.filter(code=p["room_id"]).first()
+                before = None
+                if prior is not None:
+                    before = {"erp_id": prior.erp_id, "capacity": prior.capacity,
+                              "type": prior.type, "home_dept": prior.home_dept,
+                              "windows": [{"days": w.days, "start": w.start, "end": w.end,
+                                           "applies_to": w.applies_to,
+                                           "is_official": w.is_official, "source": w.source,
+                                           "department": w.department, "semester": w.semester,
+                                           "last_updated_by": w.last_updated_by}
+                                          for w in prior.window_rows.all()]}
                 room, _ = Room.objects.update_or_create(code=p["room_id"], defaults={"erp_id": p["erp_id"],
                     "capacity": p["capacity"], "type": p["type"], "home_dept": p["home_dept"]})
+                stamp(batch, "Room", room.pk, "update" if before else "create", before)
                 room.window_rows.all().delete()
                 RoomWindow.objects.bulk_create(RoomWindow(room=room, days=[d], start=s, end=e,
                     applies_to=p["label"]) for d, s, e in p["windows"])
                 AuditLog.objects.create(**audit_entry(actor="import_rooms", action="import", entity="Room",
                     entity_id=room.code, note=f"capacity={p['capacity']} type={p['type']} windows={len(p['windows'])} [{p['label']}]"))
-        self.stdout.write(self.style.SUCCESS(f"wrote {len(ok)} rooms, skipped {len(bad)} rejected"))
+            finalize(batch, len(ok), len(bad))
+        self.stdout.write(self.style.SUCCESS(f"wrote {len(ok)} rooms, skipped {len(bad)} rejected (batch #{batch.pk})"))

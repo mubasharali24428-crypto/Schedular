@@ -514,3 +514,6 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 /* WCAG AA on dark surfaces: indigo-600 stays as a button background, but as text it needs a lighter tint. */
 .dark .brand-name, .dark .brand-name-sm, .dark .wg-sub-badge, .dark .auth-brand h1 { color: #a5b4fc; }
 .dark .wg-sub { color: #cbd5e1; }
+
+/* 4.7 audit viewer: rows at/after the first chain-break render as suspects. */
+tr.suspect-row { background: rgba(220, 38, 38, 0.08); }

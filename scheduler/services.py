@@ -61,7 +61,7 @@ from django.utils import timezone
 from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
 from scheduler import crypto, notify
 from scheduler.assignments_api import solve_and_store, solver_request_from_db
-from scheduler.models import ChangeRequest, Room, Session
+from scheduler.models import ChangeRequest, Room, Session, Student
 from scheduler.models_recurrence import (
     DEFAULT_TIMEZONE,
     MeetingException,
@@ -1510,7 +1510,17 @@ def import_spec(kind: str) -> tuple[tuple, object, str]:
     if kind == "sessions":
         from scheduler.management.commands.import_sessions import HEADER, validate_row
         return HEADER, validate_row, "import_sessions"
-    raise ValueError(f"unknown import kind {kind!r} (rooms/sessions only)")
+    if kind == "teachers":
+        from scheduler.management.commands.import_teachers import HEADER, validate_row
+        return HEADER, validate_row, "import_teachers"
+    if kind == "sections":
+        from scheduler.management.commands.import_sections import HEADER, validate_row
+        return HEADER, validate_row, "import_sections"
+    if kind == "enrollments":
+        from scheduler.management.commands.import_enrollments import HEADER, validate_row
+        return HEADER, validate_row, "import_enrollments"
+    raise ValueError(f"unknown import kind {kind!r} "
+                     "(rooms/sessions/teachers/sections/enrollments only)")
 
 
 def validate_import(kind: str, raw: bytes) -> tuple[list, list, list, str]:
@@ -1524,17 +1534,51 @@ def validate_import(kind: str, raw: bytes) -> tuple[list, list, list, str]:
     if names != header:
         return [], [], [], f"bad header {names} (want {header})"
     ok, bad = [], []
+    enrollment_sections = set(Section.objects.values_list("code", flat=True)) \
+        if kind == "enrollments" else set()
+    enrollment_sessions = set(Session.objects.values_list("code", flat=True)) \
+        if kind == "enrollments" else set()
+    planned: dict[str, set[str]] = {}
+    planned_erp: dict[str, str] = {}
     for i, row in enumerate(rows, start=2):
         parsed, reason = validate_row(row, i)
+        if not reason and kind == "enrollments":
+            erp_owner = (Student.objects.filter(erp_id=parsed["erp_id"])
+                         .values_list("roll_number", flat=True).first())
+            if ((erp_owner and erp_owner != parsed["roll_number"])
+                    or planned_erp.get(parsed["erp_id"], parsed["roll_number"])
+                    != parsed["roll_number"]):
+                reason = (f"row {i} ({parsed['roll_number']}): erp_id "
+                          f"{parsed['erp_id']!r} belongs to another student")
+            elif parsed["section_id"] not in enrollment_sections:
+                reason = (f"row {i} ({parsed['roll_number']}): unknown section "
+                          f"{parsed['section_id']} (import sections first)")
+            elif parsed["session_id"] not in enrollment_sessions:
+                reason = (f"row {i} ({parsed['roll_number']}): unknown session "
+                          f"{parsed['session_id']} (import sessions first)")
+            else:
+                student = Student.objects.filter(roll_number=parsed["roll_number"]).first()
+                found = enrollment_clashes(
+                    student, parsed["session_id"],
+                    extra_session_codes=planned.get(parsed["roll_number"], set()),
+                    department=parsed["department"], semester=parsed["semester"])
+                if found:
+                    first = found[0]
+                    reason = (f"row {i} ({parsed['roll_number']}): CLASH "
+                              f"{parsed['session_id']} overlaps {first['other']} day "
+                              f"{first['day']} {first['start']}-{first['end']}")
         if reason:
             bad.append(reason)
         else:
             ok.append(parsed)
+            if kind == "enrollments":
+                planned.setdefault(parsed["roll_number"], set()).add(parsed["session_id"])
+                planned_erp[parsed["erp_id"]] = parsed["roll_number"]
     teachers = sorted({p["teacher"] for p in ok}) if kind == "sessions" else []
     return ok, bad, teachers, ""
 
 
-def apply_import(kind: str, raw: bytes) -> tuple[int, int]:
+def apply_import(kind: str, raw: bytes, actor: str = "web") -> tuple[int, int]:
     """Re-validate `raw` and write it via `call_command(..., --confirm)`.
 
     Returns `(written, rejected)`. A published version makes the command refuse,
@@ -1546,19 +1590,148 @@ def apply_import(kind: str, raw: bytes) -> tuple[int, int]:
     if error or not ok:
         raise DomainError([error or "no valid rows"])
     path = None
+    marker = f"{actor[:80]}:{uuid.uuid4().hex}"
     try:
         with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as fh:
             fh.write(raw)
             path = fh.name
-        call_command(command, path, "--confirm", stdout=io.StringIO())
+        call_command(command, path, "--confirm", "--actor", marker, stdout=io.StringIO())
+        from scheduler.models_import import ImportBatch
+        batch = ImportBatch.objects.get(created_by=marker)
+        batch.created_by = actor[:128]
+        batch.save(update_fields=["created_by"])
     except CommandError as exc:  # published-guard refusal lands here, never a 500
         raise DomainError([str(exc)]) from None
     finally:
         if path and os.path.exists(path):
             os.remove(path)
     audit("import_apply", kind, f"{len(ok)} rows",
-          f"wrote {len(ok)} {kind}, skipped {len(bad)} rejected")
-    return len(ok), len(bad)
+          f"wrote {batch.written} {kind}, skipped {batch.rejected} rejected")
+    return batch.written, batch.rejected
+
+
+def undo_import(batch_id: int, user=None) -> dict:
+    """Roll a whole import batch back (4.3). ValueError -> DomainError for views."""
+    from scheduler.import_batch import undo_batch as _undo
+    from scheduler.models_import import ImportBatch
+
+    batch = ImportBatch.objects.filter(pk=batch_id).first()
+    if batch is None:
+        raise DomainError([f"no import batch #{batch_id}"])
+    try:
+        result = _undo(batch, actor=(user.username if user and user.is_authenticated else "system"))
+    except ValueError as exc:
+        raise DomainError([str(exc)]) from None
+    return result
+
+
+# --- 4.2 column mapping --------------------------------------------------------
+
+def apply_mapping(kind: str, raw: bytes, mapping: dict) -> bytes:
+    """Re-order an uploaded CSV's columns into the kind's HEADER shape (4.2).
+
+    `mapping` maps each HEADER field to the uploaded column that holds it; a
+    field mapped to "" (or to a column the file lacks) arrives empty and is
+    caught by the row validators downstream, never silently guessed.
+    """
+    header, _, _ = import_spec(kind)
+    try:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        columns = reader.fieldnames
+        rows = list(reader)
+    except (UnicodeDecodeError, AttributeError):
+        raise DomainError(["upload is not valid UTF-8 CSV"]) from None
+    if not columns:
+        raise DomainError(["upload is not valid UTF-8 CSV"])
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(header)
+    for row in rows:
+        cells = []
+        for field in header:
+            column = mapping.get(field, field)  # key absent -> identity; "" -> unmapped
+            cells.append((row.get(column) or "").strip() if column else "")
+        writer.writerow(cells)
+    return out.getvalue().encode("utf-8")
+
+
+def save_import_template(kind: str, name: str, mapping: dict, user=None) -> "object":
+    from scheduler.models_import import ImportTemplate
+
+    name = (name or "").strip()
+    if not name:
+        raise DomainError(["template name must be non-empty"])
+    if not mapping or not any(mapping.values()):
+        raise DomainError(["map at least one column before saving"])
+    template, _ = ImportTemplate.objects.update_or_create(
+        kind=kind, name=name,
+        defaults={"mapping": dict(mapping),
+                  "created_by": user.username if user and user.is_authenticated else ""})
+    audit("import_template_save", kind, name,
+          f"{sum(1 for v in mapping.values() if v)} columns mapped")
+    return template
+
+
+# --- 4.5 student clash detection ------------------------------------------------
+
+def _minutes(value: str) -> int | None:
+    parts = (value or "").split(":")
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+        return None
+    return int(parts[0]) * 60 + int(parts[1])
+
+
+def enrollment_clashes(student, session_code: str, *, extra_session_codes=(),
+                       department: str | None = None, semester: str | None = None) -> list:
+    """Published-timetable overlaps joining `session_code` would give `student` (4.5).
+
+    Compares the target session's published blocks with every other active
+    enrollment's published blocks; same day and intersecting minutes = a clash.
+    An unpublished target (nothing placed yet) cannot clash, so returns [].
+    """
+    # There may be one publication per term/department. "Latest published in
+    # the whole database" silently checks the wrong timetable as soon as a
+    # second department publishes, so scope the snapshot to this student (or
+    # to the incoming row for a not-yet-created student).
+    department = department if department is not None else getattr(student, "department", "")
+    semester = semester if semester is not None else getattr(student, "semester", "")
+    versions = TimetableVersion.objects.filter(state="published")
+    if department:
+        versions = versions.filter(department=department)
+    if semester:
+        versions = versions.filter(semester=semester)
+    version = versions.order_by("-pk").first()
+    if version is None:
+        return []
+    by_session: dict[str, list] = {}
+    for session_id, day, start, end in (Assignment.objects.filter(version=version)
+                                        .values_list("session_id", "day", "start", "end")):
+        by_session.setdefault(session_id, []).append((day, start, end))
+    if not by_session:
+        return []
+    target = by_session.get(session_code)
+    if not target:
+        return []
+    others = {code for code in extra_session_codes if code != session_code}
+    if student is not None and getattr(student, "pk", None):
+        others.update(e.session.code for e in
+                      student.enrollments.filter(is_active=True).select_related("session")
+                      if e.session.code != session_code)
+    clashes = []
+    for day, start, end in target:
+        for code in sorted(others):
+            for other_day, other_start, other_end in by_session.get(code, []):
+                if other_day != day:
+                    continue
+                a, b = _minutes(start), _minutes(other_start)
+                c, d = _minutes(end), _minutes(other_end)
+                if None in (a, b, c, d):
+                    continue
+                if max(a, b) < min(c, d):
+                    clashes.append({"day": day, "start": start, "end": end,
+                                    "other": code, "other_start": other_start,
+                                    "other_end": other_end})
+    return clashes
 
 
 # --- BYOK credentials ---------------------------------------------------------

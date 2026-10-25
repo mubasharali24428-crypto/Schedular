@@ -76,6 +76,19 @@ urlpatterns = [
     path("import/", views.import_page, name="import_page"),
     path("import/<str:kind>/preview/", views.import_preview, name="import_preview"),
     path("import/<str:kind>/apply/", views.import_apply, name="import_apply"),
+    # Phase 4 data integrity: batch undo (4.3), column mapping (4.2), audit
+    # viewer (4.7), ERP drift queue (4.4), room ICS subscription (4.6).
+    path("import/batches/", views.import_batches, name="import_batches"),
+    path("import/batches/<int:pk>/undo/", views.import_batch_undo, name="import_batch_undo"),
+    path("import/mapping/", views.import_map_page, name="import_map_page"),
+    path("import/mapping/columns/", views.import_map_columns, name="import_map_columns"),
+    path("import/mapping/<str:kind>/preview/", views.import_map_preview, name="import_map_preview"),
+    path("import/mapping/<str:kind>/template/", views.import_template_save, name="import_template_save"),
+    path("import/mapping/templates/<int:pk>/delete/", views.import_template_delete, name="import_template_delete"),
+    path("audit/", views.audit_page, name="audit_page"),
+    path("erp-drift/", views.erp_drift_page, name="erp_drift_page"),
+    path("erp-drift/<int:pk>/resolve/", views.erp_drift_resolve, name="erp_drift_resolve"),
+    path("room/ics/<str:token>/", views.export_ics_room_subscribed, name="room_ics_subscribed"),
     path("disruptions/", views.disruptions_page, name="disruptions_page"),
     path("notifications/", views.notifications_page, name="notifications"),
     # Phase 2: the in-app inbox (2.1) and the per-request negotiation thread (2.4).

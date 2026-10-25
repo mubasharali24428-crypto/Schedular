@@ -110,6 +110,8 @@ from .models_notify import (  # noqa: E402,F401
     NotificationPreference,
     WebhookEndpoint,
 )
+from .models_erp import ErpDrift  # noqa: E402,F401
+from .models_import import ImportBatch, ImportTemplate  # noqa: E402,F401
 from .models_power import TeacherAvailability, TeacherSkill  # noqa: E402,F401
 
 # =============================================================================

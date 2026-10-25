@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Import mapping — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Import mapping</h1>
+  <a class="btn btn-outline text-sm" href="{% url 'ui:import_page' %}">Standard import</a>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    ERP exports never match our headers. Upload any CSV, map its columns onto the
+    import header, preview the dry-run, then apply — or save the mapping as a
+    template so next month is two clicks. Unmapped fields arrive empty and fail
+    validation loudly; nothing is guessed.
+  </p>
+</div>
+
+<div class="grid grid-cols-2 gap-4">
+  {% if can_write %}
+  <div class="card">
+    <h3 class="font-medium mb-4">Map an upload</h3>
+    <form hx-post="{% url 'ui:import_map_columns' %}" hx-target="#mapping-editor" hx-swap="innerHTML" hx-encoding="multipart/form-data">
+      {% csrf_token %}
+      <div class="mb-4">
+        <label class="form-label" for="map-kind">Entity type</label>
+        <select id="map-kind" name="kind" class="form-input">
+          {% for kind in kinds %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-4">
+        <label class="form-label" for="map-csv">CSV file (any column order)</label>
+        <input id="map-csv" aria-label="CSV file to map" type="file" name="csv" accept=".csv" class="form-input">
+      </div>
+      <div class="mb-4">
+        <label class="form-label" for="map-template">Saved template (optional)</label>
+        <select id="map-template" name="template" class="form-input">
+          <option value="">— match identical column names —</option>
+          {% for t in templates %}<option value="{{ t.pk }}">{{ t.kind }} · {{ t.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">Load columns →</button>
+    </form>
+    <div id="mapping-editor" class="mt-4"></div>
+  </div>
+  {% else %}
+  <div class="card">
+    <p class="text-sm" style="color: var(--text-muted)">Read-only for your role — an admin manages import mappings.</p>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h3 class="font-medium mb-4">Saved templates</h3>
+    {% if templates %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Kind</th><th>Name</th><th>Mapping</th><th></th></tr></thead>
+      <tbody>
+        {% for t in templates %}
+        <tr>
+          <td>{{ t.kind }}</td>
+          <td>{{ t.name }}</td>
+          <td class="text-xs">
+            {% for field, column in t.mapping.items %}{% if column %}{{ field }}←{{ column }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}
+          </td>
+          <td>
+            {% if can_write %}
+            <form method="post" action="{% url 'ui:import_template_delete' t.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-outline text-xs" type="submit">Delete</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="text-sm" style="color: var(--text-muted)">No templates yet — map an upload and save it.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

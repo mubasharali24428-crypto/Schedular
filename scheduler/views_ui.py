@@ -20,6 +20,8 @@ Three rules are kept deliberately:
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import secrets
 import uuid
@@ -41,7 +43,7 @@ from export.formats import build_pdf_html as export_to_pdf  # A5's; UI never imp
 from export.occurrences import build_ics as occurrence_ics, to_csv as occurrence_csv  # A5's dated-term feeds
 from scheduler import services
 from scheduler.assignments_api import solver_request_from_db
-from scheduler.ics_tokens import teacher_from  # P51: signed per-teacher ICS subscriptions
+from scheduler.ics_tokens import room_from, teacher_from  # P51 teacher + 4.6 room ICS subscriptions
 from scheduler.models import ChangeRequest, Room, Session
 from scheduler.models_notify import NOTIFY_EVENTS, Notification, NotificationPreference
 from scheduler.models_power import TeacherAvailability, TeacherSkill
@@ -383,7 +385,12 @@ def rooms(request):
 
 
 def rooms_partial(request):
-    return render(request, "partials/rooms_table.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+    from scheduler.ics_tokens import room_token_for
+    rooms = list(Room.objects.all())
+    for room in rooms:
+        room.ics_url = f"/room/ics/{room_token_for(room.code)}/"
+    return render(request, "partials/rooms_table.html", {
+        "rooms": rooms, "can_write": _can_write(request)})
 
 
 def room_delete(request, pk: int):
@@ -932,9 +939,11 @@ def timetable_grid(request):
 
 def export_csv(request):
     """Real CSV download: the pinned/published version's saved rows when one
-    exists, otherwise a fresh solve of the current DB state (labelled draft)."""
+    exists, otherwise a fresh solve of the current DB state (labelled draft).
+    4.6: ?room=<code> narrows either flavour to one room's blocks."""
     label, saved = _export_saved_assignments(request)
     if label is not None:
+        saved = _only_room(saved, request.GET.get("room"))
         audit("export", "TimetableVersion", label, f"{len(saved)} saved rows")
         response = HttpResponse(export_to_csv(saved, version=label), content_type="text/csv")
         response["Content-Disposition"] = f'attachment; filename="timetable-{label}.csv"'
@@ -949,8 +958,10 @@ def export_csv(request):
             "note": "no sessions stored yet — add sessions first, then export",
         })
     result = solve_current(payload)
-    audit("export", "Timetable", "draft-live-solve", f"{len(result['assignments'])} rows, {len(result['conflicts'])} conflicts")
-    response = HttpResponse(export_to_csv(result["assignments"], version="draft"), content_type="text/csv")
+    assignments = _only_room(result["assignments"], request.GET.get("room"))
+    audit("export", "Timetable", "draft-live-solve",
+          f"{len(assignments)} rows, {len(result['conflicts'])} conflicts")
+    response = HttpResponse(export_to_csv(assignments, version="draft"), content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="timetable-draft.csv"'
     return response
 
@@ -995,6 +1006,21 @@ def export_ics_subscribed(request, token):
     audit("export", "TimetableVersion", label, f"subscribed ICS for {teacher}: {len(saved)} rows")
     response = HttpResponse(export_to_ics(saved, version=label), content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="timetable-{label}.ics"'
+    return response
+
+
+def export_ics_room_subscribed(request, token):
+    """4.6: sessionless per-room ICS via signed token — the room-centric twin of the
+    per-teacher feed; calendar apps point a room display at this URL."""
+    room_code = room_from(token)
+    label, saved = _saved_assignments()
+    if not room_code or label is None:
+        return HttpResponse(status=404)
+    rows = [r for r in saved if r.get("room_id") == room_code]
+    audit("export", "TimetableVersion", label,
+          f"subscribed room ICS for {room_code}: {len(rows)} rows")
+    response = HttpResponse(export_to_ics(rows, version=label), content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="room-{room_code}-{label}.ics"'
     return response
 
 
@@ -1284,11 +1310,13 @@ def reschedule_apply(request):
 
 IMPORT_TTL = 600  # preview token lifetime in seconds; confirm consumes it once
 
+IMPORT_KINDS = ("rooms", "sessions", "teachers", "sections", "enrollments")
+
 
 def import_page(request):
     """Upload cards. Read-only: preview validates, apply writes."""
-    return render(request, "import.html", {"kinds": ["rooms", "sessions"],
-                                          "can_write": _can_write(request)})
+    return render(request, "import.html", {"kinds": IMPORT_KINDS,
+                                           "can_write": _can_write(request)})
 
 
 def import_preview(request, kind):
@@ -1318,6 +1346,8 @@ def import_apply(request, kind):
     """POST-only: re-validate the stored bytes, then write via call_command --confirm."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
     try:
         services.import_spec(kind)
     except ValueError as exc:
@@ -1330,12 +1360,287 @@ def import_apply(request, kind):
         messages.error(request, "Import expired — upload the CSV again.")
         return redirect("ui:import_page")
     try:
-        written, rejected = services.apply_import(kind, raw)
+        actor = request.user.username if getattr(request, "user", None) \
+            and request.user.is_authenticated else "web"
+        written, rejected = services.apply_import(kind, raw, actor=actor)
     except services.DomainError as exc:
         messages.error(request, f"Import refused: {exc.errors[0]}")
         return redirect("ui:import_page")
     messages.success(request, f"Imported {written} {kind} ({rejected} rows rejected).")
     return redirect("ui:rooms" if kind == "rooms" else "ui:sessions")
+
+
+# --- 4.3: import batches (every import stamps one; rollback per batch) -------
+
+def import_batches(request):
+    """Browse import batches, newest first, with the undo affordance."""
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from scheduler.models_import import ImportBatch
+    return render(request, "import_batches.html", {
+        "batches": ImportBatch.objects.all()[:50], "can_write": _can_write(request)})
+
+
+def import_batch_undo(request, pk: int):
+    """POST-only: roll a whole import back (updates restored, created rows deleted
+    unless something else now uses them). Refuses while a published version exists."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    try:
+        result = services.undo_import(pk, user=getattr(request, "user", None))
+    except services.DomainError as exc:
+        messages.error(request, f"Rollback refused: {exc.errors[0]}")
+        return redirect("ui:import_batches")
+    messages.success(request, f"Batch #{pk} rolled back: {result['reverted']} reverted, "
+                              f"{result['kept']} kept (in use), {result['gone']} already gone.")
+    return redirect("ui:import_batches")
+
+
+# --- 4.2: import column mapping (upload any header order, save templates) ----
+
+def _mapping_from_post(request, header) -> dict:
+    return {field: (request.POST.get(f"map_{field}", "") or "").strip() for field in header}
+
+
+def import_map_page(request):
+    """Mapping workspace: saved templates + upload-any-CSV flow."""
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from scheduler.models_import import ImportTemplate
+    return render(request, "import_mapping.html", {
+        "kinds": IMPORT_KINDS, "templates": ImportTemplate.objects.all(),
+        "can_write": _can_write(request)})
+
+
+def import_map_columns(request):
+    """POST-only: store the upload behind a token, show the column-mapping editor.
+    Kind arrives in the form (the editor doesn't exist yet, so no URL to carry it)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    kind = (request.POST.get("kind") or "").strip()
+    try:
+        header, _, _ = services.import_spec(kind)
+    except ValueError as exc:
+        return render(request, "partials/import_mapping.html", {
+            "kind": kind, "error": str(exc), "can_write": _can_write(request)})
+    upload = request.FILES.get("csv")
+    if upload is None:
+        return render(request, "partials/import_mapping.html", {
+            "kind": kind, "error": "choose a CSV file first", "can_write": _can_write(request)})
+    raw = upload.read()
+    token = secrets.token_hex(16)
+    cache.set(f"mapping:{kind}:{token}", raw, IMPORT_TTL)
+    columns = []
+    try:
+        columns = next(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+    except (UnicodeDecodeError, StopIteration):
+        pass
+    # Default to identity, or apply a saved mapping selected on the upload form.
+    from scheduler.models_import import ImportTemplate
+    template_id = (request.POST.get("template") or "").strip()
+    template = ImportTemplate.objects.filter(pk=template_id, kind=kind).first() \
+        if template_id.isdigit() else None
+    if template_id and template is None:
+        return render(request, "partials/import_mapping.html", {
+            "kind": kind, "error": "saved template does not exist for this import kind",
+            "can_write": True})
+    selected = template.mapping if template is not None else {f: f for f in header}
+    fields = [{"field": f,
+               "picked": selected.get(f, "") if selected.get(f, "") in columns else ""}
+              for f in header]
+    audit("import_map_upload", kind, upload.name, f"{len(columns)} columns")
+    return render(request, "partials/import_mapping.html", {
+        "kind": kind, "token": token, "columns": columns, "fields": fields,
+        "can_write": _can_write(request)})
+
+
+def import_map_preview(request, kind):
+    """POST-only: apply the chosen mapping, dry-run the mapped CSV, cache it for Apply."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    try:
+        header, _, _ = services.import_spec(kind)
+    except ValueError as exc:
+        return render(request, "partials/import_result.html", {"kind": kind, "error": str(exc)})
+    token = request.POST.get("token", "")
+    raw = cache.get(f"mapping:{kind}:{token}")
+    if raw is None:
+        return render(request, "partials/import_result.html", {
+            "kind": kind, "error": "mapping session expired — upload the CSV again"})
+    mapping = _mapping_from_post(request, header)
+    try:
+        mapped = services.apply_mapping(kind, raw, mapping)
+    except services.DomainError as exc:
+        return render(request, "partials/import_result.html",
+                      {"kind": kind, "error": exc.errors[0]})
+    ok, bad, teachers, error = services.validate_import(kind, mapped)
+    context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
+               "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None,
+               "can_write": _can_write(request), "mapped": True,
+               "mapping": [(f, mapping.get(f, "")) for f in header]}
+    if not error:
+        context["token"] = secrets.token_hex(16)
+        cache.set(f"import:{kind}:{context['token']}", mapped, IMPORT_TTL)
+    audit("import_map_preview", kind, "mapped upload",
+          f"{len(ok)} ok, {len(bad)} rejected")
+    return render(request, "partials/import_result.html", context)
+
+
+def import_template_save(request, kind):
+    """POST-only: persist the posted mapping under a name for reuse."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    try:
+        header, _, _ = services.import_spec(kind)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("ui:import_map_page")
+    try:
+        services.save_import_template(kind, request.POST.get("name", ""),
+                                      _mapping_from_post(request, header),
+                                      user=getattr(request, "user", None))
+    except services.DomainError as exc:
+        messages.error(request, f"Template refused: {exc.errors[0]}")
+        return redirect("ui:import_map_page")
+    messages.success(request, f"Mapping template saved for {kind}.")
+    return redirect("ui:import_map_page")
+
+
+def import_template_delete(request, pk: int):
+    """POST-only: remove a saved mapping template."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from scheduler.models_import import ImportTemplate
+    template = ImportTemplate.objects.filter(pk=pk).first()
+    if template is not None:
+        name, kind = template.name, template.kind
+        template.delete()
+        audit("import_template_delete", kind, name, "mapping template removed")
+        messages.success(request, f"Template {name!r} deleted.")
+    return redirect("ui:import_map_page")
+
+
+# --- 4.7: audit log viewer (dept-scoped, searchable, chain status) ------------
+
+AUDIT_PAGE_SIZE = 100
+
+
+def audit_page(request):
+    """Searchable audit browse with inline chain-verification status.
+
+    The chain check runs once over the whole log; rows at or after the first
+    break render as suspects (everything past a break is unverifiable), the
+    badge names the first bad row either way.
+    """
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from django.db.models import Q
+    from scheduler.models_audit import AuditLog, verify_chain
+
+    rows = AuditLog.objects.order_by("-pk")
+    q = (request.GET.get("q") or "").strip()
+    entity = (request.GET.get("entity") or "").strip()
+    dept = (request.GET.get("dept") or "").strip()
+    if q:
+        rows = rows.filter(Q(actor__icontains=q) | Q(action__icontains=q)
+                           | Q(entity__icontains=q) | Q(entity_id__icontains=q)
+                           | Q(note__icontains=q))
+    if entity:
+        rows = rows.filter(entity=entity)
+    if dept:
+        # Dept scoping where audit rows carry it: Room by home_dept, Section by
+        # department (sessions have no dept column, so they stay unscoped).
+        room_codes = set(Room.objects.filter(home_dept=dept).values_list("code", flat=True))
+        section_codes = set(Section.objects.filter(department=dept).values_list("code", flat=True))
+        rows = rows.filter(Q(entity="Room", entity_id__in=room_codes)
+                           | Q(entity="Section", entity_id__in=section_codes))
+    try:
+        page = max(1, int(request.GET.get("page", 1)))
+    except ValueError:
+        page = 1
+    total = rows.count()
+    page_rows = list(rows[(page - 1) * AUDIT_PAGE_SIZE:page * AUDIT_PAGE_SIZE])
+    broken = verify_chain()
+    break_pk, break_reason = broken if broken else (None, "")
+    for row in page_rows:
+        row.suspect = bool(break_pk and row.pk >= break_pk)
+    depts = sorted({*Room.objects.values_list("home_dept", flat=True).distinct(),
+                    *Section.objects.values_list("department", flat=True).distinct()} - {""})
+    entities = [e for e in AuditLog.objects.values_list("entity", flat=True).distinct().order_by("entity")]
+    return render(request, "audit.html", {
+        "rows": page_rows, "total": total, "page": page, "q": q, "entity": entity,
+        "dept": dept, "depts": depts, "entities": entities,
+        "pages": max(1, -(-total // AUDIT_PAGE_SIZE)),
+        "chain_ok": broken is None, "break_pk": break_pk, "break_reason": break_reason,
+        "can_write": _can_write(request)})
+
+
+# --- 4.4: ERP drift queue (erp_sync_check --record fills it, this resolves) ---
+
+def erp_drift_page(request):
+    """Open drift rows: ERP says X / we say Y, with resolve actions."""
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from scheduler.models_erp import ErpDrift
+    return render(request, "erp_drift.html", {
+        "drifts": ErpDrift.objects.filter(status="open"), "can_write": _can_write(request)})
+
+
+def erp_drift_resolve(request, pk: int):
+    """POST-only resolve: `apply` writes the ERP erp_id onto our row; `ignore` closes it."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    from django.db import transaction
+    from django.utils import timezone as tz
+    from scheduler.models_erp import ErpDrift
+    with transaction.atomic():
+        drift = ErpDrift.objects.select_for_update().filter(pk=pk, status="open").first()
+        if drift is None:
+            raise Http404("no such open drift")
+        action = request.POST.get("action", "")
+        if action == "apply":
+            if drift.kind == "orphan":
+                messages.error(request, f"{drift.entity} {drift.code} has no DB row to write "
+                                        "— create it first, then rescan.")
+                return redirect("ui:erp_drift_page")
+            model = {"room": Room, "session": Session}.get(drift.entity)
+            obj = model.objects.select_for_update().filter(code=drift.code).first() if model else None
+            if obj is None:
+                messages.error(request, f"{drift.entity} {drift.code} no longer exists.")
+                return redirect("ui:erp_drift_page")
+            if not drift.erp_value:
+                messages.error(request, f"ERP supplied no value for {drift.entity} {drift.code}; "
+                                        "correct the ERP export and rescan, or ignore this finding.")
+                return redirect("ui:erp_drift_page")
+            obj.erp_id = drift.erp_value
+            obj.save(update_fields=["erp_id"])
+            drift.status, drift.resolution = "resolved", "took ERP value"
+            audit("erp_drift_apply", drift.entity, drift.code,
+                  f"erp_id set to {drift.erp_value!r} from drift #{drift.pk}")
+        elif action == "ignore":
+            drift.status, drift.resolution = "ignored", "ignored"
+            audit("erp_drift_ignore", drift.entity, drift.code, f"drift #{drift.pk} ignored")
+        else:
+            messages.error(request, "unknown action")
+            return redirect("ui:erp_drift_page")
+        drift.resolved_at = tz.now()
+        drift.resolved_by = getattr(request, "user", None).username \
+            if getattr(request, "user", None) and request.user.is_authenticated else "system"
+        drift.save(update_fields=["status", "resolution", "resolved_at", "resolved_by"])
+    messages.success(request, f"Drift for {drift.entity} {drift.code} {drift.status}.")
+    return redirect("ui:erp_drift_page")
 
 
 # --- P21: flag-from-placement → ChangeRequest queue --------------------------
@@ -1844,6 +2149,13 @@ def _only_teacher(rows: list, teacher) -> list:
         return rows
     owners = {s.code: (s.teacher or "") for s in Session.objects.all()}
     return [row for row in rows if owners.get(row.get("session_id", row.get("session", ""))) == teacher.strip()]
+
+
+def _only_room(rows: list, room) -> list:
+    """4.6 room-centric slice of published rows (?room=); empty room = whole term."""
+    if not (room or "").strip():
+        return rows
+    return [row for row in rows if row.get("room_id", "") == room.strip()]
 
 
 # --- P40: first-run setup wizard (/setup/), token-gated since fix #39 ---------

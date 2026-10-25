@@ -41,6 +41,8 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:availability_page' %} active{% endif %}" href="{% url 'ui:availability_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Availability</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Compare</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Audit log</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:erp_drift_page' %} active{% endif %}" href="{% url 'ui:erp_drift_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>ERP drift</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
         {% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>

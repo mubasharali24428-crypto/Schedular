@@ -8,6 +8,7 @@
       <th>Home Dept</th>
       <th>Features</th>
       <th>Windows</th>
+      <th>ICS</th>
       <th>Actions</th>
     </tr>
   </thead>
@@ -29,13 +30,16 @@
       </td>
       <td>{{ r.window_rows.count }}</td>
       <td>
+        {% if r.ics_url %}<a class="link-btn text-xs" href="{{ r.ics_url }}" aria-label="Calendar feed for room {{ r.code }}">ICS</a>{% else %}—{% endif %}
+      </td>
+      <td>
         {% if can_write %}
         <button class="text-red-600 text-sm hover:underline" hx-post="{% url 'ui:room_delete' r.id %}" hx-target="#rooms-grid" hx-swap="outerHTML">Delete</button>
         {% endif %}
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="7" class="text-gray-500 text-sm">No rooms yet — run <code>python manage.py seed_mock</code>.</td></tr>
+    <tr><td colspan="8" class="text-gray-500 text-sm">No rooms yet — run <code>python manage.py seed_mock</code>.</td></tr>
     {% endfor %}
   </tbody>
 </table>

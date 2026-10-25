@@ -365,7 +365,12 @@ class SecurityMiddleware:
     # failure (healthy pods get restarted/delisted). Bodies carry only
     # ok/degraded + service name, no sensitive data. Everything else falls
     # under SCHED_REQUIRE_LOGIN.
-    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/healthz/", "/readyz/")
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/",
+                       "/healthz/", "/readyz/")
+
+    # 4.10 read-only mode: these stay writable so ops can log in and probes keep
+    # answering while every other unsafe method is refused with 503.
+    READONLY_LOGIN_PATH = "/accounts/login/"
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -377,13 +382,41 @@ class SecurityMiddleware:
         with logfields.request_scope(logfields.inbound_request_id(request.headers)) as rid:
             token: Token = _audit_ctx.set((actor, client_ip(request)))
             try:
-                blocked = self._guard(request)
+                blocked = self._readonly_guard(request)
+                if blocked is None:
+                    blocked = self._guard(request)
                 response = blocked if blocked is not None else self.get_response(request)
                 response[logfields.REQUEST_ID_HEADER] = rid
                 self._log_access(request, response, started)
                 return response
             finally:
                 _audit_ctx.reset(token)
+
+    # -- read-only mode (4.10) ------------------------------------------------
+    def _readonly_guard(self, request):
+        """SCHED_READ_ONLY: refuse unsafe methods with 503, whatever the role.
+
+        Health probes, login (so staff can reach the box) and every GET stay up —
+        exports and dashboards keep working; only writes die. Checked before the
+        role gate: read-only means read-only for admins too.
+        """
+        if not getattr(settings, "SCHED_READ_ONLY", False):
+            return None
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        # Only the login POST is exempt. Exempting the whole /accounts/ prefix
+        # also left logout (and any future password mutation route) writable,
+        # contradicting the "all unsafe methods" maintenance guarantee.
+        if request.path_info == self.READONLY_LOGIN_PATH:
+            return None
+        body = "503 — service is in read-only maintenance mode; writes are temporarily disabled."
+        if request.path_info.startswith("/api/"):
+            return JsonResponse({"detail": body}, status=503)
+        if request.headers.get("HX-Request") == "true":
+            response = HttpResponse(body, status=503)
+            response["HX-Refresh"] = "true"
+            return response
+        return HttpResponse(body, status=503)
 
     # -- access log -----------------------------------------------------------
     def _log_access(self, request, response, started: float) -> None:
