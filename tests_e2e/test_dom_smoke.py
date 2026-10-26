@@ -110,6 +110,12 @@ def test_mutating_forms_carry_csrf(admin_client):
 
 
 def test_publish_export_repair_pages_render(client):
+    # /disruptions/ is department-scoped (H-3): an anonymous caller has no
+    # department to read and is refused, so this page needs a signed-in admin.
+    from django.contrib.auth.models import User
+
+    User.objects.filter(username="smoke-pages").delete()
+    client.force_login(User.objects.create_superuser("smoke-pages", password="Smoke-2026!"))
     for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/", "/grid/"):
         response = client.get(page)
         assert response.status_code == 200, (page, response.status_code)

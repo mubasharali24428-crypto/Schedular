@@ -94,6 +94,41 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (security remediation) — cross-lane; no model or migration change. Uncommitted at
+  hand-off (no push): the fixes are written, tested and green, not published.
+  - Fixed H-1 (stored XSS in the enhanced export + session-code format rule at every write),
+    H-2 (seven services took only a pk — a CSE HOD could publish/archive/delete a MECH row;
+    `_require_dept_scope` now answers 404), H-3 (`preview`/`apply` planned against whichever
+    department published last, and the repair form named that foreign term), M-2 (webhook POSTs
+    followed redirects after URL validation), L-4 (`ALLOW_PRIVATE_LLM_BASE_URL` was honoured at
+    save time only, so an opted-in local model failed on first use), L-1 (`/skills/<teacher>/`
+    read another department's qualifications), L-7 (`ui:request_create` missing from the
+    middleware allow-list — teachers could not file a request in production).
+  - Full write-up, evidence and the **open** items: `docs/superpowers/specs/2026-10-26-security-audit-findings.md`.
+    Notably **M-3** (a GET on `/export/csv/` re-solves the whole DB when nothing is published)
+    was gated on a write role and **reverted**: `test_live_draft_fallback_only_solves_own_sessions`
+    pins the department-scoped teacher path on purpose, so who may solve is an owner decision.
+  - Verify: fast gate **1,886 passed, 14 skipped, 100 deselected in 169.10s**; check / migration
+    drift / ruff / `git diff --check` clean. Two widget tests were time-of-day flaky (passed
+    only before 09:00 Monday) and now freeze the clock.
+  - Cloud scan: **not run** — `qodersec scan` needs `QODER_SDK_ACCESS_TOKEN`, absent here. Local
+    L2/L3 reviews found nothing beyond the manual pass; no clean-cloud claim.
+  - Follow-up (same day): every filed medium/low was closed — M-1 (room tokens writer-only),
+    M-3 (draft solve is a writer tool; scoping pins re-pointed at a department HOD), M-4
+    (`/schedule/` occurrences paged), M-5 (`/audit/` admin-only + a verification ceiling),
+    L-3 (spreadsheet formula prefixes neutralised in the enhanced CSV), L-5 (seeders refuse a
+    live DB), L-8 (`prune_tool_usage`), L-9 (curated failure text), L-10 (honest share copy),
+    L-6 (documented `SCHED_TRUSTED_PROXIES` requirement).
+  - UI/UX walk (10 categories, all `ui:` routes probed as an admin): searchable session
+    pickers (110 KB -> 63 KB on the term editor, 68 KB -> 30 KB on exams), `hx-confirm` on the
+    four row deletes, audit link admin-only, disruption history scoped + paged,
+    `/sessions/partial/` paged, `/shadow/` engine imports deferred. Report:
+    `spark-output/check/scheduler-design-review-2026-10-26.md`.
+  - Final verify for both passes: fast gate **1,913 passed, 14 skipped, 100 deselected in
+    172.36s**; check / drift / ruff / diff clean. Still uncommitted — no push.
+  - Next: commit/push when the owner asks; remaining owner decisions are the room-token
+    revocation list and a truly public (tokenised) student page.
+
 - 2026-10-26 (push + CI) — no code change. The four sessions (`7665001`, `1b7714f`, `a0521be`,
   `9b0446b`) are pushed to `r0-secure-baseline`; CI run `40330058419` green on all three jobs
   (SQLite, Postgres, bench) on the pushed head.

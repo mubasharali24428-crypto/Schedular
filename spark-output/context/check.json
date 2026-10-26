@@ -1,0 +1,84 @@
+{
+  "skill": "check",
+  "generated_at": "2026-10-26T17:39:14.242804+00:00",
+  "project_name": "Faculty Scheduler",
+  "target": "whole app shell (55 GET routes probed as an admin; templates reviewed)",
+  "findings": [
+    {
+      "category": "components",
+      "severity": "blocker",
+      "description": "The term editor and the exam form embedded the entire session catalogue as a <select> (448 options, ~30 KB of markup in each form) \u2014 a picker you scroll instead of search.",
+      "location": "templates/term_editor.html, templates/exams.html",
+      "suggestion": "Searchable <input list> + <datalist> filled on focus from a department-scoped endpoint (/sessions/options/). Done."
+    },
+    {
+      "category": "feedback",
+      "severity": "blocker",
+      "description": "Row deletes (session, section, room, window) fired on one click with no confirmation \u2014 irreversible, and the row vanishes on success.",
+      "location": "templates/partials/{sessions,sections,rooms,windows}_table.html",
+      "suggestion": "hx-confirm naming the row and the consequence. Done."
+    },
+    {
+      "category": "ia",
+      "severity": "blocker",
+      "description": "The sidebar offered 'Audit log' to every write role while the page is admin-only (M-5) \u2014 an HOD clicked straight into a 403.",
+      "location": "templates/base.html",
+      "suggestion": "Render the link only for current_role == 'admin'. Done."
+    },
+    {
+      "category": "ia",
+      "severity": "major",
+      "description": "The disruption history showed whichever faculty published last, and listed every event unpaged (104 KB today, growing with history).",
+      "location": "scheduler/views_ui.py::disruptions_page",
+      "suggestion": "Resolve the version through the caller's department (like the repair page) and page the table at 50. Done."
+    },
+    {
+      "category": "visual-hierarchy",
+      "severity": "major",
+      "description": "/sessions/partial/ returned the whole catalogue (147 KB at 448 sessions) because the dashboard used to embed it; the dashboard now shows five rows and links on.",
+      "location": "scheduler/views_ui.py::sessions_partial",
+      "suggestion": "Page it like every other list surface and report the full count in the pager. Done."
+    },
+    {
+      "category": "copy",
+      "severity": "major",
+      "description": "A solve failure rendered the raw exception text (ORM/SQL detail) into the grid fragment.",
+      "location": "scheduler/views_ui.py::draft_grid",
+      "suggestion": "Show curated ContractError text; anything else becomes 'the solve failed \u2014 the error was recorded' and the detail goes to the audit log. Done."
+    },
+    {
+      "category": "copy",
+      "severity": "minor",
+      "description": "The section delete confirmation printed 'Delete section ?' because the row dict key is `name`, not `code`.",
+      "location": "templates/partials/sections_table.html",
+      "suggestion": "Use the row's own key. Done (caught by verifying the rendered page, not by reading the template)."
+    },
+    {
+      "category": "ia",
+      "severity": "minor",
+      "description": "On /settings/people/ both 'Settings' and 'People & roles' rendered as the active nav item.",
+      "location": "templates/base.html",
+      "suggestion": "Only the specific page owns the active state. Done."
+    },
+    {
+      "category": "copy",
+      "severity": "minor",
+      "description": "Room pickers in the term editor listed bare codes (`R101`), so 91 similar codes were indistinguishable.",
+      "location": "templates/term_editor.html",
+      "suggestion": "Show `code \u2014 name` when the room has a distinct display name. Done."
+    },
+    {
+      "category": "feedback",
+      "severity": "minor",
+      "description": "/shadow/ paid the OR-Tools import cost on a plain GET (cold worker), for a page that only lists the last 25 runs.",
+      "location": "scheduler/views_ui.py::shadow_page",
+      "suggestion": "Import the engines inside the POST branch. Done."
+    }
+  ],
+  "summary": {
+    "blocker": 3,
+    "major": 3,
+    "minor": 4,
+    "pass": 5
+  }
+}

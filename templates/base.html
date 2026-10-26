@@ -49,11 +49,11 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Compare</a>
         <div class="nav-group-label">Operations</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Audit log</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:erp_drift_page' %} active{% endif %}" href="{% url 'ui:erp_drift_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>ERP drift</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:analytics_page' %} active{% endif %}" href="{% url 'ui:analytics_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Analytics</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:advanced_ai_scheduling' %} active{% endif %}" href="{% url 'ui:advanced_ai_scheduling' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Advanced tools</a>
         {% if current_role == 'admin' %}
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Audit log</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:shadow_page' %} active{% endif %}" href="{% url 'ui:shadow_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Solver comparison</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:errors_page' %} active{% endif %}" href="{% url 'ui:errors_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Error log</a>
         {% endif %}
@@ -64,7 +64,7 @@
         {% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>
         <div class="nav-group-label">Settings</div>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:settings' or request.resolver_match.view_name == 'ui:settings_people' or request.resolver_match.view_name == 'settings_password' %} active{% endif %}" href="{% url 'ui:settings' %}"><span class="nav-ico">{% include "partials/icon.html" with name="settings" %}</span>Settings</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:settings' or request.resolver_match.view_name == 'settings_password' %} active{% endif %}" href="{% url 'ui:settings' %}"><span class="nav-ico">{% include "partials/icon.html" with name="settings" %}</span>Settings</a>
         {% if current_role == 'admin' %}<a class="nav-link{% if request.resolver_match.view_name == 'ui:settings_people' %} active{% endif %}" href="{% url 'ui:settings_people' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>People &amp; roles</a>{% endif %}
         {% if can_write %}<a class="nav-link{% if request.resolver_match.view_name == 'ui:llm_keys' %} active{% endif %}" href="{% url 'ui:llm_keys' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>AI keys</a>{% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Notifications</a>

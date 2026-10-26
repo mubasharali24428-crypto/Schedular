@@ -16,11 +16,17 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture()
 def client():
-    """seed_mock writes DATA. The empty-state tests below delete every version to
-    arrange their world; the `db` fixture rolls that back, so the snapshot/restore
-    dance they used to need is gone."""
+    """seed_mock writes DATA, then an admin signs in: the page is
+    department-scoped (H-3), so an anonymous caller has no department to read
+    and is refused. The `db` fixture rolls everything back."""
+    from django.contrib.auth.models import User
+
     call_command("seed_mock", verbosity=0)
-    return Client()
+    User.objects.filter(username="hist-admin").delete()
+    user = User.objects.create_superuser("hist-admin", password="Hist-Admin-2026!")
+    client = Client()
+    client.force_login(user)
+    return client
 
 
 @pytest.fixture

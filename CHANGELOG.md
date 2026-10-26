@@ -3,6 +3,75 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — security remediation (three highs, two mediums, two lows)
+
+Full write-up with evidence and open items: `docs/superpowers/specs/2026-10-26-security-audit-findings.md`.
+The cloud scan could not run (`qodersec scan` needs `QODER_SDK_ACCESS_TOKEN`, which is not
+configured here), so nothing below claims a clean cloud result.
+
+- **H-1 (stored XSS → HTML injection).** `export/enhanced.py` interpolated `session_id` into
+  `<td>` unescaped while escaping every neighbour. The cell is escaped, and session codes are
+  now constrained at every write (`rules_api._CODE`, `import_sessions._CODE_RE`:
+  `^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`) — the rule rooms already had.
+- **H-2 (cross-department writes).** `publish_version`, `archive_version`, `delete_session`,
+  `delete_section`, `delete_room`, `delete_room_window` and `set_room_features` took only a pk,
+  so a CSE HOD could publish/archive/delete a MECH row. A shared `_require_dept_scope()` now
+  refuses these with `NotFound` (hidden looks missing, 404), and the views pass `user=`
+  (CLI paths pass `None` and are unchanged).
+- **H-3 (unscoped repair).** `preview()` / `apply()` planned against whichever department
+  published last, and `apply` minted a draft from it; the `/reschedule/` header named that
+  foreign term. `department=` is threaded through the API and the views, the header and
+  teacher list resolve through the caller's scope, and an unresolvable department is refused.
+- **M-2 (webhook redirect SSRF).** Outbound POSTs followed 301/302/307 after URL validation
+  had passed. `webhooks._OPENER` now carries a `_NoRedirect` handler (same pattern as
+  `ai/providers.py`), so a redirect is a failed, retryable delivery.
+- **L-4 (`ALLOW_PRIVATE_LLM_BASE_URL` was inert).** The save-side check honoured it; the
+  request path did not, so an opted-in local model failed on first use. One
+  `ai.netguard.is_loopback_url()` now backs both halves, the request-side policy is injected
+  from `apps.ready()`, and only a literal loopback URL passes (RFC1918/metadata unchanged).
+- **L-1** `/skills/<teacher>/` took the teacher from the URL without `power_teacher_names`.
+- **L-7** `ui:request_create` was missing from the middleware's POST allow-list, so teachers —
+  the one role whose single permitted write *is* a request — got a 403 in production.
+- Two time-of-day-flaky widget tests (`test_phase6_surface`, `test_phase56_audit`) now freeze
+  "now" to Monday 00:30; they passed only before 09:00 Monday because the feed drops blocks
+  that already started.
+- Named verification: fast gate **1,886 passed, 14 skipped, 100 deselected in 169.10s**;
+  `manage.py check`, migration drift, `ruff check .` and `git diff --check` clean. No model,
+  migration, solver-contract or export-byte change. (The mediums and lows filed at this point
+  were closed in the next entry.)
+
+## 2026-10-26 — the remaining audit mediums and lows, then a UI/UX walk
+
+- **M-1** a room ICS URL is a 365-day bearer credential and `/rooms/` handed one to every
+  reader; only a write role sees the token now.
+- **M-3** a GET on `/export/csv/` (and `/enhanced/`) re-solved the whole DB when nothing was
+  published. It is a writer's preview now, and the "own sessions only" pins were re-pointed at
+  a department HOD so that assertion still means something.
+- **M-4** `/schedule/` occurrences page at 100 with the full count in the heading.
+- **M-5** `/audit/` is admin-only (the log spans every department) and past
+  `AUDIT_CHAIN_VERIFY_MAX_ROWS` (200,000) it says "chain not checked" and names
+  `manage.py verify_audit` instead of implying a clean chain.
+- **L-3** enhanced-CSV free text is neutralised against spreadsheet formula prefixes
+  (`export/build.py` bytes stay frozen).
+- **L-5** `seed_mock` / `seed_department` / `seed_faculty_rooms` refuse a DEBUG-off database
+  unless `--allow-production`; test/in-memory databases are always allowed.
+- **L-8** `manage.py prune_tool_usage --days N [--confirm]` (dry-run default).
+- **L-9** a failed re-solve no longer prints the exception's text; curated contract errors stay,
+  anything else is audited and the page says so.
+- **L-10** the "shareable link" page no longer claims anyone can open it.
+- **L-6** is a deployment setting, documented in `docs/secrets.md`: behind a proxy,
+  `SCHED_TRUSTED_PROXIES` must list it or every client shares one throttle bucket.
+- UI/UX walk (10 categories, every `ui:` route probed as an admin): the session pickers on
+  the term editor and exam form became searchable datalists fed by a scoped
+  `/sessions/options/` (`/schedule/edit/` 110 KB -> 63 KB, `/exams/` 68 KB -> 30 KB); four
+  row-delete buttons gained `hx-confirm`; the sidebar no longer offers `/audit/` to roles the
+  page refuses; disruption history is department-scoped and paged; `/sessions/partial/` (147 KB)
+  is paged; `/shadow/` no longer imports OR-Tools on a plain GET. Report and findings:
+  `spark-output/check/scheduler-design-review-2026-10-26.md`.
+- Named verification: fast gate **1,913 passed, 14 skipped, 100 deselected in 172.36s**;
+  `manage.py check`, migration drift, `ruff check .` and `git diff --check` clean. No model,
+  migration, solver-contract or `export/build.py` change.
+
 ## 2026-10-26 — colour stops carrying meaning, wrong labels, and the queue filter
 
 - **Week grid**: a lab block was distinguishable from a theory block only by CSS colour.

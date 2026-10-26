@@ -59,12 +59,14 @@ def test_out_of_range_page_clamps_instead_of_500(admin, many_sessions):
     assert "page 2 of" in response.content.decode()
 
 
-def test_dashboard_fragment_still_returns_every_visible_row(admin, many_sessions):
-    """The dashboard swaps this fragment by innerHTML and has no pager target;
-    it must not silently lose rows, and must not render a pager."""
+def test_sessions_fragment_pages_and_reports_the_full_count(admin, many_sessions):
+    """The fragment is an ordinary list surface: 50 rows plus a pager that names
+    the whole catalogue. (It used to return all 60 rows / 147 KB because the
+    dashboard included it; the dashboard truncates to five rows and links on.)"""
     body = admin.get(reverse("ui:sessions_partial")).content.decode()
-    assert _rows(body) == ROW_COUNT
-    assert "grid-pager" not in body
+    assert _rows(body) == 50
+    assert f"{ROW_COUNT} rows" in body
+    assert "grid-pager" in body
 
 
 def test_a_write_response_pages_the_current_query(admin, many_sessions):
