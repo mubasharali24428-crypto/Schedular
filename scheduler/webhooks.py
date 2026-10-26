@@ -10,12 +10,34 @@ without the receiver seeing a second event identity.
 import hashlib
 import hmac
 import json
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
 from django.conf import settings
 
 EVENT = "timetable.published"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects instead of following them.
+
+    The endpoint URL is validated (https, public host, port 443) when it is
+    saved, but urllib follows 301/302/307 by default — so a permitted receiver
+    could bounce the signed POST to `http://127.0.0.1:8000/admin/` after that
+    check had already passed. Raising aborts the open(); `post_event` records it
+    as a failed delivery like any other transport error.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            newurl, code, f"redirect to {newurl} refused by outbound policy", headers, fp
+        )
+
+
+# Passing an HTTPRedirectHandler subclass makes build_opener drop the default
+# one, so a redirect response ends the delivery instead of being followed.
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def sign(payload_bytes: bytes, secret: str) -> str:
@@ -64,7 +86,7 @@ def post_event(payload_bytes: bytes, *, url: str | None = None,
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with _OPENER.open(req, timeout=5) as resp:
             status = getattr(resp, "status", getattr(resp, "code", 0))
             return 200 <= status < 300, status, ""
     except Exception as exc:  # noqa: BLE001 — fail-safe: publish must never break on webhook outage

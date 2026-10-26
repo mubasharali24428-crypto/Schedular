@@ -433,3 +433,28 @@ def test_read_only_api_writes_get_json_503():
         response = Client().post("/api/v1/rooms/", {})
         assert response.status_code == 503
         assert b"read-only" in response.content
+
+
+def test_audit_page_is_admin_only_and_says_when_it_skips_the_chain(monkeypatch):
+    """M-5: the log spans every department, so it is an admin surface; and past
+    the ceiling the page must say "not checked" rather than imply it is clean."""
+    from django.contrib.auth.models import Group
+
+    from scheduler import views_ui
+    from scheduler.models_version import AppUser
+
+    _admin()
+    AuditLog.objects.create(**audit_entry(actor="tester", action="probe",
+                                          entity="Room", entity_id=PREFIX + "X"))
+    hod_group, _ = Group.objects.get_or_create(name="hod")
+    hod = User.objects.create_user("p4i-hod", password="P4i-Hod-2026!")
+    hod.groups.add(hod_group)
+    AppUser.objects.create(user=hod, name="p4i-hod", role="hod", department=DEPT)
+    client = Client()
+    client.force_login(hod)
+    assert client.get(reverse("ui:audit_page")).status_code == 403
+
+    client.force_login(User.objects.get(username="p4i-admin"))
+    monkeypatch.setattr(views_ui, "AUDIT_CHAIN_VERIFY_MAX_ROWS", 0)
+    body = client.get(reverse("ui:audit_page")).content.decode()
+    assert "chain not checked" in body and "verify_audit" in body

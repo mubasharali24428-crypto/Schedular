@@ -5,9 +5,15 @@
 {% block content %}
 <div class="flex items-center justify-between mb-6">
   <h1 class="text-2xl font-bold text-gray-900">Audit log</h1>
+  {% if chain_checked %}
   <span class="badge {% if chain_ok %}badge-ok{% else %}badge-conflict{% endif %}">
     {% if chain_ok %}chain verified ✓{% else %}chain broken at row #{{ break_pk }} — {{ break_reason }}{% endif %}
   </span>
+  {% else %}
+  <span class="badge badge-mock" title="The log is larger than the page-verification ceiling ({{ log_rows }} rows).">
+    chain not checked — {{ log_rows }} rows · run <code>manage.py verify_audit</code>
+  </span>
+  {% endif %}
 </div>
 
 <div class="card mb-4">

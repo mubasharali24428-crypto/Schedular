@@ -111,18 +111,19 @@
     <div class="grid grid-cols-4 gap-4 mb-3">
       <div>
         <label class="form-label" for="mtg-session">Session</label>
-        <select id="mtg-session" name="session_code" class="form-input" required>
-          {% for s in sessions %}
-          <option value="{{ s.code }}">{{ s.code }} — {{ s.course }}</option>
-          {% endfor %}
-        </select>
+        <input id="mtg-session" name="session_code" class="form-input" list="mtg-session-options"
+               placeholder="Type a session code or course…" autocomplete="off" required
+               hx-get="{% url 'ui:session_options' %}" hx-trigger="focus once"
+               hx-target="#mtg-session-options" hx-swap="innerHTML">
+        <datalist id="mtg-session-options"></datalist>
+        <p class="settings-hint">Type to filter — the list is searched, not scrolled.</p>
       </div>
       <div>
         <label class="form-label" for="mtg-room">Room</label>
         <select id="mtg-room" name="room_code" class="form-input">
           <option value="">— none (unassigned) —</option>
           {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}</option>
+          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
           {% endfor %}
         </select>
       </div>
@@ -254,7 +255,7 @@
         <select id="exc-new-room" name="new_room_code" class="form-input">
           <option value="">—</option>
           {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}</option>
+          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
           {% endfor %}
         </select>
       </div>
@@ -340,7 +341,7 @@
         <select id="evt-room" name="room_code" class="form-input">
           <option value="">—</option>
           {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}</option>
+          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
           {% endfor %}
         </select>
       </div>

@@ -3,6 +3,12 @@ import re
 
 _HHMM = re.compile(r"^[0-2]\d:[0-5]\d$")
 
+# A session code is echoed into HTML exports, ICS UIDs and CSV rows, so it must
+# be machine-safe by construction. `import_rooms` already enforces this shape for
+# room codes; sessions had no rule at all (only "non-empty"), which is how a
+# stored `<svg onload=…>` code could reach a text/html response.
+_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
 # The solver contract places a block only in a theory or lab room
 # (`solver.types.ROOM_TYPES`). The resource registry also carries a `meeting`
 # type for non-teaching rooms, but a session that DEMANDS one can never be
@@ -25,6 +31,9 @@ def validate_window(payload: dict) -> list[str]:
 
 def validate_session(payload: dict) -> list[str]:
     errors = []
+    code = payload.get("code")
+    if code is not None and not _CODE.match(str(code).strip()):
+        errors.append("code must be letters/digits/_/-, starting alnum, max 32")
     raw = payload.get("duration_min")
     try:
         minutes = int(raw) if raw is not None else None

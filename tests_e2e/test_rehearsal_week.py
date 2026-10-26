@@ -3,14 +3,16 @@
 Hermetic by construction: semester "rehearsal-p18" + REH- codes, so the seed
 published version (2026-ODD/CSE) is never touched — publish supersedes per-term
 only (unique_published_per_term). --allow-published only bypasses the global
-guard; every write is REH-scoped. Dev needs no login (SCHED_REQUIRE_LOGIN
-defaults off when DEBUG), so the anonymous Client idiom matches R5 exactly.
+guard; every write is REH-scoped. The publish POST logs in as an operator:
+`publish_version` is department-guarded (H-2), and an anonymous caller exists
+only because tests bypass the login gate.
 """
 from __future__ import annotations
 import csv
 import io
 import pytest
 
+from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
@@ -55,7 +57,11 @@ def test_rehearsal_week(tmp_path):
     call_command("import_sessions", str(sessions_csv), "--confirm", "--allow-published",
                  "--semester", SEM, "--department", DEPT)
     draft = TimetableVersion.objects.create(semester=SEM, department=DEPT, state="draft")
-    assert Client().post(reverse("ui:publish", args=[draft.pk])).status_code == 204
+    publisher = Client()
+    User.objects.filter(username="reh-publisher").delete()
+    publisher.force_login(User.objects.create_superuser("reh-publisher",
+                                                        password="Reh-Publish-2026!"))
+    assert publisher.post(reverse("ui:publish", args=[draft.pk])).status_code == 204
     draft.refresh_from_db()
     assert draft.state == "published"
     stored = _rows(draft)

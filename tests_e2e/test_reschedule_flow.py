@@ -59,6 +59,10 @@ def test_repair_then_supersede_publish_keeps_everything_byte_identical(client):
     assert draft.assignments.count() == len(published_before) - unplaced
     draft_before = _snapshot(draft)
 
+    # H-2: publish is department-guarded, so the caller is a real operator here
+    # (the anonymous POST used to pass only because tests bypass the login gate).
+    User.objects.filter(username="r5-publisher").delete()
+    client.force_login(User.objects.create_superuser("r5-publisher", password="R5-Publish-2026!"))
     assert client.post(reverse("ui:publish", args=[draft.pk])).status_code == 204
     original.refresh_from_db()
     draft.refresh_from_db()

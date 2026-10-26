@@ -255,7 +255,24 @@ def test_print_card_teacher_and_student():
 
 # --- 6.8 -------------------------------------------------------------------------
 
-def test_widget_feed_tokens():
+def _freeze_monday(monkeypatch):
+    """Pin "now" to Monday 00:30 so the widget feed's next-blocks window is stable.
+
+    `feed_for` drops blocks that already started today, so an unpinned run of
+    these two tests passed before 09:00 Monday and failed after it. The fixture
+    is a Monday 09:00 block by design; the clock must not decide the result.
+    """
+    from datetime import datetime
+
+    from django.utils import timezone as dj_timezone
+
+    fixed = dj_timezone.make_aware(datetime(2026, 10, 26, 0, 30))
+    monkeypatch.setattr(dj_timezone, "now", lambda: fixed)
+    return fixed
+
+
+def test_widget_feed_tokens(monkeypatch):
+    _freeze_monday(monkeypatch)
     _world()
     from scheduler.widget_tokens import feed_for, student_token, teacher_token
     payload = feed_for(teacher_token("Prof One"))

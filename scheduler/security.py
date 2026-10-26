@@ -503,7 +503,13 @@ class SecurityMiddleware:
                 match = resolve(request.path_info)
             except Resolver404:
                 match = None
+            # `ui:request_create` belongs here: the domain rule is that a teacher
+            # edits nothing but files an in-app change request, and the view
+            # already pins the request to the caller's own name
+            # (`services.resolve_request_teacher`). Without this entry the
+            # teacher form was a 403 in production.
             if match and match.view_name in ("ui:notifications", "ui:inbox", "ui:request_thread",
+                                            "ui:request_create",
                                             "ui:swap_request", "ui:swap_consent",
                                             "ui:student_link_request", "ui:settings_profile"):
                 return None

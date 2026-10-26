@@ -90,3 +90,17 @@ def test_enhanced_csv_route_prints_course_teacher_room_type_and_real_duration():
         "Systems Lab", "t-cse-2", "lab", "120")
     pdf = client.get("/export/pdf/enhanced/")
     assert pdf.status_code == 200 and "Systems Lab" in pdf.content.decode()
+
+
+def test_csv_neutralises_formula_prefixes_in_free_text():
+    """L-3: a course title or teacher name that starts with `=` must not become a
+    formula when the download is opened in a spreadsheet."""
+    rows = [{"session_id": "A", "course": "=HYPERLINK(\"http://x\",\"go\")",
+             "teacher": "@SUM(1+1)", "day": 0, "start": "09:00", "end": "10:00",
+             "room_id": "R1"}]
+    parsed = list(csv.DictReader(io.StringIO(enhanced.build_enhanced_csv(rows))))
+    assert parsed[0]["course"].startswith("'=")
+    assert parsed[0]["teacher"].startswith("'@")
+    # Ordinary values keep their exact bytes.
+    plain = list(csv.DictReader(io.StringIO(enhanced.build_enhanced_csv(ROWS))))
+    assert plain[0]["session_id"] == "A"

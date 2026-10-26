@@ -22,7 +22,9 @@ from scheduler.models_recurrence import Term
 from scheduler.models_surface import ExamSitting
 from scheduler.models_token import ApiToken
 from scheduler.models_version import AppUser, TimetableVersion
-from scheduler.test_phase6_surface import _admin, _term, _world, DEPT, PREFIX
+from scheduler.test_phase6_surface import (
+    DEPT, PREFIX, _admin, _freeze_monday, _term, _world,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -191,7 +193,8 @@ def test_engine_and_weights_share_revision_and_refuse_stale_edits():
     assert draft.engine == "cpsat"
 
 
-def test_widget_is_public_under_production_gate_and_uses_students_snapshot():
+def test_widget_is_public_under_production_gate_and_uses_students_snapshot(monkeypatch):
+    _freeze_monday(monkeypatch)
     _world()
     other = TimetableVersion.objects.create(semester="OTHER", department="OTHER")
     TimetableVersion.objects.filter(pk=other.pk).update(state="published")

@@ -46,10 +46,17 @@ def make_version(department="OWN", state="draft", *, rows=True):
 def export_world():
     own = make_version(state="published")
     foreign = make_version("OTHER", "published")  # globally newest on purpose
-    teacher = User.objects.create_user("fix-teacher")
-    AppUser.objects.create(user=teacher, name="fix-teacher", department="OWN")
+    # A department HOD, not an admin: the scoping assertions below stay
+    # meaningful, and the caller may write — the draft fallback is a writer's
+    # preview of unpublished data (M-3), not something every reader may trigger.
+    from django.contrib.auth.models import Group
+
+    group, _ = Group.objects.get_or_create(name="hod")
+    hod = User.objects.create_user("fix-hod")
+    hod.groups.add(group)
+    AppUser.objects.create(user=hod, name="fix-hod", department="OWN")
     client = Client()
-    client.force_login(teacher)
+    client.force_login(hod)
     return client, own, foreign
 
 
@@ -346,3 +353,30 @@ def test_webhook_dispatch_failure_keeps_the_committed_outbox_retryable(monkeypat
     assert published.state == "published"
     assert PublishEvent.objects.filter(version=published).exists()
     assert not WebhookDelivery.objects.exists()
+
+
+@pytest.mark.parametrize("path", ("/export/csv/", "/export/csv/enhanced/"))
+def test_draft_solve_is_a_writer_tool(path):
+    """M-3: a GET must not re-solve the whole DB for every signed-in reader.
+
+    With nothing published, a teacher reads the honest fallback note and the
+    solver is never invoked; a writer still gets the draft preview pinned above.
+    """
+    own = make_version(state="published")
+    own.state = "archived"
+    own.save(update_fields=["state"])
+    teacher = User.objects.create_user("fix-teacher-read-only")
+    AppUser.objects.create(user=teacher, name="fix-teacher-read-only", department="OWN")
+    client = Client()
+    client.force_login(teacher)
+    solved = []
+
+    def solve(*args, **kwargs):
+        solved.append(1)
+        return {"assignments": [], "conflicts": []}
+
+    with patch("solver.engine.solve_current", solve):
+        response = client.get(path)
+    assert response.status_code == 200
+    assert solved == []
+    assert "nothing published yet" in response.content.decode()

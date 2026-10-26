@@ -21,6 +21,8 @@ class Command(BaseCommand):
     help = "Load the test faculty inventory: 7 first-floor rooms + 5 labs (MOCK lab windows)."
 
     def add_arguments(self, parser):
+        parser.add_argument("--allow-production", action="store_true",
+                            help="allow seeding a DB with DEBUG off (default: refuse)")
         parser.add_argument("--dept", default=faculty_seed.DEPARTMENT,
                             help=f"home department code (default {faculty_seed.DEPARTMENT})")
         parser.add_argument("--semester", default=faculty_seed.SEMESTER,
@@ -30,6 +32,13 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        from django.conf import settings
+        from django.db import connection
+        from scheduler.management.commands._seed_guard import require_seedable
+
+        require_seedable("seed_faculty_rooms", debug=settings.DEBUG,
+                         db_name=connection.settings_dict.get("NAME"),
+                         allow_production=options.get("allow_production", False))
         dept = (options["dept"] or "").strip()
         semester = (options["semester"] or "").strip()
         if not dept:

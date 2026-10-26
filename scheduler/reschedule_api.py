@@ -82,15 +82,18 @@ def _snapshot(version: TimetableVersion) -> list[dict]:
     ]
 
 
-def preview(events: list) -> dict:
+def preview(events: list, *, department: str | None = None) -> dict:
     """Repair plan for the published snapshot — writes NOTHING.
 
-    Returns `plan_reschedule`'s `{assignments, changes, conflicts, stats}`.
+    `department` scopes which faculty's snapshot is repaired; without it the
+    caller plans against whichever department published last, which is how a CSE
+    HOD used to read (and mint drafts against) a MECH snapshot.
     """
-    return _plan(events, published_version())
+    return _plan(events, published_version(department=department))
 
 
-def apply(events: list, created_by: str = "admin", substitutes: dict | None = None) -> tuple[TimetableVersion, dict]:
+def apply(events: list, created_by: str = "admin", substitutes: dict | None = None,
+          *, department: str | None = None) -> tuple[TimetableVersion, dict]:
     """Persist the repair as a NEW draft version; returns `(draft, stats)`.
 
     Conflicts never block `apply` — a draft is reviewable and publishing stays the
@@ -101,7 +104,7 @@ def apply(events: list, created_by: str = "admin", substitutes: dict | None = No
     BEFORE the planner runs — the solver records what it is told, it never
     checks skills. Qualified substitutes cover their block IN PLACE (no move).
     """
-    version = published_version()
+    version = published_version(department=department)
     events = _attach_substitutes(events, substitutes, version)
     plan = _plan(events, version)
     # The extra class is a new catalogue session, not just an assignment code.

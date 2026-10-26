@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from ai.netguard import UrlNotAllowed, validate_url
+from ai.netguard import UrlNotAllowed, is_loopback_url, validate_url
 
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
@@ -94,9 +94,34 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
+#: Deny by default. The Django layer injects the settings-backed check through
+#: `set_private_base_url_policy()` (scheduler/apps.py::ready), so this module
+#: stays importable without Django (tests_e2e/test_import_boundaries.py).
+_PRIVATE_BASE_URL_ALLOWED = lambda: False  # noqa: E731 — a value, not a def
+
+
+def set_private_base_url_policy(check) -> None:
+    """Install the operator's loopback opt-in (`ALLOW_PRIVATE_LLM_BASE_URL`)."""
+    global _PRIVATE_BASE_URL_ALLOWED
+    _PRIVATE_BASE_URL_ALLOWED = check
+
+
+def _loopback_allowed(url: str) -> bool:
+    """The operator's narrow loopback opt-in.
+
+    `checked_base_url` already honours this when a key is saved; without the same
+    check here the setting only moved the failure from the form to the first
+    request — the flag was inert. Only a literal loopback URL passes, and only
+    when the setting is on: RFC1918, link-local and the metadata address still
+    go through `validate_url`.
+    """
+    return bool(_PRIVATE_BASE_URL_ALLOWED()) and is_loopback_url(url)
+
+
 def _request(url: str, headers: dict, payload: dict) -> urllib.request.Request:
     try:
-        url = validate_url(url)
+        if not _loopback_allowed(url):
+            url = validate_url(url)
     except UrlNotAllowed as e:
         raise ProviderError(f"blocked outbound URL: {e}") from e
     return urllib.request.Request(

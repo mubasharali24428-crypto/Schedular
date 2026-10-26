@@ -26,9 +26,11 @@
     <div><label class="form-label" for="ex-title">Title</label>
       <input id="ex-title" class="form-input" name="title" placeholder="Algebra midterm"></div>
     <div><label class="form-label" for="ex-session">Session</label>
-      <select id="ex-session" class="form-input" name="session" required>
-        {% for s in sessions %}<option value="{{ s.code }}">{{ s.code }} — {{ s.course }}</option>{% endfor %}
-      </select></div>
+      <input id="ex-session" class="form-input" name="session" list="ex-session-options" required
+             placeholder="Type a session code or course…" autocomplete="off"
+             hx-get="{% url 'ui:session_options' %}" hx-trigger="focus once"
+             hx-target="#ex-session-options" hx-swap="innerHTML">
+      <datalist id="ex-session-options"></datalist></div>
     <div><label class="form-label" for="ex-room">Room</label>
       <select id="ex-room" class="form-input" name="room" required>
         {% for r in rooms %}<option value="{{ r.code }}">{{ r.code }} ({{ r.capacity }})</option>{% endfor %}

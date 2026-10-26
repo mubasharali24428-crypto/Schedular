@@ -229,7 +229,7 @@ def generate_professional_pdf_html(rows: List[Dict], version: str = "draft",
         for row in sorted(day_rows, key=lambda r: r["start"]):
             day_rows_html += (
                 f"<tr><td>{escape(row['start'])}–{escape(row['end'])}</td>"
-                f"<td>{escape(row['course'])} ({row['session_id']})</td>"
+                f"<td>{escape(row['course'])} ({escape(row['session_id'])})</td>"
                 f"<td>{escape(row.get('teacher', 'N/A'))}</td>"
                 f"<td>{escape(row['room'])}</td></tr>\n"
             )
@@ -541,6 +541,20 @@ def detect_time_conflicts(rows: List[Dict]) -> List[Dict]:
 # =============================================================================
 # ENHANCED CSV EXPORT
 # =============================================================================
+# Spreadsheet apps evaluate a cell that starts with one of these, so a course
+# title or teacher name can become a formula the moment the file is opened
+# (L-3). `export/build.py` is byte-frozen by P55/P62; this human-facing file is
+# the one that gains the guard.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value):
+    """Prefix a formula-leading string so a spreadsheet reads it as text."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
 def build_enhanced_csv(assignments: List[Dict], version: str = "draft",
                        department: str = None, semester: str = None) -> str:
     """Enhanced CSV export with additional columns and metadata."""
@@ -558,8 +572,8 @@ def build_enhanced_csv(assignments: List[Dict], version: str = "draft",
         row = normalize_assignments([a])[0]
         writer.writerow([
             row["session_id"],
-            row["course"],
-            row.get("teacher", ""),
+            _csv_safe(row["course"]),
+            _csv_safe(row.get("teacher", "")),
             row["day"],
             row["start"],
             row["end"],

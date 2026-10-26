@@ -219,13 +219,18 @@ def student_courses(request: HttpRequest, student_id: int) -> HttpResponse:
 
 @login_required
 def student_schedule_share(request: HttpRequest, student_id: int) -> HttpResponse:
-    """Generate shareable link for student's timetable."""
+    """The link to this student's timetable — an in-app link, not a public one.
+
+    L-10: this page used to promise "anyone with this link can view the
+    timetable" and hand out the ordinary `/students/<id>/` URL, which redirects
+    to login. There is no sessionless student page (only the signed widget JSON
+    feed), and adding one is an A0 decision because it is a new unauthenticated
+    surface. Until then the page says what the link actually does.
+    """
     student = get_object_or_404(Student, id=student_id)
     if not AppUser.can_view_student(request.user, student):
         raise Http404  # a hidden row looks exactly like a missing one
-    
-    # Generate share token (in production, this would be a secure token)
-    # For now, just use the student ID
+
     share_url = request.build_absolute_uri(
         reverse("ui:student_timetable", kwargs={"student_id": student_id})
     )

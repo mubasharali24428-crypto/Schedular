@@ -33,6 +33,22 @@ def client():
     return Client()
 
 
+@pytest.fixture
+def signed_in_admin(client, db):
+    """Writes here are department-scoped now (H-2): the caller must exist.
+
+    These route tests used to POST as an anonymous client, which only worked
+    because the request never passed through the auth middleware the real
+    request path applies. An admin is in scope for every department, so this
+    keeps the tests about routing and state, not about authorisation —
+    `test_cross_department_writes.py` covers the refusal side.
+    """
+    user = User.objects.create_superuser("uitest-admin", password="Ui-Test-2026!")
+    AppUser.objects.create(user=user, name="uitest-admin", role="admin", department="CSE")
+    client.force_login(user)
+    return user
+
+
 @pytest.fixture(autouse=True)
 def seeded(db):
     """seed_mock writes DATA for every test in this module, into the test DB.
@@ -257,7 +273,7 @@ def test_admin_is_mounted_and_asks_for_a_login(client):
     assert response.status_code == 302 and "/admin/login/" in response["Location"]
 
 
-def test_room_form_creates_then_deletes(client):
+def test_room_form_creates_then_deletes(client, signed_in_admin):
     response = client.post(reverse("ui:rooms"), {"name": "UITEST-ROOM", "capacity": 55, "type": "lab", "home_dept": "TEST"})
     assert response.status_code == 200 and "UITEST-ROOM" in response.content.decode()
     room = Room.objects.get(code="UITEST-ROOM")
@@ -296,7 +312,7 @@ def test_session_form_validates_then_creates(client, admin_user):
     assert not Session.objects.filter(course="UITEST-GOOD").exists()
 
 
-def test_window_form_forces_a_mock_or_official_label(client):
+def test_window_form_forces_a_mock_or_official_label(client, signed_in_admin):
     response = client.post(reverse("ui:windows"), {"room_id": "R101", "days": "MWF", "start": "09:00", "end": "11:00", "applies_to": "freshers"})
     assert "MOCK:freshers" in response.content.decode(), "an unlabelled timing must never be stored"
     window = RoomWindow.objects.filter(days=[0, 2, 4], start="09:00").first()
@@ -379,7 +395,7 @@ def test_anonymous_caller_cannot_approve_or_reject(client):
     assert other.status == "pending"
 
 
-def test_publish_and_archive_redirect_back_to_the_page(client):
+def test_publish_and_archive_redirect_back_to_the_page(client, signed_in_admin):
     draft = TimetableVersion.objects.create(semester="UITEST", department="UITEST", state="draft")
     response = client.post(reverse("ui:publish", args=[draft.pk]))
     assert response.status_code == 204 and response["HX-Redirect"].endswith(reverse("ui:publish_page"))
@@ -392,7 +408,7 @@ def test_publish_and_archive_redirect_back_to_the_page(client):
     assert draft.state == "archived"
 
 
-def test_publishing_supersedes_the_previous_version_instead_of_crashing(client):
+def test_publishing_supersedes_the_previous_version_instead_of_crashing(client, signed_in_admin):
     """(semester, department, state) is unique: the old published row must be archived,
     not left for the constraint to reject — this failed with an IntegrityError first."""
     first = TimetableVersion.objects.create(semester="UITEST2", department="UITEST2", state="published")

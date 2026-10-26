@@ -29,6 +29,18 @@ configured. Generate values with `openssl rand -hex 32`.
   `SCHED_CREDENTIAL_KEY`) and deploy-time (`APP_RESTART_CMD`,
   `APP_RESTART_WAIT`, `APP_COMMIT`, `BACKUP_REMOTE`).
 
+### Behind a reverse proxy: set `SCHED_TRUSTED_PROXIES`
+
+L-6. The login throttle, the access log's `ip` and the per-account lockout key on
+the client address, which is taken from `X-Forwarded-For` **only** when the
+immediate peer (`REMOTE_ADDR`) is listed in `SCHED_TRUSTED_PROXIES` (comma-separated
+IPs/CIDRs). With the setting empty — the safe default — every request behind a
+proxy looks like it comes from the proxy, so all clients share one throttle bucket
+(10 login attempts/minute in total). That fails closed but it is not the behaviour
+you want in a pilot: list the proxy, e.g. `SCHED_TRUSTED_PROXIES=10.0.0.10/32`.
+Listing a host that is *not* a proxy hands spoofable headers to every caller, so
+keep the list to addresses you control.
+
 ## 3. Secret store — staging/prod
 
 - Single box (boring rec): systemd `EnvironmentFile=/etc/scheduler.env`,

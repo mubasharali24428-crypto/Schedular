@@ -31,7 +31,7 @@
     <dt class="text-gray-500">State</dt><dd><span class="badge {% if version.state == 'published' %}badge-ok{% else %}badge-mock{% endif %}">{{ version.state }}</span></dd>
     <dt class="text-gray-500">Created</dt><dd>{{ version.created_at|date:"Y-m-d H:i" }}</dd>
     <dt class="text-gray-500">Assignments</dt><dd>{{ version.assignments.count }}</dd>
-    <dt class="text-gray-500">Disruption events</dt><dd>{{ events|length }}</dd>
+    <dt class="text-gray-500">Disruption events</dt><dd>{{ event_total }}</dd>
   </dl>
 </div>
 
@@ -100,6 +100,7 @@
     </table>
 </div>
   </div>
+  {% include "partials/pager.html" %}
   {% else %}
   <p class="text-gray-500 text-sm">No disruption events recorded for this version.</p>
   {% endif %}

@@ -1,7 +1,10 @@
 """P15 — bulk CSV sessions import (default dry-run: report only, zero writes)."""
 import csv
+import re
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
 from scheduler.models import Room, Session
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_section import Section
@@ -15,11 +18,18 @@ HEADER = ["session_id", "course", "duration_min", "teacher", "section_ids",
 GROUP_PREFIXES = ("MOCK:", "OFFICIAL:")
 
 
+_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+
 def validate_row(row, n):
     """CSV dict -> (parsed, '') or (None, reason); first failure wins, reasons never empty."""
     code = (row.get("session_id") or "").strip()
     if not code:
         return None, f"row {n} (?): session_id must be non-empty"
+    if not _CODE_RE.match(code):
+        return None, (f"row {n} ({code[:32]}): bad session_id format "
+                      "(letters/digits/_/-, max 32) — codes are echoed into "
+                      "HTML/ICS exports")
     course = (row.get("course") or "").strip()
     if not course:
         return None, f"row {n} ({code}): course must be non-empty"

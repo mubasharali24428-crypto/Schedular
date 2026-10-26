@@ -1,0 +1,10 @@
+{% comment %}
+Options for a `<datalist>`: session code + course name.
+
+These are fetched on focus instead of being rendered into the page — the term
+editor and the exam form each embedded the whole catalogue (448 `<option>`s,
+~30 KB of markup) into a form where the user picks exactly one. The endpoint
+obeys the same department scope as every other session read.
+{% endcomment %}
+{% for s in sessions %}<option value="{{ s.code }}">{{ s.course }}</option>
+{% endfor %}

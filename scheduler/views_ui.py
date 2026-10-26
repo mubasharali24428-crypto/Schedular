@@ -427,11 +427,30 @@ def sessions(request):
                   {"can_write": _can_write(request), **paginate(rows, request, key="sessions")})
 
 
+def session_options(request):
+    """Datalist options for the session pickers, fetched on focus.
+
+    The term editor and the exam form each used to embed the entire catalogue as
+    a `<select>`; this is the same list as a searchable `<input list>` payload,
+    scoped exactly like every other session read.
+    """
+    sessions = _visible_sessions(request).order_by("code").only("code", "course")
+    return render(request, "partials/session_options.html", {"sessions": sessions})
+
+
 def sessions_partial(request):
-    """Inner-table response for the dashboard's innerHTML swap."""
+    """Table fragment for an innerHTML swap — paged like every other list.
+
+    It used to return the whole visible catalogue (147 KB at 448 sessions) on
+    the grounds that the dashboard had no pager target; the dashboard truncates
+    to five rows and links to /sessions/ instead, so this is now an ordinary
+    list surface.
+    """
     rows = _visible_sessions(request).order_by("code")
-    return render(request, "partials/sessions_table.html",
-                  {"sessions": rows, "can_write": _can_write(request)})
+    return render(request, "partials/sessions_table.html", {
+        "can_write": _can_write(request),
+        **paginate(rows, request, key="sessions"),
+    })
 
 
 def paginate(rows, request, per_page: int = 50, window: int = 5, key: str = "rows"):
@@ -472,7 +491,7 @@ def session_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     try:
-        services.delete_session(pk)
+        services.delete_session(pk, user=getattr(request, "user", None))
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     messages.success(request, "Session deleted.")
@@ -533,19 +552,26 @@ def rooms(request):
 
 
 def rooms_partial(request):
-    from scheduler.ics_tokens import room_token_for
+    # M-1: a room feed URL is a 365-day bearer credential for that room's whole
+    # timetable (signed, not revocable). It exists so an operator can paste it
+    # into a wall display, so only a caller who may write gets to see it —
+    # every other reader sees the room row without the token.
+    can_write = _can_write(request)
     rooms = list(_room_rows())
-    for room in rooms:
-        room.ics_url = f"/room/ics/{room_token_for(room.code)}/"
+    if can_write:
+        from scheduler.ics_tokens import room_token_for
+
+        for room in rooms:
+            room.ics_url = f"/room/ics/{room_token_for(room.code)}/"
     return render(request, "partials/rooms_table.html", {
-        "rooms": rooms, "can_write": _can_write(request)})
+        "rooms": rooms, "can_write": can_write})
 
 
 def room_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     try:
-        services.delete_room(pk)
+        services.delete_room(pk, user=getattr(request, "user", None))
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     return render(request, "partials/rooms_rows.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
@@ -572,7 +598,7 @@ def section_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     try:
-        services.delete_section(pk)
+        services.delete_section(pk, user=getattr(request, "user", None))
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     return render(request, "partials/sections_rows.html", {"sections": sections_context(), "can_write": _can_write(request)})
@@ -716,7 +742,7 @@ def window_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     try:
-        services.delete_room_window(pk)
+        services.delete_room_window(pk, user=getattr(request, "user", None))
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     messages.success(request, "Window deleted.")
@@ -857,7 +883,11 @@ def publish_version(request, pk: int):
             pk,
             expected_updated_at=request.POST.get("expected_updated_at") or None,
             idempotency_key=key,
+            user=getattr(request, "user", None),
         )
+    except services.NotFound as exc:
+        # includes an out-of-department version, which must look missing (H-2)
+        raise Http404(str(exc)) from None
     except services.PublishConflict:
         # unique_published_per_term fired: a concurrent publish won and the
         # service's atomic block has already rolled back, so nothing is
@@ -922,8 +952,9 @@ def archive_version(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     try:
-        version = services.archive_version(pk)
+        version = services.archive_version(pk, user=getattr(request, "user", None))
     except services.NotFound as exc:
+        # includes an out-of-department version, which must look missing (H-2)
         raise Http404(str(exc)) from None
     messages.success(request, f"{version.semester}/{version.department} archived (history kept).")
     response = HttpResponse(status=204)
@@ -1200,6 +1231,16 @@ def export_csv(request):
         response["Content-Disposition"] = f'attachment; filename="timetable-{label}.csv"'
         return response
 
+    # M-3: the fallback below runs a FULL solve of the whole database. A GET on a
+    # download link must not be a compute button for every signed-in reader, so
+    # it is a writer's preview of unpublished data; everyone else reads published
+    # snapshots (D2) and gets the same honest answer as "nothing published".
+    if not _can_write(request):
+        return render(request, "partials/export_output.html", {
+            "format": "CSV", "rows": 0, "version": "draft",
+            "note": "nothing published yet — publish a draft first, then export",
+        })
+
     from solver.engine import solve_current  # local import: solver is heavy, UI must load without it
 
     payload = _export_solver_request(request)
@@ -1352,6 +1393,11 @@ def export_enhanced_csv(request):
     """Enhanced CSV export with additional columns."""
     label, saved = _export_saved_assignments(request)
     if label is None:
+        if not _can_write(request):  # M-3: same rule as export_csv
+            return render(request, "partials/export_output.html", {
+                "format": "CSV", "rows": 0, "version": "draft",
+                "note": "nothing published yet — publish a draft first, then export",
+            })
         from solver.engine import solve_current
         payload = _export_solver_request(request)
         if not payload["sessions"]:
@@ -1387,15 +1433,25 @@ RESCHEDULE_KINDS = (
 # snapshot (so exports carry it like any other row).
 
 
-def _published_for_repair():
-    return TimetableVersion.objects.filter(state="published").order_by("-id").first()
+def _published_for_repair(department: str | None = None):
+    query = TimetableVersion.objects.filter(state="published")
+    if department is not None:
+        query = query.filter(department=department)
+    return query.order_by("-id").first()
 
 
 def _reschedule_context(request, form=None) -> dict:
-    teachers = sorted({s.teacher for s in Session.objects.exclude(teacher__isnull=True).exclude(teacher="")})
+    # H-3: this header used to name whichever department published last while the
+    # plan below ran against that same snapshot. Both now resolve through the
+    # caller's department, so the form cannot advertise a foreign term either.
+    scope = _department_scope(getattr(request, "user", None))
+    sessions = Session.objects.exclude(teacher__isnull=True).exclude(teacher="")
+    if scope is not None:
+        sessions = sessions.filter(dept=scope)
+    teachers = sorted({s.teacher for s in sessions})
     return {
         "can_write": _can_write(request),
-        "published": _published_for_repair(),
+        "published": _published_for_repair(scope),
         "rooms": Room.objects.order_by("code"),
         "teachers": teachers,
         "days": [(index, DAY_NAMES[index]) for index in range(5)],
@@ -1481,9 +1537,14 @@ def reschedule_preview(request):
     """POST-only plan against the published snapshot; renders the result partial."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
+    if _department_scope(getattr(request, "user", None)) == "":
+        # An account whose department cannot be resolved has no "its own"
+        # snapshot; falling through would plan against another faculty's.
+        return _forbidden_response(request)
     context = _reschedule_context(request, request.POST)
     try:
-        plan = preview(_events_from_form(request.POST))
+        plan = preview(_events_from_form(request.POST),
+                       department=_department_scope(getattr(request, "user", None)))
     except (ContractError, RescheduleError, ValueError) as exc:
         context["error"] = str(exc)
         return render(request, "partials/reschedule_result.html", context)
@@ -1493,7 +1554,7 @@ def reschedule_preview(request):
     context["change_rate"] = round(100 * plan["stats"]["changed"] / total) if total else 0
     # Phase B: before/after mini-grids (same component as /grid/); moved
     # blocks outlined via wg-changed. Two bulk lookups, no per-row queries.
-    _, saved = _saved_assignments()
+    _, saved = _saved_assignments(department=_department_scope(getattr(request, "user", None)))
     courses = {s.code: s.course for s in Session.objects.all()}
     rooms = list(Room.objects.all())
     room_types = {r.code: r.type for r in rooms}
@@ -1523,14 +1584,19 @@ def reschedule_apply(request):
     """POST-only: apply the previewed events → NEW draft → redirect to publish."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
+    if _department_scope(getattr(request, "user", None)) == "":
+        # Same refusal as preview: no resolved department means the draft would
+        # be minted against an arbitrary faculty's published snapshot.
+        return _forbidden_response(request)
     # 3.2: substitute_<session_id> selects ride along with the same events the
     # preview planned; empty choices mean "no substitute for that block".
     substitutes = {key.removeprefix("substitute_"): value.strip()
                    for key, value in request.POST.items()
                    if key.startswith("substitute_") and value.strip()}
     try:
-        draft, stats = services.apply_reschedule(_events_from_form(request.POST),
-                                                 substitutes=substitutes or None)
+        draft, stats = services.apply_reschedule(
+            _events_from_form(request.POST), substitutes=substitutes or None,
+            department=_department_scope(getattr(request, "user", None)))
     except (ContractError, RescheduleError, ValueError) as exc:
         messages.error(request, f"Reschedule failed: {exc}")
         if request.headers.get("HX-Request"):
@@ -1786,16 +1852,22 @@ def import_template_delete(request, pk: int):
 # --- 4.7: audit log viewer (dept-scoped, searchable, chain status) ------------
 
 AUDIT_PAGE_SIZE = 100
+# Verifying the hash chain walks (and re-hashes) every row, so a large log would
+# make this page slower the longer the installation lives. Past this ceiling the
+# page says the chain was not checked and names the command that does it.
+AUDIT_CHAIN_VERIFY_MAX_ROWS = 200_000
 
 
 def audit_page(request):
     """Searchable audit browse with inline chain-verification status.
 
-    The chain check runs once over the whole log; rows at or after the first
-    break render as suspects (everything past a break is unverifiable), the
-    badge names the first bad row either way.
+    Admin-only (M-5): the log spans every department, so an HOD browsing it read
+    other faculties' actors, entities and notes. The chain check runs once over
+    the whole log; rows at or after the first break render as suspects
+    (everything past a break is unverifiable), the badge names the first bad row
+    either way.
     """
-    if not _can_write(request):
+    if role_of(getattr(request, "user", None)) != "admin":
         return _forbidden_response(request)
     from django.db.models import Q
     from scheduler.models_audit import AuditLog, verify_chain
@@ -1823,7 +1895,9 @@ def audit_page(request):
         page = 1
     total = rows.count()
     page_rows = list(rows[(page - 1) * AUDIT_PAGE_SIZE:page * AUDIT_PAGE_SIZE])
-    broken = verify_chain()
+    log_rows = AuditLog.objects.count()
+    chain_checked = log_rows <= AUDIT_CHAIN_VERIFY_MAX_ROWS
+    broken = verify_chain() if chain_checked else None
     break_pk, break_reason = broken if broken else (None, "")
     for row in page_rows:
         row.suspect = bool(break_pk and row.pk >= break_pk)
@@ -1834,7 +1908,9 @@ def audit_page(request):
         "rows": page_rows, "total": total, "page": page, "q": q, "entity": entity,
         "dept": dept, "depts": depts, "entities": entities,
         "pages": max(1, -(-total // AUDIT_PAGE_SIZE)),
-        "chain_ok": broken is None, "break_pk": break_pk, "break_reason": break_reason,
+        "chain_ok": chain_checked and broken is None, "chain_checked": chain_checked,
+        "log_rows": log_rows,
+        "break_pk": break_pk, "break_reason": break_reason,
         "can_write": _can_write(request)})
 
 
@@ -1981,23 +2057,38 @@ def request_create(request):
 
 # --- P36: disruption history page (/ui/disruptions/) --------------------------
 
-def _published_or_latest_draft():
-    """Return the published version, or the most recent draft if none published."""
-    published = TimetableVersion.objects.filter(state="published").order_by("-id").first()
-    if published:
-        return published
-    return TimetableVersion.objects.filter(state="draft").order_by("-id").first()
+def _published_or_latest_draft(department: str | None = None):
+    """The published version (or the most recent draft), scoped to a department."""
+    published = TimetableVersion.objects.filter(state="published")
+    drafts = TimetableVersion.objects.filter(state="draft")
+    if department is not None:
+        published = published.filter(department=department)
+        drafts = drafts.filter(department=department)
+    version = published.order_by("-id").first()
+    return version or drafts.order_by("-id").first()
 
 
 def disruptions_page(request):
-    """GET-only: list DisruptionEvent rows for the published version (or latest draft)."""
-    version = _published_or_latest_draft()
+    """GET-only: disruption history for the caller's published version.
+
+    Department-scoped like the repair page (H-3): this used to show whichever
+    faculty happened to publish last, including its teacher and room ids.
+    """
+    scope = _department_scope(getattr(request, "user", None))
+    if scope == "":
+        return _forbidden_response(request)
+    version = _published_or_latest_draft(department=scope)
     if version is None:
         return render(request, "disruptions.html", {"version": None, "events": [],
+                                                   "event_total": 0, "pager": None,
                                                    "can_write": _can_write(request)})
-    events = list(version.disruption_events.all())
-    return render(request, "disruptions.html", {"version": version, "events": events,
-                                               "can_write": _can_write(request)})
+    events = version.disruption_events.all().order_by("created_at", "pk")
+    return render(request, "disruptions.html", {
+        "version": version,
+        "event_total": events.count(),
+        "can_write": _can_write(request),
+        **paginate(events, request, key="events"),
+    })
 
 
 # --- P44: teacher "my timetable" (/ui/my/) -----------------------------------
@@ -2137,19 +2228,23 @@ def term_schedule(request):
             })
         return rows
 
+    # M-4: a term renders one row per scheduled occurrence — weeks x meetings,
+    # so the page grew with the calendar rather than with the data. Page it like
+    # every other list; the heading still reports the full count.
+    occurrence_rows = [
+        {**occ,
+         "course": course_of.get(occ["session_id"], occ["session_id"]),
+         "teacher": teacher_of.get(occ["session_id"]) or "—",
+         "room": room_label.get(occ["room_id"] or "", "—") if occ["room_id"] else "—",
+         "weekday_name": DAY_NAMES[occ["weekday"]] if 0 <= occ["weekday"] <= 6 else "?"}
+        for occ in report["occurrences"]
+    ]
     context.update({
         "report": report,
         "course_of": course_of,
         "teacher_of": teacher_of,
         "room_label": room_label,
-        "occ_rows": [
-            {**occ,
-             "course": course_of.get(occ["session_id"], occ["session_id"]),
-             "teacher": teacher_of.get(occ["session_id"]) or "—",
-             "room": room_label.get(occ["room_id"] or "", "—") if occ["room_id"] else "—",
-             "weekday_name": DAY_NAMES[occ["weekday"]] if 0 <= occ["weekday"] <= 6 else "?"}
-            for occ in report["occurrences"]
-        ],
+        **paginate(occurrence_rows, request, per_page=100, key="occ_rows"),
         "event_rows": events,
         "conflict_rows": {
             "room": _pair_rows(report["conflicts"]["room"],
@@ -2219,7 +2314,6 @@ def term_editor(request, code=None):
         "can_write": _can_write(request),
         "terms": terms,
         "term": selected,
-        "sessions": Session.objects.order_by("code"),
         "rooms": Room.objects.order_by("code"),
         "meetings": [],
         "exceptions": [],
@@ -3283,8 +3377,14 @@ def draft_resolve(request, pk: int):
     except (ValueError, services.SnapshotVersionConflict) as exc:
         from solver.types import ContractError
         error = str(exc) if not isinstance(exc, ContractError) else str(exc)
-    except Exception as exc:  # ContractError arrives as plain Exception subclass
-        error = str(exc)
+    except Exception as exc:  # noqa: BLE001 — the page must render, not 500
+        # L-9: a curated solver/domain message is useful; any other exception's
+        # text can carry ORM/SQL detail, so it is audited, not reflected.
+        from solver.types import ContractError
+        error = (str(exc) if isinstance(exc, ContractError)
+                 else "the solve failed — the error was recorded for the administrator")
+        audit("solve_failed", "TimetableVersion", getattr(version, "pk", None),
+              f"{type(exc).__name__}: {str(exc)[:300]}")
     return render(request, "partials/draft_grid.html", _draft_grid_context(request, version, error=error, notice=notice))
 
 
@@ -3343,6 +3443,12 @@ def teacher_skills(request, teacher: str):
     /skills/ a multi-megabyte page. The page now shows a summary row per teacher
     and loads this row on demand.
     """
+    # L-1: `/skills/` filters its teacher list by `power_teacher_names`; this
+    # fragment took the teacher straight from the URL, so any caller could read
+    # another department's qualifications by typing a name.
+    visible_names = services.power_teacher_names(request.user)
+    if visible_names is not None and teacher not in visible_names:
+        raise Http404("no teacher with that name")
     courses = sorted(set(services.visible_sessions(request.user).values_list("course", flat=True)))
     held = set(TeacherSkill.objects.filter(teacher=teacher).values_list("course", flat=True))
     return render(request, "partials/teacher_skills.html", {
@@ -3433,8 +3539,9 @@ def room_features(request, pk: int):
     try:
         services.set_room_features(getattr(request, "user", None), pk, features)
         messages.success(request, "Room features saved.")
-    except services.NotFound:
-        messages.error(request, "No such room.")
+    except services.NotFound as exc:
+        # a hidden room answers exactly like a missing one (H-2)
+        raise Http404(str(exc)) from None
     return render(request, "partials/rooms_rows.html",
                   {"rooms": _room_rows(), "can_write": _can_write(request)})
 
@@ -3486,15 +3593,18 @@ def shadow_page(request):
         return _forbidden_response(request)
     from scheduler.analytics import avg_solve_score
     from scheduler.models_publish import SolveRun
-    from solver.cpsat_engine import solve_feasibility
-    from solver.solver import solve as heuristic_solve
-    from export.shadow import compare
 
     context = {"runs": SolveRun.objects.all()[:25], "avg_scores": avg_solve_score(),
                "result": None, "can_write": _can_write(request)}
     if request.method == "POST":
         if not _can_write(request):
             return _forbidden_response(request)
+        # Imported here, not at the top: `solver.cpsat_engine` pulls in OR-Tools,
+        # and a plain GET of this page has no engine work to do (it was paying
+        # ~0.8 s of import cost for a list of the last 25 runs).
+        from export.shadow import compare
+        from solver.cpsat_engine import solve_feasibility
+        from solver.solver import solve as heuristic_solve
         import time as _time
 
         request_payload = solver_request_from_db()
@@ -3568,10 +3678,9 @@ def exams_page(request):
             return redirect("ui:exams_page")
         messages.success(request, f"Exam {sitting.code} seated at {sitting.start}.")
         return redirect("ui:exams_page")
-    sessions = Session.objects.order_by("code")
     return render(request, "exams.html", {
         "exams": ExamSitting.objects.select_related("room", "session"),
-        "sessions": sessions, "rooms": Room.objects.order_by("code"),
+        "rooms": Room.objects.order_by("code"),
         "can_write": _can_write(request)})
 
 

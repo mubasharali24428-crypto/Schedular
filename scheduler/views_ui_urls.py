@@ -33,6 +33,7 @@ urlpatterns = [
     path("rooms/<int:pk>/delete/", views.room_delete, name="room_delete"),
     path("sessions/", views.sessions, name="sessions"),
     path("sessions/partial/", views.sessions_partial, name="sessions_partial"),
+    path("sessions/options/", views.session_options, name="session_options"),
     path("sessions/<int:pk>/delete/", views.session_delete, name="session_delete"),
     path("teachers/", views.teachers, name="teachers"),
     path("teachers/partial/", views.teachers_partial, name="teachers_partial"),

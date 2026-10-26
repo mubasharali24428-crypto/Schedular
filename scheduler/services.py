@@ -40,7 +40,6 @@ import csv
 import hashlib
 import hmac
 import io
-import ipaddress
 import json
 import os
 import secrets
@@ -48,7 +47,6 @@ import tempfile
 import uuid
 from collections.abc import Mapping
 from datetime import date, timedelta
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings as dj_settings
@@ -61,7 +59,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
+from ai.netguard import (  # outbound URL policy (fix #33)
+    UrlNotAllowed, is_loopback_url, validate_url,
+)
 from scheduler import crypto, notify
 from scheduler.assignments_api import solve_and_store, solver_request_from_db
 from scheduler.models import ChangeRequest, Room, Session, Student
@@ -126,6 +126,26 @@ class DomainError(Exception):
 class NotFound(Exception):
     """No row with that pk. Carries Django's exact `get_object_or_404` wording so
     the view's 404 body is byte-identical to the one it replaced."""
+
+def _require_dept_scope(user, row):
+    """Refuse a write whose row belongs to a department the caller cannot see.
+
+    The read side has been department-scoped for a while (`department_scope`,
+    `visible_sessions`, `can_view_department`), but these writes took only a pk
+    — so a CSE HOD could publish, archive, or delete a MECH row. Hidden and
+    missing are the same answer (NotFound -> 404), which is the posture every
+    read gate in this module already takes.
+    """
+    if user is None:
+        return  # operator CLI paths (rehearse_week, pg_race_check)
+    # NB: Session calls the field `dept`; TimetableVersion and Section call it
+    # `department`; a Room has `home_dept`. Reading only `department` silently
+    # denied every Session write, including the caller's own.
+    dept = (getattr(row, "department", None) or getattr(row, "dept", None))
+    if not dept and isinstance(row, Room):
+        dept = getattr(row, "home_dept", None)
+    if not AppUser.can_view_department(user, dept or ""):
+        raise NotFound(f"no {type(row).__name__} with that id")
 
 
 class NotVisible(Exception):
@@ -433,9 +453,10 @@ def create_session(*, course, duration_min, section_ids, is_merged=False, combin
     return session
 
 
-def delete_session(pk) -> str:
+def delete_session(pk, *, user=None) -> str:
     """Delete one Session. Returns its code, which is the audit note."""
     session = _get(Session, pk)
+    _require_dept_scope(user, session)
     audit("delete", "Session", session.pk, session.code)
     session.delete()
     return session.code
@@ -476,15 +497,17 @@ def _clean_features(features) -> list:
 def set_room_features(user, pk, features) -> Room:
     """Replace a room's equipment tags (3.7) — the tags the solver now enforces."""
     room = _get(Room, pk)
+    _require_dept_scope(user, room)
     room.features = _clean_features(features)
     room.save(update_fields=["features"])
     audit("features", "Room", room.pk, f"{room.code}: {', '.join(room.features) or 'none'}")
     return room
 
 
-def delete_room(pk) -> str:
+def delete_room(pk, *, user=None) -> str:
     """Delete one Room. Returns its code, which is the audit note."""
     room = _get(Room, pk)
+    _require_dept_scope(user, room)
     audit("delete", "Room", room.pk, room.code)
     room.delete()
     return room.code
@@ -505,9 +528,10 @@ def create_section(*, code, semester="", department="") -> tuple[Section, bool]:
     return section, created
 
 
-def delete_section(pk) -> str:
+def delete_section(pk, *, user=None) -> str:
     """Delete one Section. Returns its code, which is the audit note."""
     section = _get(Section, pk)
+    _require_dept_scope(user, section)
     audit("delete", "Section", section.pk, section.code)
     section.delete()
     return section.code
@@ -571,9 +595,10 @@ def create_room_window(*, room_code, days, start, end, applies_to="") -> RoomWin
     return window
 
 
-def delete_room_window(pk) -> str:
+def delete_room_window(pk, *, user=None) -> str:
     """Delete one RoomWindow. Returns its str(), which is the audit note."""
     window = _get(RoomWindow, pk)
+    _require_dept_scope(user, window.room)
     audit("delete", "RoomWindow", window.pk, str(window))
     window.delete()
     return str(window)
@@ -793,7 +818,8 @@ def publish_event_for_key(idempotency_key: str | None):
 
 
 def publish_version(pk, *, expected_updated_at: str | None = None,
-                    idempotency_key: str | None = None) -> tuple[TimetableVersion, int, int, str]:
+                    idempotency_key: str | None = None,
+                    user=None) -> tuple[TimetableVersion, int, int, str]:
     """Publish one version, superseding its predecessor by ARCHIVING it.
 
     The publish transaction boundary (P1.1), in the order it defends:
@@ -857,6 +883,7 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
                 "idempotent replay")
 
     version = _get(TimetableVersion, pk)
+    _require_dept_scope(user, version)
     if version.state == "published":
         raise DomainError(
             [f"version {pk} is already published — it is the live snapshot (D2); "
@@ -1475,9 +1502,10 @@ def digest_teachers(version: TimetableVersion) -> dict:
     return per_teacher
 
 
-def archive_version(pk) -> TimetableVersion:
+def archive_version(pk, *, user=None) -> TimetableVersion:
     """Archive one version. History is kept: this never deletes."""
     version = _get(TimetableVersion, pk)
+    _require_dept_scope(user, version)
     version.state = "archived"
     version.save(update_fields=["state"])
     audit("archive", "TimetableVersion", version.pk, str(version))
@@ -1488,7 +1516,8 @@ def archive_version(pk) -> TimetableVersion:
 
 
 def apply_reschedule(events: list, created_by: str = "admin",
-                     substitutes: dict | None = None) -> tuple[TimetableVersion, dict]:
+                     substitutes: dict | None = None,
+                     department: str | None = None) -> tuple[TimetableVersion, dict]:
     """Apply previewed disruption events -> a NEW draft. Returns `(draft, stats)`.
 
     Never publishes and never touches a published row: the repaired snapshot lands
@@ -1503,7 +1532,8 @@ def apply_reschedule(events: list, created_by: str = "admin",
     wording the caller shows, and rewrapping would put this module in the middle of
     a message it does not own.
     """
-    draft, stats = _reschedule_apply(events, created_by=created_by, substitutes=substitutes)
+    draft, stats = _reschedule_apply(events, created_by=created_by, substitutes=substitutes,
+                                     department=department)
     covered = len(substitutes or {})
     audit("reschedule_apply", "TimetableVersion", draft.pk,
           f"{stats['changed']} of {stats['total']} blocks changed"
@@ -1778,26 +1808,9 @@ def private_llm_base_url_allowed() -> bool:
     return bool(getattr(dj_settings, PRIVATE_LLM_BASE_URL_SETTING, False))
 
 
-def is_loopback_llm_url(url: str) -> bool:
-    """True when `url` names this machine only: a loopback IP literal or `localhost`.
-
-    Deliberately literal-only (no DNS): a hostname that merely *resolves* to
-    loopback could resolve to something else a moment later, and the one name
-    allowed here, `localhost`, is loopback by RFC 6761.
-    """
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return False
-    if (parts.scheme or "").lower() not in ("http", "https"):
-        return False
-    host = (parts.hostname or "").lower()
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host.strip("[]")).is_loopback
-    except ValueError:
-        return False
+# The save-time and request-time halves of the loopback opt-in must answer from
+# ONE implementation, or a URL saved by one rule gets refused by the other.
+is_loopback_llm_url = is_loopback_url
 
 
 def checked_base_url(raw: str) -> tuple[str, str]:
