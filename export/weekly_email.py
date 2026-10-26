@@ -21,7 +21,7 @@ def _smtp_configured() -> bool:
     return (getattr(settings, "EMAIL_HOST", "") or "") not in ("", "localhost")
 
 
-def send_weekly(rows, label: str, recipients) -> dict:
+def send_weekly(rows, label: str, recipients, provenance_line: str = "") -> dict:
     """Email the published snapshot; returns {sent, label, rows, to}.
 
     Disabled (no recipients, no SMTP env, or no rows) -> {sent: False}, no send.
@@ -33,7 +33,11 @@ def send_weekly(rows, label: str, recipients) -> dict:
     try:
         message = EmailMessage(
             f"[Scheduler] Weekly timetable: {label}",
-            f"Published timetable {label}: {count} blocks attached (CSV + ICS).",
+            # The label is supplied by the caller: P62 froze these modules to
+            # carry no provenance literals, and the attachments are machine
+            # bytes. Only the human-readable body line is decorated.
+            f"Published timetable {label}: {count} blocks attached (CSV + ICS)."
+            + (f"\n{provenance_line}" if provenance_line else ""),
             settings.DEFAULT_FROM_EMAIL,
             to,
         )

@@ -108,8 +108,13 @@ def student_list(request: HttpRequest) -> HttpResponse:
     departments = Student.objects.filter(is_active=True).values_list("department", flat=True).distinct()
     semesters = Student.objects.filter(is_active=True).values_list("semester", flat=True).distinct()
     
+    from scheduler.views_ui import paginate
+    # The enrollment importer will push this list into the thousands; page it now,
+    # while there are two rows and no habits to break.
+    page_rows = paginate(list(students.order_by("department", "semester", "roll_number")),
+                         request, per_page=50, key="students")
     context = {
-        "students": students.order_by("department", "semester", "roll_number"),
+        **page_rows,
         "departments": departments,
         "semesters": semesters,
         "current_department": department,

@@ -14,6 +14,7 @@ from __future__ import annotations
 from django.core.management.base import BaseCommand
 
 from export.weekly_email import send_weekly
+from scheduler.views_ui import _export_provenance, provenance_line
 
 from scheduler import services
 from scheduler.models_version import TimetableVersion
@@ -50,7 +51,9 @@ class Command(BaseCommand):
                     if not services.notify_wants(user, "weekly_digest", "email"):
                         skipped += 1
                         continue
-                    result = send_weekly(rows, subject, [user.email])
+                    result = send_weekly(rows, subject, [user.email],
+                                         provenance_line=provenance_line(
+                                             _export_provenance(department=version.department)))
                     if result["sent"]:
                         sent += 1
                         # The in-app half rides along (email=None: the email

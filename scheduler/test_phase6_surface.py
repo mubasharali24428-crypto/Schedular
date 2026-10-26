@@ -245,6 +245,8 @@ def test_print_card_teacher_and_student():
     teacher_card = client.get(reverse("ui:print_card"), {"teacher": "Prof One"})
     body = teacher_card.content.decode()
     assert "Teaching timetable — Prof One" in body and "P6 Algebra" in body
+    # A printed card leaves the building as paper: it must declare its provenance.
+    assert "Provenance:" in body
     student = Student.objects.get(roll_number="R60")
     student_card = client.get(reverse("ui:print_card"), {"student": student.pk})
     assert "R60" in student_card.content.decode()

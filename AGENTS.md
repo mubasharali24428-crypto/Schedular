@@ -94,6 +94,28 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (follow-up: pagination + export provenance) — cross-lane; no model or migration change.
+  - Did: `views_ui.paginate()` + shared `partials/pager.html` now page `/sessions/`
+    (181 KB -> **45 KB**, HTMX swap into `#sessions-grid`), `/publish/` placements and
+    `/students/` at 50/page; the dashboard fragment deliberately stays whole (no pager
+    target). Provenance: the audit asked for MOCK inside CSV/ICS/PDF — that collided with
+    the existing **P62 A0 pin** (`test_export_bytes_stay_machine_clean_by_design`: a CSV
+    comment line breaks parsers, P55 shapes frozen), so I reverted the byte change; the
+    label now goes to the human-facing surfaces only (`/print/card/` and the digest email
+    body) while downloads/attachments keep their exact bytes.
+  - Verify: targeted **30 passed** (`test_export_provenance`, `test_list_pagination`,
+    `test_phase6_surface`, `test_mock_disclaimers`, `test_weekly_email`, `test_ui_routes`
+    export case); fast gate **1,864 passed, 14 skipped, 100 deselected in 166.02s**;
+    `ruff check .`, `manage.py check`, migration drift and `git diff --check` clean.
+  - Next: `/metrics/` HTML surface, `/settings/profile/` GET 405, `windows.html` per-row
+    provenance, semester dropdowns reading live `Term`s — all in
+    `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`.
+  - Risk: publishing the realistic dataset makes `/publish/` placements the largest paged
+    list (1,022 assignment rows today); paging covers it, but the snapshot itself is still
+    a human decision.
+  - Contract drift: none. Solver, engine default, frozen contracts, `export/build.py` and
+    `export/formats.py` bytes untouched (the last two were changed and then reverted).
+
 - 2026-10-26 (realistic dataset + real-size UI audit) — cross-lane; no model or migration change.
   - `manage.py seed_nust_fall2026` (`scheduler/nust_fall2026.py`, `docs/nust_fall2026_dataset.md`):
     NUST NBC BS-CS sem 1-2 codes/titles/credit-hours are real; upper-sem titles are HEC/NCEAC 2023

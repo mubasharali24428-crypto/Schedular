@@ -27,29 +27,29 @@ Page sizes and query counts are measured, not inferred.
 
 ## Filed, not fixed (with the reason)
 
-- **`/sessions/` renders all 448 rows, uncapped.** Pagination exists in this app
-  (`/assistant/?archived=1`, audit) so the pattern is known; this is a view change
-  plus a partial change and deserves its own session, not a drive-by.
+- **`/sessions/` was uncapped at 448 rows, `/publish/` placements and `/students/` too.**
+  **FIXED after this doc was first written:** `views_ui.paginate()` + a shared
+  `partials/pager.html` (50/page). `/sessions/` went 181 KB -> 45 KB and pages by HTMX
+  swap into `#sessions-grid`; `/publish/` and `/students/` page by plain links; the
+  dashboard fragment deliberately stays whole because it has no pager target.
+  Pinned by `tests_e2e/test_list_pagination.py`.
+- **Exported artifacts carry no MOCK provenance — deliberately not changed.** The audit
+  ask was to put the label inside CSV/ICS/PDF. That is an existing A0 decision, not an
+  oversight: `tests_e2e/test_mock_disclaimers.py::
+  test_export_bytes_stay_machine_clean_by_design` (P62) freezes `export/*.py` to carry no
+  provenance literals, because a CSV comment line breaks parsers and the P55 shapes are
+  pinned. I started that way, hit the pin, and reverted. Provenance now goes to the two
+  surfaces a **human** reads — the printed card (`/print/card/`) and the digest email
+  body — while attachments and downloads keep their exact machine bytes.
+  Pinned both ways by `tests_e2e/test_export_provenance.py`. **If you want the label in
+  the files themselves, that is an A0 contract change (a `PROVENANCE` column or a
+  companion `.txt` per export), not a drive-by edit** — say the word and I will spec it.
 - **`/metrics/` and `/metrics/db_size/` answer with raw JSON** and no HTML surface.
   They are monitoring endpoints, so the JSON is arguably right — the question for the
   owner is whether an operator page is wanted before pilot.
 - **`/settings/profile/` answers `405` on GET.** The card lives on `/settings/`; the
   endpoint is POST-only. A 405 page (or a redirect back to `/settings/`) is nicer than
   a bare empty 405, but that is an error-handling decision, not a bug.
-- **`/publish/` "Published placements" is uncapped** (19 rows today because the
-  published snapshot has 19 assignments — `scheduler_assignment` holds 1,022). This
-  becomes finding-4-sized the moment the realistic dataset is published. Fix with the
-  same slice-or-paginate choice as `/sessions/`.
-- **`/students/` is uncapped** (2 rows today) and is the same defect the enrollment
-  importer will expose. Paginate before that import lands.
-- **Exports carry no MOCK provenance.** `export/formats.py`, `export/enhanced.py`,
-  `export/build.py` contain no `MOCK` string, and `print_card.html` does not extend
-  `base.html`, so a printed or downloaded timetable looks official. AGENTS.md requires
-  provenance to be visible — but the wording of a student-facing artifact is a product
-  decision for the owner, so it is filed with a recommendation, not silently changed.
-- **`export.html` and `advanced_ai_scheduling.html` hardcode semesters** ("Fall 2024 /
-  Spring 2025 / Fall 2025") while the real term is `fall-2026`; the view treats them as
-  free labels, so a stale choice silently changes nothing. Should read live `Term`s.
 - **`windows.html` always stamps "MOCK — EDITABLE"** regardless of the per-row
   `is_official`/`source` columns the DB already tracks — honest today (0 official rows),
   wrong on the first OFFICIAL import.

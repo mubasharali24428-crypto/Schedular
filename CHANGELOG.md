@@ -3,6 +3,30 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — paged list grids + provenance on the human-facing exports
+
+- **`views_ui.paginate()` + `templates/partials/pager.html`** (50 rows/page) now page
+  `/sessions/` (**181 KB -> 45 KB**, HTMX swap into `#sessions-grid`, so a delete or an
+  add re-renders one page), `/publish/` "Published placements" and `/students/` (plain
+  links, since neither swaps a fragment). The dashboard's `sessions_partial` deliberately
+  stays whole — it has no pager target, so paging it would silently drop rows.
+- **Provenance went the honest way.** The audit asked for `MOCK` inside CSV/ICS/PDF; that
+  collided with the existing **P62 A0 pin**
+  (`test_export_bytes_stay_machine_clean_by_design` — a CSV comment line breaks parsers and
+  the P55 shapes are frozen), so the byte change was **reverted** (`export/build.py` and
+  `export/formats.py` are untouched). The label now rides on the two surfaces a human reads:
+  the printed card (`/print/card/`) and the weekly digest email body, while downloads and
+  attachments keep their exact previous bytes. Wanting it in the files themselves is an A0
+  contract change (a `PROVENANCE` column, or one companion `.txt` per export), not a drive-by.
+- New tests: `tests_e2e/test_list_pagination.py` (page 2 shows *different* rows, an
+  out-of-range page clamps instead of 500-ing, the fragment stays whole, a write response
+  comes back paged), `tests_e2e/test_export_provenance.py` (pins **both** halves: card and
+  email are labelled, machine bytes are not), plus one assertion added to the existing
+  printed-card test.
+- Named verification: targeted **30 passed**; fast gate **1,864 passed, 14 skipped,
+  100 deselected in 166.02s**; `manage.py check`, migration drift, `ruff check .` and
+  `git diff --check` clean. No model or migration change; solver and contracts untouched.
+
 ## 2026-10-26 — realistic NUST-shaped dataset + UI audit against real-sized data
 
 - **New dataset: `manage.py seed_nust_fall2026`** (`scheduler/nust_fall2026.py`,

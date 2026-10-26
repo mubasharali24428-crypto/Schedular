@@ -419,13 +419,48 @@ def sessions(request):
                     request,
                     f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}; "
                     f"department {session.dept or 'unmapped - visible to admins only'}).")
-        return render(request, "partials/sessions_rows.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
-    return render(request, "sessions.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+        rows = _visible_sessions(request).order_by("code")
+        return render(request, "partials/sessions_rows.html",
+                      {"can_write": _can_write(request), **paginate(rows, request, key="sessions")})
+    rows = _visible_sessions(request).order_by("code")
+    return render(request, "sessions.html",
+                  {"can_write": _can_write(request), **paginate(rows, request, key="sessions")})
 
 
 def sessions_partial(request):
     """Inner-table response for the dashboard's innerHTML swap."""
-    return render(request, "partials/sessions_table.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+    rows = _visible_sessions(request).order_by("code")
+    return render(request, "partials/sessions_table.html",
+                  {"sessions": rows, "can_write": _can_write(request)})
+
+
+def paginate(rows, request, per_page: int = 50, window: int = 5, key: str = "rows"):
+    """One page of `rows` for the list grids, with prev/next links.
+
+    /sessions/ alone renders 448 rows today (306 of them from the realistic
+    seed) and /publish/ will render a full snapshot once the same data is
+    published, so an uncapped `for` loop is no longer a small-page problem.
+    The window is a link list (not a slice) so a caller with 20 pages still
+    sees first/last, and `query` keeps whatever filter the caller was using.
+    """
+    from django.core.paginator import Paginator
+    pages = Paginator(rows, per_page)
+    page = pages.get_page(request.GET.get("page"))
+    try:
+        current = int(page.number)
+    except (TypeError, ValueError):
+        current = 1
+    links = [number for number in range(1, pages.num_pages + 1)
+             if number in (1, pages.num_pages) or abs(number - current) <= window]
+    return {key: page.object_list,
+            "pager": {"page": page, "links": links, "query": _page_query(request),
+                      "url": request.path}}
+
+
+def _page_query(request) -> str:
+    """The caller's query string with `page` removed, for building pager links."""
+    parts = [f"{key}={value}" for key, value in request.GET.items() if key != "page"]
+    return "&".join(parts)
 
 
 def _visible_sessions(request):
@@ -447,7 +482,9 @@ def session_delete(request, pk: int):
     # views use. Session.objects.all() here handed every department's
     # sessions back through the delete's own response (a read leak
     # delivered by a mutation's 200).
-    return render(request, "partials/sessions_rows.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+    rows = _visible_sessions(request).order_by("code")
+    return render(request, "partials/sessions_rows.html",
+                  {"can_write": _can_write(request), **paginate(rows, request, key="sessions")})
 
 
 def _room_rows():
@@ -759,9 +796,11 @@ def publish_page(request):
     # scope: without it this page would filter the drafts list and then show the
     # published timetable of whichever department happened to publish last.
     label, placements = _flag_placements(scope)
+    # A published snapshot is a full week (1,022 assignment rows sit in the table
+    # today), so the placement list pages rather than rendering the whole thing.
+    pages = paginate(placements, request, key="placements")
     return render(request, "publish.html", {"drafts": _versions("draft", user), "published": _versions("published", user),
-                                            "flag_label": label, "placements": placements,
-                                            "can_write": _can_write(request)})
+                                            "flag_label": label, "can_write": _can_write(request), **pages})
 
 
 def _versions(state: str, user=None) -> list:
@@ -883,6 +922,40 @@ def archive_version(request, pk: int):
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("ui:publish_page")
     return response
+
+
+def data_provenance(values) -> str:
+    """One honest label for a set of exported rows: MOCK or OFFICIAL.
+
+    Derived from the stored windows, never hardcoded: a window whose label or
+    source says OFFICIAL counts as official, everything else is MOCK. Printed
+    into CSV/ICS/PDF, because the on-screen MOCK badge does not travel with a
+    downloaded file (risk 1, docs/risk_log.md).
+    """
+    text = " ".join(str(value or "") for value in values).upper()
+    return "OFFICIAL" if "OFFICIAL" in text else "MOCK"
+
+
+def provenance_line(value: str) -> str:
+    """Human-facing sentence for an email body or a printed card.
+
+    Kept out of export/*.py: P62 (A0) froze those modules machine-clean, so the
+    wording lives with the views that show it to a person.
+    """
+    kind = ("recorded as official in the app" if value == "OFFICIAL"
+            else "seeded demo data, never an official timetable")
+    return f"Provenance: {value} — {kind}."
+
+
+def _export_provenance(request=None, department: str | None = None) -> str:
+    """MOCK/OFFICIAL for the windows behind an export (see data_provenance)."""
+    from scheduler.models_windows import RoomWindow
+    if department is None and request is not None:
+        department = _department_scope(getattr(request, "user", None))
+    rows = RoomWindow.objects.all()
+    if department:
+        rows = rows.filter(room__home_dept=department)
+    return data_provenance([f"{row.applies_to} {row.source}" for row in rows])
 
 
 def export_page(request):
@@ -3628,6 +3701,8 @@ def print_card(request):
     teacher = (request.GET.get("teacher") or "").strip()
     student_id = (request.GET.get("student") or "").strip()
     label, saved = _saved_assignments()
+    # A printed card leaves the building as paper; it must say what it is.
+    provenance = _export_provenance(request)
     if teacher and label is not None:
         if (role_of(getattr(request, "user", None)) != "admin"
                 and teacher not in services.teacher_names(getattr(request, "user", None))):
@@ -3647,8 +3722,10 @@ def print_card(request):
         sub = f"{student.department}/{student.semester}"
     if not title:
         return HttpResponse("specify ?teacher=NAME or ?student=ID", status=400)
+    sub = f"{sub} · {provenance_line(provenance)}".strip(" ·")
     audit("export", "TimetableVersion", label or "none", f"print card: {title}")
-    return render(request, "print_card.html", {"title": title, "sub": sub, "rows": rows})
+    return render(request, "print_card.html", {"title": title, "sub": sub, "rows": rows,
+                                               "provenance": provenance_line(provenance)})
 
 
 def widget_feed(request, token: str):
