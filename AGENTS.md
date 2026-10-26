@@ -94,6 +94,17 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (push + CI, security + UI/UX) — `8a72dc3` (security), `a2926f9` (UI/UX),
+  `c626ce0` (schedule pin) pushed to `r0-secure-baseline`; CI run `40372080077` green on all
+  three jobs (SQLite, Postgres, bench) on the pushed head. Every M/L finding from
+  `docs/superpowers/specs/2026-10-26-security-audit-findings.md` is closed; the UI walk is in
+  `spark-output/check/scheduler-design-review-2026-10-26.md`.
+  - **The push trigger still does not fire** (it is evaluated from `main`'s copy of the
+    workflow). The green result came from `gh workflow run CI --ref r0-secure-baseline`, as
+    before — do not read it as proof that a branch push triggers CI.
+  - Next: owner decisions on the room-token revocation list and a truly public (tokenised)
+    student page; the human-gated pilot inputs are unchanged.
+
 - 2026-10-26 (security remediation) — cross-lane; no model or migration change. Uncommitted at
   hand-off (no push): the fixes are written, tested and green, not published.
   - Fixed H-1 (stored XSS in the enhanced export + session-code format rule at every write),
