@@ -43,7 +43,10 @@ def test_main_dataset_renders_the_clean_report(client):
     assert body.count("badge-conflict") == 2       # the closure badge + the cancelled badge
     assert "Side A" not in body                    # no conflict table on a clean dataset
     table = body.split('id="term-occurrences"')[1]
-    assert table.count("<tr") >= 144
+    # The table is paged (M-4): 100 occurrences + the header row, with the pager
+    # naming the full 144. The total above is the completeness assertion.
+    assert table.count("<tr") == 101
+    assert "144 rows" in table
     assert "cancelled" in table and "moved" in table
 
 
