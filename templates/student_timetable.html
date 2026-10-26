@@ -28,8 +28,9 @@
                     <h2 class="text-xl font-semibold mb-4">Academic Details</h2>
                     <div class="space-y-2">
                         <p><span class="font-medium">Total Courses:</span> {{ courses|length }}</p>
-                        <p><span class="font-medium">Total Hours:</span> 
-                            {% widthratio courses|length 1 1 %} courses
+                        <p><span class="font-medium">Weekly scheduled:</span>
+                            {{ weekly_hours.0 }}h {{ weekly_hours.1 }}m
+                            across {{ courses|length }} blocks
                         </p>
                         {% if version %}
                         <p><span class="font-medium">Timetable Version:</span> Published</p>

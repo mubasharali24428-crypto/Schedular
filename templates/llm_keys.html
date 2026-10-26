@@ -40,8 +40,10 @@
 <div class="card mb-4">
   <h3 class="font-medium mb-2">Your keys</h3>
   {% if keys %}
+  <div class="table-scroll">
   <table class="w-full text-sm">
-    <thead><tr class="text-left text-gray-500"><th>Label</th><th>Provider</th><th>Model</th><th>Key</th><th>Default</th><th></th></tr></thead>
+    <caption class="sr-only">Your AI provider keys</caption>
+    <thead><tr class="text-left text-gray-500"><th scope="col">Label</th><th scope="col">Provider</th><th scope="col">Model</th><th scope="col">Key</th><th scope="col">Default</th><th scope="col"></th></tr></thead>
     <tbody>
       {% for k in keys %}
       <tr class="border-t">
@@ -55,6 +57,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="text-gray-500">No keys yet.</p>
   {% endif %}

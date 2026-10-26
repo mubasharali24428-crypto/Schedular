@@ -57,10 +57,13 @@ Page sizes and query counts are measured, not inferred.
   (`1 official · 1 mock`). Pinned by `tests_e2e/test_live_picker_options.py`.
 - **`/audit/` runs `verify_chain()` over every audit row (6,612) on each page view.**
   Correct output, poor cost; belongs with the retention job work.
-- Minor: dropped client-side filter state after approve/reject (`requests.html`),
-  `llm_keys.html` table without `.table-scroll`, ✓/— glyphs without `aria-label`,
-  theory-vs-lab blocks distinguished by colour only, `student_timetable.html`
-  "Total Hours" printing a course count.
+- Minor — **all FIXED in follow-up 3:** dropped client-side filter state after
+  approve/reject, `llm_keys.html` without `.table-scroll`, theory-vs-lab blocks carried by
+  colour only (now a `lab` badge + aria-label), `student_timetable.html` "Total Hours"
+  printing a course count (now real scheduled minutes), `availability.html` printing
+  `0 · Monday`. The skills ✓/— glyphs stopped existing — that grid became the per-teacher
+  editor. Still open as a UX decision: search pickers for the session `<select>`s on
+  `exams`/`term_editor`.
 - **`export.html` / `advanced_ai_scheduling.html` hardcoded semesters and departments** —
   **FIXED:** `views_ui.list_filter_options()` feeds both from `TimetableVersion` + `Term` +
   `Section` + `Room.home_dept`. The 448-option `<select>`s on `exams`/`term_editor` remain —

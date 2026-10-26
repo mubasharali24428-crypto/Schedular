@@ -66,6 +66,10 @@ def student_timetable(request: HttpRequest, student_id: int = None) -> HttpRespo
     context = {
         "student": student,
         "courses": courses,
+        # The page labelled the course count "Total Hours"; the real figure is
+        # the sum of the scheduled blocks' minutes.
+        "weekly_minutes": sum(int(course["duration_min"] or 0) for course in courses),
+        "weekly_hours": divmod(sum(int(course["duration_min"] or 0) for course in courses), 60),
         "timetable": timetable,
         "can_edit": can_edit,
         "semester": student.semester,

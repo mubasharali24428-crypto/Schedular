@@ -3,6 +3,27 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — colour stops carrying meaning, wrong labels, and the queue filter
+
+- **Week grid**: a lab block was distinguishable from a theory block only by CSS colour.
+  It now says `lab` in words (`.wg-kind-badge`) and in the block's accessible name; the
+  existing pin `scheduler/test_weekgrid.py::test_kinds_and_badges` asserts both.
+- **`student_timetable.html` "Total Hours" was printing a course count.** The page now shows
+  real scheduled time (`Xh Ym across N blocks`), summed in `views_student` (the template has
+  no sum filter, and `divmod` is not one — the first version of this fix threw
+  `TemplateSyntaxError` and the existing tests caught it).
+- **`availability.html` printed the day twice** (`0 · Monday`); the raw integer is gone.
+- **The requests queue filter no longer resets on approve/reject.** HTMX swaps
+  `#requests-grid` wholesale, so the client-side filter is re-applied on `htmx:afterSwap`
+  instead of leaving the row set unfiltered while a button still looked active.
+- **`llm_keys.html`** table gained the project's `.table-scroll` wrapper, a caption and
+  `th scope` (it was the last app-shell table without one). The skills check/— glyphs no
+  longer need labels — that grid was replaced by the per-teacher editor earlier today.
+- Named verification: fast gate **1,870 passed, 14 skipped, 100 deselected in 171.37s**;
+  `manage.py check`, migration drift, `ruff check .` and `git diff --check` clean. Two
+  mistakes were caught by the suite itself (a `divmod` "filter", and a CHANGELOG path
+  citation that did not resolve) and fixed here. No model, migration, solver or contract change.
+
 ## 2026-10-26 — pickers and badges now describe the stored data
 
 - **`views_ui.list_filter_options()`** replaces the hardcoded semester/department lists in
@@ -15,7 +36,8 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
   after an OFFICIAL window was recorded. Rows now carry an OFFICIAL/MOCK badge from
   `is_official`/`source` and the header counts them (`1 official · 1 mock`).
 - **A 405 is now a page, not an empty body.** `GET /settings/profile/` keeps returning 405
-  (the method contract is pinned by `test_settings_hub.py::test_get_cannot_mutate_profile`),
+  (the method contract is pinned by
+  `scheduler/test_settings_hub.py::test_get_cannot_mutate_profile`),
   but renders the app shell with a route home via `templates/method_not_allowed.html`.
   An earlier attempt to redirect instead was reverted when that pin failed — the pin was
   right, the blank body was the actual defect.

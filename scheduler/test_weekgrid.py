@@ -31,6 +31,10 @@ def test_kinds_and_badges():
     html = render_to_string("partials/weekgrid.html", {"grid": grid})
     assert "wg-lab" in html and "wg-merged" in html and "sub: t9" in html
     assert 'href="/x/"' in html
+    # A class name is not a carrier: a lab must say "lab" in words and in the
+    # accessible name, or colour alone is doing the meaning.
+    assert '<span class="wg-kind-badge">lab</span>' in html
+    assert "(lab)" in html
 
 
 def test_build_weekgrid_positions_and_enriches():

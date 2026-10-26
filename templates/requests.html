@@ -90,18 +90,33 @@
 <script>
   // Queue filter buttons (were inert — the only effectiveness gap on this page).
   // Rows are re-queried per click because HTMX swaps #requests-grid wholesale.
+  var active = 'all';
+
+  function applyFilter() {
+    document.querySelectorAll('#requests-grid tbody tr').forEach(function (row) {
+      var badge = row.querySelector('.badge');
+      var status = badge ? badge.textContent.trim() : '';
+      row.style.display = (active === 'all' || status === active) ? '' : 'none';
+    });
+  }
+
+  // Approve/Reject swaps #requests-grid wholesale, so the filter has to be
+  // re-applied to the fresh rows — otherwise the list silently returns to
+  // "All" while a filter button still looks active.
+  document.body.addEventListener('htmx:afterSwap', function (event) {
+    if (event.detail && event.detail.target && event.detail.target.id === 'requests-grid') {
+      applyFilter();
+    }
+  });
+
   document.querySelectorAll('.filter-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var want = btn.dataset.filter;
+      active = btn.dataset.filter;
       document.querySelectorAll('.filter-btn').forEach(function (b) {
         b.classList.toggle('btn-primary', b === btn);
         b.classList.toggle('btn-outline', b !== btn);
       });
-      document.querySelectorAll('#requests-grid tbody tr').forEach(function (row) {
-        var badge = row.querySelector('.badge');
-        var status = badge ? badge.textContent.trim() : '';
-        row.style.display = (want === 'all' || status === want) ? '' : 'none';
-      });
+      applyFilter();
     });
   });
 </script>

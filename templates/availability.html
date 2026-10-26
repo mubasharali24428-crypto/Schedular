@@ -15,7 +15,7 @@
       {% for row in rows %}
       <tr>
         <td>{{ row.teacher }}</td>
-        <td>{{ row.day }} · {{ row.get_day_display }}</td>
+        <td>{{ row.get_day_display }}</td>
         <td>{{ row.start }}–{{ row.end }}</td>
         <td><span class="badge {% if row.kind == 'avoid' %}badge-conflict{% else %}badge-ok{% endif %}">{{ row.kind }}</span></td>
         <td>

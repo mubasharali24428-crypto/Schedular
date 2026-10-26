@@ -94,6 +94,21 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (follow-up 3: accessibility/wrong-data polish) — cross-lane; no model or migration change.
+  - Did: week-grid labs say "lab" in text and in the aria-label (was colour-only); student page
+    "Total Hours" now shows real scheduled minutes instead of a course count; availability stopped
+    printing `0 · Monday`; the requests queue re-applies its filter after an HTMX swap; the
+    llm-keys table gained `.table-scroll` + caption + `th scope`.
+  - Verify: fast gate **1,870 passed, 14 skipped, 100 deselected in 171.37s**; check / migration
+    drift / ruff / `git diff --check` clean. Two defects were caught by the suite itself
+    (`divmod` is not a Django filter; a CHANGELOG citation must resolve) and fixed.
+  - Next: only owner-decision items remain from the audit (an HTML `/metrics/` surface, provenance
+    inside exported files as an A0 contract change, `/audit/` chain-verify cost) plus the
+    human-gated pilot/deployment inputs.
+  - Risk: none new.
+  - Contract drift: none.
+
+
 - 2026-10-26 (follow-up 2: live pickers + honest provenance badges) — cross-lane; no model or migration change.
   - Did: `list_filter_options()` feeds semester/department dropdowns from `TimetableVersion` +
     `Term` + `Section` + `Room` (they were frozen at 2024/2025 while the term is `fall-2026`, and a

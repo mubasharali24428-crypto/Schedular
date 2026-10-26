@@ -16,13 +16,15 @@
   <div class="wg-slot" role="rowheader" style="grid-row: {{ r.row }};">{{ r.slot }}</div>
   {% for block in r.blocks %}
   <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}{% if block.changed %} wg-changed{% endif %}"
-     role="gridcell" aria-label="{{ block.title }} — {{ block.subtitle }}"
+     role="gridcell" aria-label="{{ block.title }} — {{ block.subtitle }}{% if block.kind == 'lab' %} (lab){% endif %}"
      data-wg-col="{{ block.day }}" data-wg-row="{{ block.row }}"
      style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
      {% if block.url %}href="{{ block.url }}"{% else %}href="#" onclick="return false"{% endif %}
      title="{{ block.title }} — {{ block.subtitle }}">
     <span class="wg-title">{{ block.title }}</span>
     <span class="wg-sub">{{ block.subtitle }}</span>
+    {# colour is not an accessible carrier: a lab block says so in words #}
+    {% if block.kind == 'lab' %}<span class="wg-kind-badge">lab</span>{% endif %}
     {% if block.substitute %}<span class="wg-sub-badge">sub: {{ block.substitute }}</span>{% endif %}
   </a>
   {% endfor %}
