@@ -89,6 +89,15 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
+      - name: Migrate the configured database
+        # The Postgres backup drill (test_pg_backup_drill_roundtrip) shells out to
+        # `manage.py verify_backup`, whose success path audits into the *configured*
+        # DATABASE_URL target. pytest-django only migrates its own test_* database,
+        # leaving scheduler_test empty; a live audit write then fails with
+        # "relation scheduler_auditlog does not exist". Production always has a
+        # migrated configured DB, so mirror that before the suite runs.
+        run: python manage.py migrate --noinput
+
       - name: Contract, solver, AI, UI and backend suites
         run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q --ignore=tests_e2e/test_bench_harness.py ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }} --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
 
