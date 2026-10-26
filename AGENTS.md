@@ -94,6 +94,20 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (push + CI) — no code change. The four sessions (`7665001`, `1b7714f`, `a0521be`,
+  `9b0446b`) are pushed to `r0-secure-baseline`; CI run `40330058419` green on all three jobs
+  (SQLite, Postgres, bench) on the pushed head.
+  - **The push trigger does not work and never did.** `b308290` added `r0-secure-baseline` to
+    `on.push.branches`, but GitHub evaluates a push trigger from the **default branch's copy**
+    of the workflow, and `main` still has `branches: [main, master]`. Proof: the push fired no
+    run; the green result came from `gh workflow run CI --ref r0-secure-baseline`. So every
+    "green CI on branch push" claim before today was a hand dispatch, not a trigger.
+  - Options (owner decision): (a) merge the workflow change to `main` so pushes auto-trigger —
+    that lands 25+ branch commits on main, not just the yaml; (b) keep dispatching by hand
+    (what actually happens today); (c) a `pull_request` from the branch, which the existing
+    `on.pull_request` already supports with no other change.
+
+
 - 2026-10-26 (follow-up 3: accessibility/wrong-data polish) — cross-lane; no model or migration change.
   - Did: week-grid labs say "lab" in text and in the aria-label (was colour-only); student page
     "Total Hours" now shows real scheduled minutes instead of a course count; availability stopped
