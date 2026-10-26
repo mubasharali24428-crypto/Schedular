@@ -47,18 +47,24 @@ Page sizes and query counts are measured, not inferred.
 - **`/metrics/` and `/metrics/db_size/` answer with raw JSON** and no HTML surface.
   They are monitoring endpoints, so the JSON is arguably right — the question for the
   owner is whether an operator page is wanted before pilot.
-- **`/settings/profile/` answers `405` on GET.** The card lives on `/settings/`; the
-  endpoint is POST-only. A 405 page (or a redirect back to `/settings/`) is nicer than
-  a bare empty 405, but that is an error-handling decision, not a bug.
-- **`windows.html` always stamps "MOCK — EDITABLE"** regardless of the per-row
-  `is_official`/`source` columns the DB already tracks — honest today (0 official rows),
-  wrong on the first OFFICIAL import.
+- **`/settings/profile/` answered a bare empty `405` on GET** — **FIXED as a page, not a
+  redirect.** `test_settings_hub.py::test_get_cannot_mutate_profile` pins the 405 status, so
+  the method contract stays; `templates/method_not_allowed.html` now renders the shell with a
+  route home. (A redirect was tried first and reverted when that pin failed — the pin was
+  right, the empty body was the defect.)
+- **`windows.html` always stamped "MOCK — EDITABLE"** — **FIXED:** rows now show an
+  OFFICIAL/MOCK badge from `is_official`/`source`, and the header counts them
+  (`1 official · 1 mock`). Pinned by `tests_e2e/test_live_picker_options.py`.
 - **`/audit/` runs `verify_chain()` over every audit row (6,612) on each page view.**
   Correct output, poor cost; belongs with the retention job work.
 - Minor: dropped client-side filter state after approve/reject (`requests.html`),
   `llm_keys.html` table without `.table-scroll`, ✓/— glyphs without `aria-label`,
   theory-vs-lab blocks distinguished by colour only, `student_timetable.html`
-  "Total Hours" printing a course count, 448-option `<select>`s on `exams`/`term_editor`.
+  "Total Hours" printing a course count.
+- **`export.html` / `advanced_ai_scheduling.html` hardcoded semesters and departments** —
+  **FIXED:** `views_ui.list_filter_options()` feeds both from `TimetableVersion` + `Term` +
+  `Section` + `Room.home_dept`. The 448-option `<select>`s on `exams`/`term_editor` remain —
+  those genuinely need all sessions and want a search picker, which is a UX decision.
 
 ## Deliberately untouched
 

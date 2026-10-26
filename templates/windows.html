@@ -6,7 +6,11 @@
 {% block content %}
 <div class="flex items-center justify-between mb-6">
   <h1 class="text-2xl font-bold text-gray-900">Room Windows</h1>
-  <span class="badge badge-mock">MOCK — EDITABLE</span>
+  {% if official_count %}
+  <span class="badge badge-official">{{ official_count }} official · {{ mock_count }} mock</span>
+  {% else %}
+  <span class="badge badge-mock">MOCK — EDITABLE (no official timings recorded)</span>
+  {% endif %}
 </div>
 
 <div class="card mb-4">

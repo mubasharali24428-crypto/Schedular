@@ -94,6 +94,21 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (follow-up 2: live pickers + honest provenance badges) — cross-lane; no model or migration change.
+  - Did: `list_filter_options()` feeds semester/department dropdowns from `TimetableVersion` +
+    `Term` + `Section` + `Room` (they were frozen at 2024/2025 while the term is `fall-2026`, and a
+    stale value filtered nothing because the views treat it as a free label); `/windows/` gained
+    per-row OFFICIAL/MOCK badges and a counted header instead of a permanent "MOCK — EDITABLE";
+    `GET /settings/profile/` keeps its pinned 405 but renders a real page.
+  - Verify: targeted **36 passed**; fast gate **1,870 passed, 14 skipped, 100 deselected in 169.51s**;
+    check / migration drift / ruff / `git diff --check` clean.
+  - Next: the remaining filed items are owner decisions (an HTML `/metrics/` surface; whether to
+    spend an A0 contract change on provenance inside export files). Minor polish list unchanged.
+  - Risk: none new. A redirect attempt was reverted because `test_get_cannot_mutate_profile` pins
+    the 405 — the pin was correct.
+  - Contract drift: none.
+
+
 - 2026-10-26 (follow-up: pagination + export provenance) — cross-lane; no model or migration change.
   - Did: `views_ui.paginate()` + shared `partials/pager.html` now page `/sessions/`
     (181 KB -> **45 KB**, HTMX swap into `#sessions-grid`), `/publish/` placements and

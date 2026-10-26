@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}POST only — Scheduler{% endblock %}
+{% block content %}
+<div class="card">
+  <h1 class="text-2xl font-bold mb-2">This action needs a form submission</h1>
+  <p class="text-sm mb-4" style="color: var(--text-muted)">
+    {{ endpoint }} accepts {{ allowed|join:", " }} only, so opening it by URL
+    changes nothing — that is deliberate, not an error in your data.
+  </p>
+  <a class="btn btn-primary" href="{{ back }}">Back to {{ back }}</a>
+</div>
+{% endblock %}

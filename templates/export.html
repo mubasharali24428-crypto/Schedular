@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load timetable %}
 {% load static %}
 
 {% block title %}Export — Scheduler{% endblock %}
@@ -65,18 +66,15 @@
         <div class="flex items-center">
           <select id="enhanced-pdf-department" aria-label="Department" class="form-input text-sm flex-1">
             <option value="">Department: All</option>
-            <option value="CSE">Computer Science</option>
-            <option value="ECE">Electronics</option>
-            <option value="MECH">Mechanical</option>
-            <option value="CIVIL">Civil</option>
+            {% for code in departments %}<option value="{{ code }}">{{ code|dept_label }}</option>{% endfor %}
+            {% if not departments %}<option value="" disabled>no departments stored yet</option>{% endif %}
           </select>
         </div>
         <div class="flex items-center">
           <select id="enhanced-pdf-semester" aria-label="Semester" class="form-input text-sm flex-1">
             <option value="">Semester: All</option>
-            <option value="Fall 2024">Fall 2024</option>
-            <option value="Spring 2025">Spring 2025</option>
-            <option value="Fall 2025">Fall 2025</option>
+            {% for value in semesters %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+            {% if not semesters %}<option value="" disabled>no semesters stored yet</option>{% endif %}
           </select>
         </div>
         <button class="btn btn-primary w-full" onclick="exportEnhancedPDF()">

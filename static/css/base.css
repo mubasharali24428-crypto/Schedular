@@ -546,3 +546,8 @@ tr.suspect-row { background: rgba(220, 38, 38, 0.08); }
   border-bottom: 2px solid currentColor;
   padding: 0 0.15rem;
 }
+
+/* OFFICIAL provenance badge: sits beside .badge-mock wherever a row declares
+   its source (window editor). Deliberately neutral, not celebratory. */
+.badge-official { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+.dark .badge-official { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border-color: #4338ca; }

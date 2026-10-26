@@ -18,6 +18,7 @@ from scheduler.ai_scope import scope_advanced_call
 from scheduler.security import require_write_role, role_of, WRITE_ROLES  # P1.7: AI mutations are write-role only
 
 from ai import advanced_scheduling as adv
+from scheduler.views_ui import list_filter_options
 
 
 @login_required
@@ -32,6 +33,9 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
         "tool_names": tools.get("names", []),
         "tool_descriptions": tools.get("descriptions", []),
         "page_title": "Advanced AI Scheduling",
+        # The pickers must offer the semesters/departments that exist, not a
+        # 2024-vintage hardcoded list (see views_ui.list_filter_options).
+        **list_filter_options(request.user),
         "can_write": role_of(request.user) in WRITE_ROLES,
     }
 

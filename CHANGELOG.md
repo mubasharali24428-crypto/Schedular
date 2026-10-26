@@ -3,6 +3,28 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — pickers and badges now describe the stored data
+
+- **`views_ui.list_filter_options()`** replaces the hardcoded semester/department lists in
+  `export.html` and `advanced_ai_scheduling.html`, which offered `Fall 2024 / Spring 2025 /
+  Fall 2025` and `CSE/ECE/MECH/CIVIL` while the stored term is `2026-FALL` / `fall-2026` and
+  no MECH/CIVIL data exists. Both views treat the value as a free label, so a stale choice
+  silently filtered nothing. Options now come from `TimetableVersion`, `Term`, `Section` and
+  `Room.home_dept`; an empty list renders an honest "no semesters stored yet".
+- **`/windows/` provenance is per row.** The page permanently stamped "MOCK — EDITABLE" even
+  after an OFFICIAL window was recorded. Rows now carry an OFFICIAL/MOCK badge from
+  `is_official`/`source` and the header counts them (`1 official · 1 mock`).
+- **A 405 is now a page, not an empty body.** `GET /settings/profile/` keeps returning 405
+  (the method contract is pinned by `test_settings_hub.py::test_get_cannot_mutate_profile`),
+  but renders the app shell with a route home via `templates/method_not_allowed.html`.
+  An earlier attempt to redirect instead was reverted when that pin failed — the pin was
+  right, the blank body was the actual defect.
+- New tests: `tests_e2e/test_live_picker_options.py` (6).
+- Named verification: targeted **36 passed** (`test_settings_hub`, `test_live_picker_options`,
+  `test_mock_disclaimers`); fast gate **1,870 passed, 14 skipped, 100 deselected in 169.51s**;
+  `manage.py check`, migration drift, `ruff check .` and `git diff --check` clean. No model
+  or migration change; solver, contracts and export bytes untouched.
+
 ## 2026-10-26 — paged list grids + provenance on the human-facing exports
 
 - **`views_ui.paginate()` + `templates/partials/pager.html`** (50 rows/page) now page

@@ -38,3 +38,13 @@ def day_labels(value):
 def held_count(row):
     """How many courses one teacher is qualified for (skills summary grid)."""
     return sum(1 for skill in (row.get("skills") or []) if skill.get("held"))
+
+
+@register.filter
+def dept_label(code):
+    """CSE -> Computer Science — the readable half stays here, the code list
+    comes from the database, so a picker cannot offer a department nobody seeds."""
+    return {
+        "CSE": "Computer Science", "ECE": "Electronics", "ME": "Mechanical",
+        "MECH": "Mechanical", "CIVIL": "Civil",
+    }.get(code, code)

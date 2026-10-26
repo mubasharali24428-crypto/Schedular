@@ -702,7 +702,14 @@ def windows(request):
         else:
             messages.success(request, f"Window added for {window.room.code} labelled {window.applies_to}.")
         return render(request, "partials/windows_rows.html", {"windows": _window_rows(), "rooms": _room_rows(), "can_write": _can_write(request)})
-    return render(request, "windows.html", {"windows": _window_rows(), "rooms": _room_rows(), "can_write": _can_write(request)})
+    rows = _window_rows()
+    # The badge used to be a hardcoded "MOCK — EDITABLE", which became a lie the
+    # first time an OFFICIAL window was recorded; counts come from the rows now.
+    official = sum(1 for row in rows if row.is_official)
+    return render(request, "windows.html", {"windows": rows, "rooms": _room_rows(),
+                                            "official_count": official,
+                                            "mock_count": len(rows) - official,
+                                            "can_write": _can_write(request)})
 
 
 def window_delete(request, pk: int):
@@ -958,6 +965,30 @@ def _export_provenance(request=None, department: str | None = None) -> str:
     return data_provenance([f"{row.applies_to} {row.source}" for row in rows])
 
 
+def list_filter_options(user=None) -> dict:
+    """Dropdown choices read from what the DB actually holds.
+
+    Both pickers used to be hardcoded to 2024/2025 while the term is `fall-2026`
+    and `2026-FALL`, and the views treat the value as a free label — so a stale
+    choice silently matched nothing. Real values only: an empty list honestly
+    means nothing is stored yet.
+    """
+    from scheduler.models_recurrence import Term
+    from scheduler.models_section import Section
+
+    versions = TimetableVersion.objects.all()
+    scope = _department_scope(user)
+    if scope:
+        versions = versions.filter(department=scope)
+    semesters = {row["semester"] for row in versions.values("semester")}
+    semesters |= {term.name for term in Term.objects.all()}
+    departments = {row["department"] for row in versions.values("department")}
+    departments |= {code for code, in Section.objects.values_list("department").distinct()}
+    departments |= {code for code, in Room.objects.values_list("home_dept").distinct()}
+    return {"semesters": sorted(value for value in semesters if value),
+            "departments": sorted(value for value in departments if value)}
+
+
 def export_page(request):
     # P1.4 + audit: the version selector is a department-scoped read like the
     # publish page — a version's name is "<semester>/<department>", so an
@@ -970,6 +1001,7 @@ def export_page(request):
     versions = [{"id": v.pk, "label": f"{v.semester}/{v.department}", "state": v.state}
                 for v in queryset]
     return render(request, "export.html", {"can_write": _can_write(request),
+                                            **list_filter_options(getattr(request, "user", None)),
                                            "export_versions": versions})
 
 
@@ -2653,7 +2685,13 @@ def settings_profile(request):
     if not getattr(request.user, "is_authenticated", False):
         return redirect("login")
     if request.method not in ("POST",):
-        return HttpResponseNotAllowed(["POST"])
+        # 405 stays 405 (test_settings_hub pins the method contract: a GET must
+        # not reach the mutation). The improvement is the BODY — a bare empty
+        # 405 is indistinguishable from a crash, so it now renders the shell
+        # with a route home.
+        return render(request, "method_not_allowed.html", {
+            "endpoint": "Profile update", "allowed": ["POST"], "back": "/settings/",
+        }, status=405)
     try:
         services.update_own_profile(
             request.user,
