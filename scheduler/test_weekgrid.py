@@ -45,3 +45,19 @@ def test_build_weekgrid_positions_and_enriches():
     (block,) = grid["blocks"]
     assert (block["day"], block["row"], block["span"]) == (0, 8, 3)
     assert block["title"] == "CS101" and block["kind"] == "lab"
+
+
+def test_build_weekgrid_surfaces_room_display_names():
+    rows = [
+        {"session_id": "S1", "day": 0, "start": "11:00", "end": "12:00", "room_id": "F1-R01"},
+        {"session_id": "S2", "day": 1, "start": "11:00", "end": "12:00", "room_id": "R101"},
+    ]
+    grid = build_weekgrid(rows, {"S1": "A", "S2": "B"}, {"F1-R01": "theory", "R101": "theory"},
+                          room_names={"F1-R01": "First-floor room 1", "R101": "R101"})
+    named = {b["room_id"]: b for b in grid["blocks"]}
+    # A real display name replaces the code in the subtitle; a name equal to the
+    # code (or absent) keeps the code, so nothing is shown twice.
+    assert "First-floor room 1" in named["F1-R01"]["subtitle"]
+    assert named["F1-R01"]["room_name"] == "First-floor room 1"
+    assert named["R101"]["subtitle"].endswith("· R101")
+    assert named["R101"]["room_name"] == "R101"

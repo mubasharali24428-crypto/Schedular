@@ -411,6 +411,7 @@ def create_session(*, course, duration_min, section_ids, is_merged=False, combin
         errors.extend(validate_session({
             "course": course, "duration_min": duration_min,
             "section_ids": list(section_ids or []),
+            "required_room_type": required_room_type,
         }))
     stamped, dept_errors = session_department(user, dept)
     errors.extend(dept_errors)
@@ -3658,7 +3659,8 @@ def update_session(user, code: str, **fields) -> Session:
         setattr(session, name, value)
     errors = validate_session({"course": session.course,
                                "duration_min": session.duration_min,
-                               "section_ids": session.section_ids})
+                               "section_ids": session.section_ids,
+                               "required_room_type": session.required_room_type})
     if errors:
         raise DomainError(errors)
     _validate_api_session(session)

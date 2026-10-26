@@ -29,6 +29,7 @@ body { background:var(--bg-primary); font-size:14px; } button,input,select,texta
 .history-link { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:10px; border-radius:8px; color:var(--text-secondary); font-size:12px; margin-bottom:4px; }
 .history-link:hover,.history-link.selected { background:var(--bg-secondary); text-decoration:none; color:var(--text-primary); }
 .thread-search { display:flex; gap:6px; margin:0 0 8px; }.thread-search .form-input { min-width:0; padding:6px 8px; font-size:12px; }.thread-search .btn { padding:6px 10px; font-size:12px; }
+.mode-toggle { color:var(--primary-700); font-weight:550; }
 .thread-pages { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:8px 0; font-size:11px; color:var(--text-muted); }.thread-pages a { color:var(--primary-700); }
 .chat-archive { margin-top:12px; border-top:1px solid var(--border-color); padding-top:8px; }.chat-archive summary { margin-bottom:8px; font-size:11px; }
 .archived-row { margin-bottom:8px; }.archived-row > .history-link { padding:6px 10px; margin:0; color:var(--text-muted); }.archived-actions { display:flex; gap:6px; padding:0 10px 6px; }

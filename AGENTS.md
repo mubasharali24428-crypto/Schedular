@@ -94,12 +94,20 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (CI-green follow-up) — cross-lane; no model or migration change.
+  - Fixed the two CI failures from `b5a292d`: `requirements-dev.txt` added to the repo-hygiene root allowlist; `test_docs_pins` stale-claim check made digit-bounded so `1,8xx` counts no longer trip the bare `824 passed` pin (counts rewritten with a separator).
+  - CI `on.push.branches` now includes `r0-secure-baseline`, so a branch push triggers the suite instead of a manual dispatch.
+  - `required_room_type` constrained to theory/lab/empty in `rules_api.validate_session`, enforced via create/update service and the write API; matches the solver (which has no meeting placement) and the importer.
+  - `build_weekgrid` renders room display names (fallback to code); wired through every grid/reschedule view; the repair room picker shows names.
+  - `/assistant/?archived=1` is a paginated, searchable archived list with Restore/Delete and an Active/Archived toggle that preserves the mode in search + paging.
+  - Named verify: targeted **22 passed**; fast gate **1,830 passed, 14 skipped, 100 deselected**; check/drift/ruff/diff clean. Then push and confirm both CI test jobs green.
+
 - 2026-10-25 (retention + real-week/ERP rehearsal) — cross-lane; no model or migration change.
   - Retention: `SCHED_CONVERSATION_RETENTION_DAYS` (0 = keep forever) + `manage.py prune_conversations [--days N] [--confirm]`; archived-only, active threads never touched, per-thread audit, settings card shows policy/eligible count.
   - Rehearsal: `manage.py rehearse_week` refuses non-`rehearsal-*` terms, blocks while active webhooks exist unless `--allow-webhooks`, suppresses notifications unless `--notify`, solves/publishes one department, then reads the snapshot back via `/api/v2` with an ephemeral token (revoked) and builds CSV/ICS. `--out` writes report.json/week.csv/week.ics; the snapshot is archived after verification unless `--keep-published`.
   - Real bug fixed: meeting rooms are allowed by the registry but not by the solver contract; `solver_request_from_db()` now excludes `type="meeting"`. One meeting room previously broke every solve with `ContractError`.
   - Evidence (local CSE): 37 assignments, 0 conflicts, API 37/37 match, CSV 2,208 bytes, ICS 37 events, used 4/12 supplied rooms; live snapshot remains 2026-ODD/CSE (3125), rehearsal snapshot archived.
-  - Named verify: **18 passed** (retention/rehearsal/scope); fast gate **1824 passed, 14 skipped, 100 deselected**; checks/ruff/diff clean. Official room names/timings, real ERP target and `BACKUP_REMOTE` remain human-supplied.
+  - Named verify: **18 passed** (retention/rehearsal/scope); fast gate **1,824 passed, 14 skipped, 100 deselected**; checks/ruff/diff clean. Official room names/timings, real ERP target and `BACKUP_REMOTE` remain human-supplied.
 
 - 2026-10-25 (owner-supplied test inventory + remaining non-human-gated work) — cross-lane; no model or migration change.
   - Faculty inventory: owner supplied 7 first-floor rooms + 5 labs (usable 11:00–17:30). `scheduler/faculty_seed.py` + `manage.py seed_faculty_rooms` seed 12 placeholder rooms/names/capacities into CSE with `MOCK:` lab windows (`freshers` + `seniors`), theory rooms open all week. Idempotent; `--update` refreshes placeholders; a conflicting room code is never re-homed. Locally seeded 12 rooms + 10 windows; quickstart and `deploy.sh --seed-mock` call it.

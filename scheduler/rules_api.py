@@ -3,6 +3,13 @@ import re
 
 _HHMM = re.compile(r"^[0-2]\d:[0-5]\d$")
 
+# The solver contract places a block only in a theory or lab room
+# (`solver.types.ROOM_TYPES`). The resource registry also carries a `meeting`
+# type for non-teaching rooms, but a session that DEMANDS one can never be
+# placed, so it is refused here rather than surfacing as a solver ContractError
+# mid-publish. Mirrors import_sessions, which accepts empty/theory/lab only.
+SCHEDULABLE_ROOM_TYPES = ("theory", "lab")
+
 
 def validate_window(payload: dict) -> list[str]:
     errors = []
@@ -27,6 +34,9 @@ def validate_session(payload: dict) -> list[str]:
         errors.append("duration_min must be 60-180")
     if not payload.get("section_ids"):
         errors.append("section_ids must be non-empty")
+    required_room_type = payload.get("required_room_type")
+    if required_room_type not in (None, "") and required_room_type not in SCHEDULABLE_ROOM_TYPES:
+        errors.append(f"required_room_type must be one of {SCHEDULABLE_ROOM_TYPES} or empty")
     return errors
 
 

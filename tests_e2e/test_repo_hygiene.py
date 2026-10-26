@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ROOT_FILES = {  # every tracked file at the repo root, on purpose
     ".dockerignore", ".env.example", ".gitignore", "AGENTS.md", "CTO_RULES.md", "Dockerfile", "LICENSE",
     "Prompt1.md", "README.md", "SECURITY.md", "CHANGELOG.md", "conftest.py", "docker-compose.yml",
-    "manage.py", "pyproject.toml", "requirements-lock.txt", "requirements.txt",
+    "manage.py", "pyproject.toml", "requirements-dev.txt", "requirements-lock.txt", "requirements.txt",
 }
 
 

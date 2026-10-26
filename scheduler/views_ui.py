@@ -217,7 +217,8 @@ def dashboard(request):
         grid = build_weekgrid(
             saved,
             {s.code: s.course for s in sessions},
-            {r.code: r.type for r in rooms})
+            {r.code: r.type for r in rooms},
+            room_names={r.code: r.name for r in rooms})
 
     # "Today" is computed once from the SAME scoped snapshot the panels above
     # use: a department can never see another department's placements here even
@@ -549,10 +550,11 @@ def section_timeline(request, code: str):
                                   "substitute_teacher": a.substitute_teacher})
     grid = None
     if grid_rows:
-        room_types = {r.code: r.type for r in Room.objects.all()}
+        rooms = list(Room.objects.all())
+        room_types = {r.code: r.type for r in rooms}
         grid = build_weekgrid(grid_rows,
                               {code_: s.course for code_, s in sessions.items()},
-                              room_types)
+                              room_types, room_names={r.code: r.name for r in rooms})
     grouped = [(name, [r for r in rows if r["day"] == name])
                for name in (DAY_NAMES[d] for d in range(5))]
     return render(request, "section_timeline.html", {"can_write": _can_write(request),
@@ -992,14 +994,17 @@ GRID_DAY_START_MIN = 8 * 60  # mirrors solver/grid.py DAY_START_MIN (data, not i
 GRID_SLOT_MIN = 30
 
 
-def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5) -> dict:
+def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5,
+                   room_names: dict | None = None) -> dict:
     """Solver-shaped assignment rows -> weekgrid partial dict (pure, Mon-Fri).
 
-    `courses`: session_id -> course name; `room_types`: room_id -> theory/lab.
-    Lookups are caller-owned bulk dicts (P75: no per-row queries in here).
-    Rows outside Mon-Fri or the 08:00-18:00 grid are dropped (solver never
-    emits them; the drop is fail-safe, never silent-moved).
+    `courses`: session_id -> course name; `room_types`: room_id -> theory/lab;
+    `room_names`: room_id -> display name (falls back to the code when empty or
+    equal to it). Lookups are caller-owned bulk dicts (P75: no per-row queries
+    in here). Rows outside Mon-Fri or the 08:00-18:00 grid are dropped (solver
+    never emits them; the drop is fail-safe, never silent-moved).
     """
+    room_names = room_names or {}
     slots = [f"{(GRID_DAY_START_MIN + i * GRID_SLOT_MIN) // 60:02d}:"
              f"{(GRID_DAY_START_MIN + i * GRID_SLOT_MIN) % 60:02d}"
              for i in range(20)]
@@ -1016,14 +1021,17 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5
         span = max(1, round((end - start) / GRID_SLOT_MIN))
         room_id = row.get("room_id", row.get("room", ""))
         session_id = row.get("session_id", row.get("session", ""))
+        room_name = (room_names.get(room_id) or "").strip()
+        room_label = room_name if room_name and room_name != room_id else room_id
         blocks.append({
             "day": day, "row": slot + 2, "span": span,
             "session_id": session_id,
             "title": courses.get(session_id, session_id),
-            "subtitle": f"{row.get('start')}-{row.get('end')} · {room_id}",
+            "subtitle": f"{row.get('start')}-{row.get('end')} · {room_label}",
             "kind": room_types.get(room_id, "theory"),
             "merged": False, "substitute": row.get("substitute_teacher"),
             "part_index": row.get("part_index"), "room_id": room_id,
+            "room_name": room_label,
             "url": None,
         })
     return {
@@ -1039,7 +1047,9 @@ def timetable_grid(request):
         return render(request, "grid.html", {"can_write": _can_write(request),
                                              "grid": None, "label": "draft"})
     courses = {s.code: s.course for s in Session.objects.all()}
-    room_types = {r.code: r.type for r in Room.objects.all()}
+    rooms = list(Room.objects.all())
+    room_types = {r.code: r.type for r in rooms}
+    room_names = {r.code: r.name for r in rooms}
     from scheduler.models_recurrence import TermEvent
     from datetime import timedelta
     today = timezone.localdate()
@@ -1051,7 +1061,8 @@ def timetable_grid(request):
                       "start": event.start, "end": event.end,
                       "room_id": event.room.code if event.room else ""})
     return render(request, "grid.html", {"can_write": _can_write(request),
-                                         "grid": build_weekgrid(saved, courses, room_types),
+                                         "grid": build_weekgrid(saved, courses, room_types,
+                                                                room_names=room_names),
                                          "label": label})
 
 
@@ -1362,10 +1373,12 @@ def reschedule_preview(request):
     # blocks outlined via wg-changed. Two bulk lookups, no per-row queries.
     _, saved = _saved_assignments()
     courses = {s.code: s.course for s in Session.objects.all()}
-    room_types = {r.code: r.type for r in Room.objects.all()}
+    rooms = list(Room.objects.all())
+    room_types = {r.code: r.type for r in rooms}
+    room_names = {r.code: r.name for r in rooms}
     changed_ids = {c["session_id"] for c in plan["changes"]}
-    context["grid_before"] = build_weekgrid(saved or [], courses, room_types)
-    grid_after = build_weekgrid(plan["assignments"], courses, room_types)
+    context["grid_before"] = build_weekgrid(saved or [], courses, room_types, room_names=room_names)
+    grid_after = build_weekgrid(plan["assignments"], courses, room_types, room_names=room_names)
     for block in grid_after["blocks"]:
         if block["session_id"] in changed_ids:
             block["changed"] = True
@@ -1893,8 +1906,9 @@ def my_timetable(request):
                                   "substitute_teacher": a.substitute_teacher})
     grid = None
     if grid_rows:
-        room_types = {r.code: r.type for r in Room.objects.all()}
-        grid = build_weekgrid(grid_rows, courses, room_types)
+        rooms = list(Room.objects.all())
+        room_types = {r.code: r.type for r in rooms}
+        grid = build_weekgrid(grid_rows, courses, room_types, room_names={r.code: r.name for r in rooms})
     # 3.9: how often the published week dodges this teacher's avoided windows;
     # None (no prefs or no blocks) hides the line instead of faking 100%.
     honor = services.honor_rate(names[0]) if names else None
@@ -2973,14 +2987,16 @@ def _visible_version(request, pk: int) -> TimetableVersion:
 def _draft_grid_context(request, version, error=None, notice=None) -> dict:
     from scheduler.assignments_api import resolve_weights
     courses = {s.code: s.course for s in Session.objects.all()}
-    room_types = {r.code: r.type for r in Room.objects.all()}
+    rooms_qs = list(Room.objects.all())
+    room_types = {r.code: r.type for r in rooms_qs}
+    room_names = {r.code: r.name for r in rooms_qs}
     visible_codes = set(services.visible_sessions(request.user).values_list("code", flat=True))
     rows = [{"session_id": r.session_id, "day": r.day, "start": r.start, "end": r.end,
              "room_id": r.room_id, "part_index": r.part_index, "substitute_teacher": r.substitute_teacher}
             for r in version.assignments.all() if r.session_id in visible_codes]
     return {
         "version": version,
-        "grid": build_weekgrid(rows, courses, room_types, days=7),
+        "grid": build_weekgrid(rows, courses, room_types, days=7, room_names=room_names),
         "rooms": list(Room.objects.order_by("code")),
         "error": error,
         "notice": notice,

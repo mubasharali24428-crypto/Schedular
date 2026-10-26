@@ -3,6 +3,33 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — CI green: doc/repo pins, meeting-room guard, grid names, archived paging
+
+- **The two CI failures were ours and are fixed.** `requirements-dev.txt` is added
+  to the repo-hygiene root-file allowlist; the `test_docs_pins` stale-claim check
+  is now digit-bounded (regex `(?<![\d,])824 passed`) so a current count like
+  `1,824`/`1830` can never be mistaken for the retired bare `824 passed`, and the
+  counts in `AGENTS.md`/`CHANGELOG.md` are written with a thousands separator.
+- **CI now runs on a push to `r0-secure-baseline`** (the trigger was main/master/
+  PR/dispatch/nightly only, so branch pushes needed a manual dispatch).
+- **A session can no longer demand a meeting room.** `required_room_type` is
+  constrained to theory/lab (or empty) in the pure `rules_api.validate_session`,
+  enforced through `create_session`/`update_session` (and therefore the write API)
+  and already the importer rule — matching the solver, which has only theory/lab.
+- **Room display names surface in the schedule.** `build_weekgrid` takes a
+  `room_names` map and renders the display name (falling back to the code when it
+  is empty or equals the code) in the block subtitle/aria-label, and the repair
+  room picker shows the name. Wired through the dashboard, published grid, draft
+  editor, teacher timetable and reschedule before/after grids.
+- **Archived conversations paginate and search.** `/assistant/?archived=1` is now
+  a first-class list with the same 20-per-page pagination and title search as the
+  active list, plus the per-thread Restore/Delete actions; an `Archived (N) →` /
+  `← Active (N)` toggle switches between them, and search/pagination preserve the
+  mode.
+- Named verification: targeted suites **22 passed**; fast gate **1,830 passed, 14
+  skipped, 100 deselected in 164.87s**; `ruff check .`, Django check and migration
+  drift clean. No model or migration change.
+
 ## 2026-10-25 — conversation retention, real-week/ERP rehearsal, meeting-room solve fix
 
 - **Conversation retention**: `SCHED_CONVERSATION_RETENTION_DAYS` (default 0 = keep
@@ -29,7 +56,7 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
   `F1-L01`, `F1-L03`, `F1-L05`, `F1-R01`). The rehearsal version was archived; the live
   published snapshot remains `2026-ODD/CSE` (version 3125).
 - Named verification: retention/rehearsal/scope suites **18 passed**; fast gate
-  **1824 passed, 14 skipped, 100 deselected in 160.59s**; Django check, migration drift,
+  **1,824 passed, 14 skipped, 100 deselected in 160.59s**; Django check, migration drift,
   `ruff check .` and `git diff --check` clean; no model or migration change.
 
 ## 2026-10-25 — test faculty inventory, assistant history search/restore, password reset

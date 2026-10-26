@@ -38,7 +38,7 @@
       </label>
       <label class="text-sm">Room
         <select name="room" class="form-input">
-          {% for room in rooms %}<option value="{{ room.code }}">{{ room.code }}</option>{% endfor %}
+          {% for room in rooms %}<option value="{{ room.code }}">{{ room.name|default:room.code }}{% if room.name %} ({{ room.code }}){% endif %}</option>{% endfor %}
         </select>
       </label>
       <label class="text-sm">Instructor

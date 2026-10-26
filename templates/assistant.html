@@ -8,39 +8,39 @@
   </header>
   <div class="assistant-body">
     <details class="chat-history" {% if conversation %}open{% endif %}>
-      <summary>Recent conversations</summary>
-      <a class="nav-link new-chat" href="{% url 'ui:assistant' %}">＋ New conversation</a>
+      <summary>{% if show_archived %}Archived conversations{% else %}Recent conversations{% endif %}</summary>
+      {% if not show_archived %}<a class="nav-link new-chat" href="{% url 'ui:assistant' %}">＋ New conversation</a>{% endif %}
       <form class="thread-search" method="get" action="{% url 'ui:assistant' %}">
+        {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
         <label class="sr-only" for="thread-search">Search conversations</label>
         <input class="form-input" id="thread-search" type="search" name="q" value="{{ thread_query }}" placeholder="Search">
         <button class="btn" type="submit">Go</button>
       </form>
+      {% if archived_count or show_archived %}
+      <a class="history-link mode-toggle" href="{% url 'ui:assistant' %}{% if show_archived %}{% else %}?archived=1{% endif %}">
+        {% if show_archived %}← Active ({{ active_count }}){% else %}Archived ({{ archived_count }}) →{% endif %}</a>
+      {% endif %}
       {% for thread in threads %}
+      {% if show_archived %}
+      <div class="archived-row">
+        <span class="history-link" title="{{ thread.title }}">{{ thread.title }}</span>
+        <div class="archived-actions">
+          <form method="post" action="{% url 'ui:assistant' %}">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn" type="submit">Restore</button></form>
+          <form method="post" action="{% url 'ui:assistant' %}" data-confirm="Delete this archived conversation permanently?">{% csrf_token %}<input type="hidden" name="action" value="delete_archived"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn js-danger" type="submit">Delete</button></form>
+        </div>
+      </div>
+      {% else %}
       <a class="history-link{% if conversation.pk == thread.pk %} selected{% endif %}" href="{% url 'ui:assistant_thread' thread.pk %}" {% if conversation.pk == thread.pk %}aria-current="page"{% endif %}>{{ thread.title }}</a>
+      {% endif %}
       {% empty %}
-      <p class="text-sm text-gray-500">{% if thread_query %}No conversations match “{{ thread_query }}”.{% else %}Your conversations will appear here.{% endif %}</p>
+      <p class="text-sm text-gray-500">{% if thread_query %}No conversations match “{{ thread_query }}”.{% elif show_archived %}No archived conversations.{% else %}Your conversations will appear here.{% endif %}</p>
       {% endfor %}
       {% if thread_page.paginator.num_pages > 1 %}
       <nav class="thread-pages" aria-label="Conversation pages">
-        {% if thread_page.has_previous %}<a href="{% url 'ui:assistant' %}?page={{ thread_page.previous_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">← Previous</a>{% endif %}
+        {% if thread_page.has_previous %}<a href="{% url 'ui:assistant' %}?{% if show_archived %}archived=1&amp;{% endif %}page={{ thread_page.previous_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">← Previous</a>{% endif %}
         <span>{{ thread_page.number }} / {{ thread_page.paginator.num_pages }}</span>
-        {% if thread_page.has_next %}<a href="{% url 'ui:assistant' %}?page={{ thread_page.next_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">Next →</a>{% endif %}
+        {% if thread_page.has_next %}<a href="{% url 'ui:assistant' %}?{% if show_archived %}archived=1&amp;{% endif %}page={{ thread_page.next_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">Next →</a>{% endif %}
       </nav>
-      {% endif %}
-      {% if archived_count %}
-      <details class="chat-archive">
-        <summary>Archived ({{ archived_count }})</summary>
-        {% for thread in archived_threads %}
-        <div class="archived-row">
-          <span class="history-link" title="{{ thread.title }}">{{ thread.title }}</span>
-          <div class="archived-actions">
-            <form method="post" action="{% url 'ui:assistant' %}">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn" type="submit">Restore</button></form>
-            <form method="post" action="{% url 'ui:assistant' %}" data-confirm="Delete this archived conversation permanently?">{% csrf_token %}<input type="hidden" name="action" value="delete_archived"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn js-danger" type="submit">Delete</button></form>
-          </div>
-        </div>
-        {% endfor %}
-        {% if archived_count > archived_threads|length %}<p class="text-sm text-gray-500">Showing the {{ archived_threads|length }} most recent.</p>{% endif %}
-      </details>
       {% endif %}
     </details>
     <section class="chat-workspace" aria-label="Scheduling assistant">

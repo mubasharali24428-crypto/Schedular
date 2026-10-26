@@ -19,7 +19,14 @@ def test_cited_paths_and_test_ids_resolve():
                 assert f"def {test_id}(" in target.read_text(), f"{doc.name}: {path}::{test_id}"
 
 
+STALE_COUNT = re.compile(r"(?<![\d,])824 passed")  # the F-13 stale claim, bare "824 passed"
+
+
 def test_stale_claims_are_gone():
-    assert "824 passed" not in (ROOT / "AGENTS.md").read_text()
+    # Digit-bounded so a real current count like "1824 passed" or "1,824 passed"
+    # is not mistaken for the retired bare "824 passed" claim.
+    assert not STALE_COUNT.search((ROOT / "AGENTS.md").read_text())
+    assert STALE_COUNT.search("824 passed")          # the claim it exists to catch
+    assert not STALE_COUNT.search("1824 passed")     # a current count must not trip it
     assert "test_bulk_events" not in (ROOT / "docs" / "release_checklist_v2.md").read_text()
     assert "FIRED" not in (ROOT / "docs" / "postgres_trigger.md").read_text().split("\n")[2].replace("UNFIRED", "")

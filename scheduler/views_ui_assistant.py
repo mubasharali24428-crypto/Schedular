@@ -4,6 +4,7 @@ import json
 from django.contrib import messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -157,20 +158,25 @@ def assistant(request, pk=None):
     proposal_sessions = services.visible_sessions(request.user).order_by("code")[:500]
 
     query = (request.GET.get("q") or "").strip()
-    matching_threads = threads
+    show_archived = request.GET.get("archived") == "1"
+    listing = Conversation.objects.filter(user=request.user, archived=show_archived)
     if query:
-        matching_threads = matching_threads.filter(title__icontains=query)
-    thread_page = Paginator(matching_threads, 20).get_page(request.GET.get("page"))
-    archived_query = Conversation.objects.filter(user=request.user, archived=True)
-    archived_threads = list(archived_query.order_by("-updated_at")[:20])
+        listing = listing.filter(title__icontains=query)
+    thread_page = Paginator(listing.order_by("-updated_at", "-pk"), 20).get_page(
+        request.GET.get("page"))
+    counts = Conversation.objects.filter(user=request.user).aggregate(
+        active=Count("id", filter=Q(archived=False)),
+        archived=Count("id", filter=Q(archived=True)),
+    )
 
     return render(request, "assistant.html", {
         "can_write": True,
         "threads": thread_page.object_list,
         "thread_page": thread_page,
         "thread_query": query,
-        "archived_threads": archived_threads,
-        "archived_count": archived_query.count(),
+        "show_archived": show_archived,
+        "active_count": counts["active"],
+        "archived_count": counts["archived"],
         "conversation": conversation,
         "chat_messages": conversation.messages.order_by("timestamp", "pk") if conversation else [],
         "credential": credential, "credentials": credentials, "question": question,

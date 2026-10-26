@@ -77,7 +77,28 @@ def test_search_and_archive_are_owner_scoped(client, user):
     Conversation.objects.create(user=user, title="Archived only", archived=True)
     body = client.get("/assistant/").content.decode()
     assert "Thread 01" not in body, "another user's thread must never be listed"
-    assert "Archived only" in body and "Archived (1)" in body
+    # The active list only shows the toggle count, not the archived titles.
+    assert "Archived (1)" in body and "Archived only" not in body
+
+
+def test_archived_view_lists_paginates_and_searches(client, user):
+    Conversation.objects.create(user=user, title="Active one")  # must not leak in
+    archived = _threads(user, 25, archived=True)
+
+    first = client.get("/assistant/?archived=1")
+    assert first.context["show_archived"] is True
+    assert len(first.context["threads"]) == 20
+    assert first.context["thread_page"].paginator.num_pages == 2
+    body = first.content.decode()
+    assert "Restore" in body and "New conversation" not in body
+    assert "Active one" not in body, "the active list must not appear in archived view"
+
+    second = client.get("/assistant/?archived=1&page=2")
+    assert len(second.context["threads"]) == 5
+
+    searched = client.get("/assistant/?archived=1&q=Thread+07")
+    assert [t.title for t in searched.context["threads"]] == ["Thread 07"]
+    assert len(archived) == 25
 
 
 def test_archived_thread_page_is_not_openable(client, user):
