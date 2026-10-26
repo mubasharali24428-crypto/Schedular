@@ -10,6 +10,7 @@ from django.urls import include, path, reverse_lazy
 
 from scheduler import health
 from scheduler.api import api
+from scheduler.auth_views import PasswordResetView
 from scheduler.views_ai import ai_assistant_patterns
 from scheduler.views_student_api import student_api_urls
 from scheduler.views_advanced_ai import advanced_ai_scheduling, execute_advanced_tool
@@ -33,6 +34,28 @@ urlpatterns = [
             success_url=reverse_lazy("ui:settings"),
         ),
         name="settings_password",
+    ),
+    # Self-service recovery. Django's token is single-use and expires; the
+    # custom view refuses quietly when SMTP is unconfigured and caps requests.
+    path("accounts/password-reset/", PasswordResetView.as_view(), name="password_reset"),
+    path(
+        "accounts/password-reset/done/",
+        auth_views.PasswordResetDoneView.as_view(template_name="password_reset_done.html"),
+        name="password_reset_done",
+    ),
+    path(
+        "accounts/reset/<uidb64>/<token>/",
+        auth_views.PasswordResetConfirmView.as_view(
+            template_name="password_reset_confirm.html",
+            success_url=reverse_lazy("password_reset_complete"),
+        ),
+        name="password_reset_confirm",
+    ),
+    path(
+        "accounts/reset/done/",
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name="password_reset_complete.html"),
+        name="password_reset_complete",
     ),
     # Health probes: liveness vs readiness (FaceScope pattern).
     path("healthz/", health.healthz, name="healthz"),

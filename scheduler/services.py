@@ -1895,12 +1895,13 @@ def save_assistant_exchange(user, conversation, question, answer, *, context_not
 # Every write is owner-scoped and audited here, so the view stays parse -> call ->
 # redirect and a future plugin gets the same rules without HTTP.
 
-def _owned_conversation(user, pk):
+def _owned_conversation(user, pk, *, archived=False):
     from scheduler.models_ai_conversation import Conversation
 
     if not getattr(user, "is_authenticated", False):
         raise DomainError(["Sign in to manage conversations."])
-    conversation = Conversation.objects.filter(pk=pk, user=user, archived=False).first()
+    conversation = Conversation.objects.filter(
+        pk=pk, user=user, archived=archived).first()
     if conversation is None:
         raise DomainError(["Conversation not found."])
     return conversation
@@ -1929,6 +1930,15 @@ def archive_conversation(user, pk):
     return conversation
 
 
+def restore_conversation(user, pk):
+    """Bring one of the caller's archived threads back into the recent list."""
+    conversation = _owned_conversation(user, pk, archived=True)
+    conversation.archived = False
+    conversation.save(update_fields=["archived", "updated_at"])
+    audit("restore", "Conversation", conversation.pk, "unarchived")
+    return conversation
+
+
 def delete_conversation(user, pk):
     """Delete one of the caller's threads; messages cascade."""
     conversation = _owned_conversation(user, pk)
@@ -1936,6 +1946,73 @@ def delete_conversation(user, pk):
     conversation.delete()
     audit("delete", "Conversation", conversation_id, "deleted")
     return conversation_id
+
+
+def delete_archived_conversation(user, pk):
+    """Permanently delete one of the caller's archived threads."""
+    conversation = _owned_conversation(user, pk, archived=True)
+    conversation_id = conversation.pk
+    conversation.delete()
+    audit("delete", "Conversation", conversation_id, "archived conversation deleted")
+    return conversation_id
+
+
+def conversation_retention(days=0, *, now=None) -> dict:
+    """Dry-run view of `prune_conversations` for the settings card (never writes)."""
+    from scheduler.models_ai_conversation import Conversation
+
+    try:
+        days = int(days or 0)
+    except (TypeError, ValueError):
+        days = 0
+    if days < 1:
+        return {"days": 0, "eligible": 0, "cutoff": None, "oldest": None}
+    cutoff = (now or timezone.now()) - timedelta(days=days)
+    candidates = Conversation.objects.filter(archived=True, updated_at__lt=cutoff)
+    return {
+        "days": days,
+        "eligible": candidates.count(),
+        "cutoff": cutoff,
+        "oldest": candidates.order_by("updated_at").values_list("updated_at", flat=True).first(),
+    }
+
+
+def prune_conversations(days, *, now=None, confirm=False) -> dict:
+    """Delete ARCHIVED threads older than `days`; active threads are never touched.
+
+    Dry-run unless `confirm=True` (the management command's `--confirm`).
+    Every removed thread gets its own audit row before the delete, so the
+    decision survives even though the conversation itself does not.
+    """
+    from scheduler.models_ai_conversation import Conversation
+
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        raise DomainError(["Retention must be a whole number of days."]) from None
+    if days < 1:
+        raise DomainError(["Retention must be at least 1 day (0 keeps everything)."])
+    cutoff = (now or timezone.now()) - timedelta(days=days)
+    candidates = Conversation.objects.filter(archived=True, updated_at__lt=cutoff)
+    rows = list(candidates.order_by("updated_at").values_list("pk", "title", "updated_at"))
+    result = {
+        "days": days,
+        "cutoff": cutoff,
+        "count": len(rows),
+        "oldest": rows[0][2] if rows else None,
+        "newest": rows[-1][2] if rows else None,
+        "deleted": 0,
+        "dry_run": not confirm,
+    }
+    if not confirm or not rows:
+        return result
+    with transaction.atomic():
+        for pk, title, _updated in rows:
+            audit("delete", "Conversation", pk,
+                  f"retention {days}d: {(title or '')[:80]}")
+        candidates.delete()
+    result["deleted"] = len(rows)
+    return result
 
 
 def assistant_snapshot(user, *, now=None) -> str:
@@ -2063,6 +2140,29 @@ def delete_webhook_endpoint(actor, pk):
     endpoint.delete()
     audit("delete", "WebhookEndpoint", pk, label)
     return pk
+
+
+def replay_webhook_delivery(actor, pk):
+    """Re-fire one recorded delivery from the settings outbox (superuser only).
+
+    Reuses `redeliver()` so a manual replay and `manage.py webhook_retry` write
+    the same row the receiver deduplicates on (stable `delivery_id`), and audits
+    who triggered the extra outbound attempt.
+    """
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can replay webhook deliveries."])
+    try:
+        pk = int(pk)
+    except (TypeError, ValueError):
+        raise DomainError(["Choose a delivery to replay."]) from None
+    delivery = WebhookDelivery.objects.filter(pk=pk).first()
+    if delivery is None:
+        raise DomainError(["Webhook delivery not found."])
+    updated = redeliver(delivery)
+    audit("webhook_replay", "WebhookDelivery", updated.pk,
+          f"{updated.delivery_id} attempt {updated.attempts} "
+          f"{'ok' if updated.ok else 'failed'}")
+    return updated
 
 
 # --- settings: account creation ----------------------------------------------

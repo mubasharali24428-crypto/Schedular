@@ -58,11 +58,15 @@ def solver_request_from_db(department: str | None = None) -> dict:
     """
     session_rows = Session.objects.all() if department is None else sessions_for(department)
     prefs = _availability_windows()
+    # The solver contract has exactly two schedulable room types (theory/lab).
+    # The registry also allows `meeting` rooms for non-teaching bookings; those
+    # must not reach the solve payload, or one meeting room turns every solve
+    # into ContractError ("type 'meeting' must be one of ...").
     rooms = [
         {"id": room.code, "erp_id": room.erp_id, "capacity": room.capacity, "type": room.type,
          "home_dept": room.home_dept, "features": list(room.features or []),
          "windows": [w.to_contract() for w in room.window_rows.all()]}
-        for room in Room.objects.all()
+        for room in Room.objects.exclude(type="meeting")
     ]
     sessions = [
         {"id": s.code, "course": s.course, "duration_min": s.duration_min, "is_merged": s.is_merged,

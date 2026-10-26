@@ -94,12 +94,34 @@
 
 ## Handoff Notes
 
+- 2026-10-25 (retention + real-week/ERP rehearsal) — cross-lane; no model or migration change.
+  - Retention: `SCHED_CONVERSATION_RETENTION_DAYS` (0 = keep forever) + `manage.py prune_conversations [--days N] [--confirm]`; archived-only, active threads never touched, per-thread audit, settings card shows policy/eligible count.
+  - Rehearsal: `manage.py rehearse_week` refuses non-`rehearsal-*` terms, blocks while active webhooks exist unless `--allow-webhooks`, suppresses notifications unless `--notify`, solves/publishes one department, then reads the snapshot back via `/api/v2` with an ephemeral token (revoked) and builds CSV/ICS. `--out` writes report.json/week.csv/week.ics; the snapshot is archived after verification unless `--keep-published`.
+  - Real bug fixed: meeting rooms are allowed by the registry but not by the solver contract; `solver_request_from_db()` now excludes `type="meeting"`. One meeting room previously broke every solve with `ContractError`.
+  - Evidence (local CSE): 37 assignments, 0 conflicts, API 37/37 match, CSV 2,208 bytes, ICS 37 events, used 4/12 supplied rooms; live snapshot remains 2026-ODD/CSE (3125), rehearsal snapshot archived.
+  - Named verify: **18 passed** (retention/rehearsal/scope); fast gate **1824 passed, 14 skipped, 100 deselected**; checks/ruff/diff clean. Official room names/timings, real ERP target and `BACKUP_REMOTE` remain human-supplied.
+
+- 2026-10-25 (owner-supplied test inventory + remaining non-human-gated work) — cross-lane; no model or migration change.
+  - Faculty inventory: owner supplied 7 first-floor rooms + 5 labs (usable 11:00–17:30). `scheduler/faculty_seed.py` + `manage.py seed_faculty_rooms` seed 12 placeholder rooms/names/capacities into CSE with `MOCK:` lab windows (`freshers` + `seniors`), theory rooms open all week. Idempotent; `--update` refreshes placeholders; a conflicting room code is never re-homed. Locally seeded 12 rooms + 10 windows; quickstart and `deploy.sh --seed-mock` call it.
+  - Assistant history: 20/page pagination, title search, archived list with audited restore/permanent delete (`services.restore_conversation` / `delete_archived_conversation`). Archived threads stay unopenable until restored.
+  - Password reset: `/accounts/password-reset/` uses Django's single-use expiring token; no enumeration; renders a form error when SMTP is unconfigured; 5/hour per-IP cap; login page links to it.
+  - Dev setup: `requirements-dev.txt` (runtime + pytest-asyncio/timeout/ruff); README/quickstart use it (closes the UI-review P3 test-setup gap).
+  - Named verify: new **17 + 8** passed; existing assistant/settings **55 passed**; check/drift/ruff/diff clean. Actual room names, capacities, official timings and the pilot department remain human-supplied.
+
+- 2026-10-25 (owner-requested deployment readiness + assistant completion) — cross-lane work; no model or migration change.
+  - Provider streaming: `ai/providers.py::stream_complete()` decodes SSE for OpenAI-compatible, Anthropic and Gemini under the same netguard/no-redirect/cap/timeout policy as `complete()`; cancellation is polled before every delta.
+  - Assistant streaming: `POST /assistant/stream/` emits `token`/`done`/`cancelled`/`error`; `POST /assistant/cancel/` sets the cooperative flag; `templates/assistant.html` renders deltas over `fetch`/`ReadableStream` with a Stop button and normal POST fallback. Partial/cancelled replies are never persisted.
+  - One chat policy: `scheduler/chat_service.py` owns the 8,000-char limit, 5 s cooldown, `SCHED_LLM_DAILY_CALLS` budget (default 200), busy lock, credential ownership, bounded history, advisory prompt and persistence. `/assistant/`, `/llm-keys/` try-it and the legacy `/ai/ai/` `chat_with_ai` action use it; the legacy action returns `Deprecation: true` + successor `Link`.
+  - Webhook outbox: `/settings/webhooks/` lists the last 50 deliveries; superuser replay goes through `services.replay_webhook_delivery` → `redeliver` (stable delivery id) and is audited as `webhook_replay`.
+  - Deployment: `.env` created (0600, gitignored) with fresh secret/credential keys; online backup verified; `scripts/deploy.sh --check` passes. Real `APP_RESTART_CMD`, `BACKUP_REMOTE` and department/lab timing data remain human-supplied. No secrets printed or committed.
+  - Named verify: focused **74 passed**; `scripts/test_fast.sh` **1786 passed, 14 skipped, 100 deselected in 156.57s**; check/migration drift/ruff/diff clean. No push or deploy.
+
 - 2026-10-25 (owner-requested AI/security/settings completion pass) — cross-lane fixes, existing uncommitted work retained.
   - Closed the P1 AI findings: `scheduler/ai_scope.py` is the server-owned department scope for advanced tools on all three routes (admin unrestricted; HOD/teacher pinned; missing department refuses; foreign session ids refuse). `detect_scheduling_patterns`/`predict_resource_usage` gained a real department filter. The review dispatcher now takes a separate `decision` field and is owner-scoped (superuser can review anyone), with 404/400 semantics. Legacy tool context uses the real profile department, explicit/scoped-published semester and role; legacy tool session ids are visibility-checked.
   - `get_constraint_analysis` now derives per-code hard counts and weighted soft costs from the public result, or reports `available: false`.
   - Vendored htmx 2.0.0 (`static/vendor/htmx.min.js`, pinned sha256); templates may not load remote scripts/styles.
   - Settings completion: webhook CRUD (URL policy + encrypted secret + superuser writes), account creation with password/username validators and role→group sync, backup/audit status (read-only; warns >7 days).
-  - Assistant proposals: deterministic session-targeted same-day-first proposal → `pending_review` Proposal → owner-scoped approve/reject → Reschedule link. No timetable writes. Streaming/true cancellation and chat-path unification remain open.
+  - Assistant proposals: deterministic session-targeted same-day-first proposal → `pending_review` Proposal → owner-scoped approve/reject → Reschedule link. No timetable writes. Streaming/true cancellation and chat-path unification landed in the next entry.
   - Named verify: focused 54 passed; `-m "not slow"` **1763 passed, 14 skipped, 100 deselected**; checks/migration drift/ruff/diff-check clean. No model or migration change; no push/deploy.
   - Operational note from the status block: `backups/LAST_BACKUP.txt` is dated 2026-10-15 (>7 days), so the settings page now warns; `BACKUP_REMOTE` is still unset.
 
@@ -107,7 +129,7 @@
   - New `/settings/` hub: self profile (name + email), password change under `/accounts/password/`, AI/notifications/access/integrations/workspace/feature-flag cards; `/settings/people/` superuser roster (role written to AppUser AND the Django group; self/superuser demotion refused; unknown departments rejected) and `/settings/tokens/` (list/mint-once/revoke, hash-only storage, superuser writes).
   - Dashboard gained Today (course/section/room/substitute, next-up), publication status, needs-attention list and quick actions, all from the existing `_export_saved_assignments` scoped snapshot. Assistant gained an explicit read-only snapshot toggle (bounded, department-scoped, stored as a visible system message), a per-message model picker that refuses foreign key ids, and owner-scoped rename/archive/delete.
   - Named verify: focused 43 passed; `pytest -q -m "not slow"` **1726 passed, 14 skipped, 100 deselected**; `manage.py check`, `makemigrations --check --dry-run`, `ruff check .`, `git diff --check` clean. No model/migration/solver-contract change; no push or deploy.
-  - Still open: webhooks remain Django-admin-only (linked from settings); scoring/constraint diagnostics placeholder and legacy AI dispatcher issues from `docs/ui-review-2026-10-25/analysis.md` are untouched; SSO/2FA, per-department publish and the human-gated pilot items are unchanged.
+  - Still open at the time: webhooks were Django-admin-only (since closed in the settings/streaming entries above); scoring/constraint diagnostics placeholder and legacy AI dispatcher issues from `docs/ui-review-2026-10-25/analysis.md` are untouched; SSO/2FA, per-department publish and the human-gated pilot items are unchanged.
 
 - 2026-10-25 (owner-requested Phase 5/6 verification, scoped cross-lane unblock) — audited the pasted report and retained the existing uncommitted feature work.
   - Fixed production swap/identity routing, disconnected form buttons, counterpart ownership, private-swap lookup bypass, API validation/atomicity/attribution, published metadata guards, analytics scoping/median/CSV, error capture recursion/savepoint/dedupe handling, token-limit serialization, atomic engine/revision updates and engine preservation through repairs.

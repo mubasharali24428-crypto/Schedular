@@ -19,10 +19,7 @@ from ai.proposal_manager import (
 )
 from scheduler import services as domain_services
 from scheduler.ai_scope import ensure_visible_sessions, scope_advanced_call
-from scheduler.models import LLMCredential
-from scheduler.services import decrypt_llm_key
-from ai.providers import complete, ProviderConfig
-from ai.prompts import system_prompt as get_system_prompt
+from ai.providers import complete
 from django.contrib.auth.decorators import login_required
 from django.urls import path
 from ai.errors import server_error
@@ -245,56 +242,44 @@ def review_proposal_handler(request: HttpRequest, data: Dict) -> JsonResponse:
         }
     })
 def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
-    """Handle AI chat requests."""
-    question = data.get("question", "")
-    
-    if not question:
-        return JsonResponse({
-            "success": False,
-            "error": "Question is required"
-        }, status=400)
-    
+    """Deprecated JSON chat action, kept for existing callers.
+
+    It now runs through `scheduler.chat_service` so the cooldown, daily budget,
+    question limit, credential ownership and advisory prompt match the assistant
+    workspace. The response is unchanged; the successor is the streaming UI at
+    `/assistant/`, advertised by the `Deprecation`/`Link` headers.
+    """
+    from scheduler import chat_service
+
     try:
-        # Get default LLM key
-        cred = LLMCredential.objects.filter(
-            user=request.user,
-            is_default=True
-        ).first() or LLMCredential.objects.filter(
-            user=request.user
-        ).first()
-        
-        if not cred:
-            return JsonResponse({
-                "success": False,
-                "error": "No LLM key configured. Please add an AI key first."
-            }, status=400)
-        
-        # Decrypt key
-        key = decrypt_llm_key(cred)
-        
-        # Get system prompt
-        system_prompt = get_system_prompt()
-        
-        # Call AI
-        response = complete(
-            ProviderConfig(
-                provider=cred.provider,
-                model=cred.model,
-                api_key=key,
-                base_url=cred.base_url,
-            ),
-            system_prompt,
-            question[:200_000],  # Limit question length
-            reasoning=bool(data.get("reasoning")),
-        )
-        
-        return JsonResponse({
-            "success": True,
-            "response": response,
-        })
-        
+        question = chat_service.validate_question(data.get("question", ""))
+        credential = chat_service.resolve_credential(request.user, data.get("credential"))
+        chat_service.claim_send(request.user)
+        chat_service.acquire_busy(request.user)
+        try:
+            _, answer = chat_service.ask(
+                request.user, question, credential,
+                reasoning=bool(data.get("reasoning")),
+                complete_fn=complete, persist=False,
+            )
+        finally:
+            chat_service.release_busy(request.user)
+    except chat_service.ChatError as exc:
+        return JsonResponse(
+            {"success": False, "error": str(exc)}, status=400,
+            headers=_deprecation_headers())
     except Exception:
         return server_error("Chat response failed")
+
+    return JsonResponse(
+        {"success": True, "response": answer}, headers=_deprecation_headers())
+
+
+def _deprecation_headers() -> Dict[str, str]:
+    return {
+        "Deprecation": "true",
+        "Link": '</assistant/>; rel="successor-version"',
+    }
 # URL patterns for AI assistant views
 
 ai_assistant_patterns = [

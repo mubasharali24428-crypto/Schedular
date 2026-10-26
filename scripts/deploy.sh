@@ -113,6 +113,7 @@ if [ "$SEED_MOCK" -eq 1 ]; then
   fi
   if [ "$COUNT" -eq 0 ]; then
     python manage.py seed_mock
+    python manage.py seed_faculty_rooms
   else
     echo "scheduler_session has ${COUNT} rows — not re-seeding"
   fi

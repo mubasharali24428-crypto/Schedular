@@ -345,6 +345,78 @@ def test_teacher_cannot_open_webhook_registry(teacher):
     assert client.get("/settings/webhooks/").status_code == 403
 
 
+def _failed_delivery():
+    import uuid
+
+    from scheduler.models_publish import PublishEvent, WebhookDelivery
+    from scheduler.models_version import TimetableVersion
+
+    version = TimetableVersion.objects.create(semester="F24", department="CSE")
+    event = PublishEvent.objects.create(version=version, event_id=uuid.uuid4(),
+                                        payload={"version": version.pk})
+    return WebhookDelivery.objects.create(
+        event=event, delivery_id=uuid.uuid4(),
+        url="https://hooks.example.edu/scheduler", ok=False,
+        status_code=502, attempts=2, last_error="HTTP 502")
+
+
+def test_webhook_outbox_lists_deliveries(admin):
+    from scheduler.models_audit import AuditLog
+
+    delivery = _failed_delivery()
+    client = Client()
+    client.force_login(admin)
+    page = client.get("/settings/webhooks/").content.decode()
+    assert delivery.url in page
+    assert "HTTP 502" in page and "Failed" in page
+    assert "Delivery outbox" in page
+    assert AuditLog.objects.count() == 0
+
+
+def test_superuser_can_replay_a_delivery_and_it_is_audited(admin):
+    from scheduler.models_audit import AuditLog
+
+    delivery = _failed_delivery()
+    client = Client()
+    client.force_login(admin)
+    with patch("scheduler.services.redeliver", return_value=delivery) as replay:
+        response = client.post("/settings/webhooks/", {
+            "action": "replay", "delivery_id": str(delivery.pk)}, follow=True)
+    assert response.status_code == 200
+    replay.assert_called_once()
+    assert "Replayed delivery" in response.content.decode()
+    row = AuditLog.objects.get(action="webhook_replay")
+    assert row.entity_id == str(delivery.pk)
+
+
+def test_non_superuser_admin_cannot_replay_a_delivery():
+    from scheduler import services
+    from scheduler.models_audit import AuditLog
+
+    delivery = _failed_delivery()
+    watcher = make_user("webhook-watcher-2")
+    watcher.groups.add(Group.objects.get_or_create(name="admin")[0])
+    client = Client()
+    client.force_login(watcher)
+    with patch("scheduler.services.redeliver") as replay:
+        response = client.post("/settings/webhooks/", {
+            "action": "replay", "delivery_id": str(delivery.pk)}, follow=True)
+    assert "Only a superuser" in response.content.decode()
+    assert not replay.called
+    assert not AuditLog.objects.filter(action="webhook_replay").exists()
+    with pytest.raises(services.DomainError):
+        services.replay_webhook_delivery(watcher, delivery.pk)
+
+
+def test_replay_needs_a_real_delivery(admin):
+    from scheduler import services
+
+    with pytest.raises(services.DomainError, match="delivery not found"):
+        services.replay_webhook_delivery(admin, 999999)
+    with pytest.raises(services.DomainError, match="Choose a delivery"):
+        services.replay_webhook_delivery(admin, "not-a-number")
+
+
 # --- backup/retention status --------------------------------------------------
 
 def test_admin_settings_show_backup_and_audit_status(admin):

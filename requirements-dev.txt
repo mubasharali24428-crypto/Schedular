@@ -1,0 +1,7 @@
+# Development/test install: runtime requirements plus the tools the suite needs.
+# The production image installs requirements-lock.txt and does not use this file.
+-r requirements.txt
+
+pytest-asyncio>=1.0,<2
+pytest-timeout>=2.3,<3
+ruff>=0.6

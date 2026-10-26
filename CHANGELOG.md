@@ -3,6 +3,93 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-25 — conversation retention, real-week/ERP rehearsal, meeting-room solve fix
+
+- **Conversation retention**: `SCHED_CONVERSATION_RETENTION_DAYS` (default 0 = keep
+  forever) plus `manage.py prune_conversations` (dry-run by default, `--confirm` to
+  delete). Only archived threads older than the window are eligible; active threads are
+  never touched, every removed thread gets an audit row, and the settings health card
+  shows the configured policy and eligible count.
+- **Real-week + ERP rehearsal**: `manage.py rehearse_week` targets a `rehearsal-*`
+  semester only, refuses to publish while active webhook endpoints exist unless
+  `--allow-webhooks`, suppresses teacher notifications by default, solves one
+  department against the full room inventory, validates and publishes, then reads the
+  snapshot back through the real `/api/v2` HTTP surface with an ephemeral read token
+  (revoked afterwards). CSV/ICS exports and room-use are reported; `--out` writes
+  `report.json`, `week.csv`, `week.ics`. By default the rehearsal snapshot is archived
+  after verification so it never becomes the live dashboard (`--keep-published` opts
+  out).
+- **Meeting rooms no longer break every solve**: the registry accepts `meeting` rooms,
+  but the solver contract is theory/lab only, so `solver_request_from_db()` now excludes
+  them. The rehearsal exposed this with a real `room-library-3` row: a single meeting
+  room previously turned any solve into `ContractError`.
+- **Rehearsal result (local CSE, 2026-10-25)**: 37 assignments, 0 conflicts, 0 hard
+  validation issues, `/api/v2` list + assignments matched the snapshot (37 rows), CSV
+  2,208 bytes / 37 ICS events, 4 of the 12 supplied rooms used (3 labs + 1 theory room:
+  `F1-L01`, `F1-L03`, `F1-L05`, `F1-R01`). The rehearsal version was archived; the live
+  published snapshot remains `2026-ODD/CSE` (version 3125).
+- Named verification: retention/rehearsal/scope suites **18 passed**; fast gate
+  **1824 passed, 14 skipped, 100 deselected in 160.59s**; Django check, migration drift,
+  `ruff check .` and `git diff --check` clean; no model or migration change.
+
+## 2026-10-25 — test faculty inventory, assistant history search/restore, password reset
+
+- **Faculty inventory (owner-supplied test data)**: `scheduler/faculty_seed.py` +
+  `python manage.py seed_faculty_rooms` load 7 first-floor theory rooms and 5 labs.
+  Codes/names/capacities are placeholders; every lab row is `MOCK:` (`freshers` and
+  `seniors`, Mon–Fri 11:00–17:30) with `source=MOCK`, `is_official=False`; theory rooms
+  have no window rows (open all week). The command is idempotent, refuses to re-home a
+  conflicting room code, and `--update` is the only path that refreshes placeholder
+  metadata. Seeded locally into CSE: **12 rooms + 10 lab windows**; wired into
+  `scripts/quickstart.sh` and the `deploy.sh --seed-mock` empty-DB path.
+- **Assistant history**: recent threads are paginated (20/page) and searchable by title
+  (`/assistant/?q=…`), still owner-scoped. Archived threads now have a Restore and a
+  permanent Delete action (`services.restore_conversation`,
+  `services.delete_archived_conversation`, both audited); an archived thread remains
+  unopenable until restored.
+- **Password reset** (`/accounts/password-reset/`): Django's single-use, expiring token
+  flow with generic answers for known and unknown addresses (no account enumeration), a
+  form error instead of a 500 when the SMTP backend still points at `localhost`, and a
+  5-per-hour per-IP request cap. Login page links to it.
+- **Dev/test setup**: `requirements-dev.txt` adds `pytest-asyncio`, `pytest-timeout` and
+  `ruff` on top of the runtime requirements; README and `scripts/quickstart.sh` use it.
+  This closes the P3 quickstart/test-tooling gap from the UI review.
+- Named verification: new suites **17 passed** (seed + thread lifecycle) and **8 passed**
+  (password reset); existing assistant/settings suites **55 passed**; Django check,
+  migration drift, `ruff check .` and `git diff --check` clean. No model or migration
+  change.
+
+## 2026-10-25 — assistant streaming, one chat policy, webhook outbox, deploy preflight
+
+- **Provider streaming** (`ai/providers.py`): `stream_complete()` decodes SSE deltas for
+  OpenAI-compatible, Anthropic and Gemini endpoints under the same rules as `complete()` — public
+  HTTPS port 443 validation before the socket, redirects refused, bounded bytes/events, response
+  timeout below the worker timeout, and explicit cancellation polled before every delta. Errors
+  keep the `ProviderError` contract.
+- **Assistant UI streams and can stop**: `POST /assistant/stream/` emits `token`, `done`,
+  `cancelled` and `error` SSE events; `POST /assistant/cancel/` flips a per-user cooperative flag.
+  The page renders deltas with `fetch`/`ReadableStream` (normal POST remains the no-JS fallback),
+  shows Stop, and never saves a cancelled or failed partial reply. The non-streaming POST still
+  works.
+- **One chat policy** (`scheduler/chat_service.py`): question limit (8,000 chars), 5 s cooldown,
+  daily call budget (`SCHED_LLM_DAILY_CALLS`, default 200), one-reply-at-a-time lock, credential
+  ownership (`resolve_credential`), bounded history, shared advisory prompt and persistence rules.
+  `/assistant/`, the `/llm-keys/` try-it box (no transcript write) and the legacy
+  `POST /ai/ai/` `chat_with_ai` action all route through it. The legacy action is deprecated via
+  `Deprecation: true` + `Link: </assistant/>; rel="successor-version"` and no longer has its own
+  200k-character limit or unthrottled path.
+- **Webhook delivery outbox** (`/settings/webhooks/`): the last 50 `WebhookDelivery` rows show
+  event/version, endpoint, result, attempts, next attempt and last error. A superuser can replay a
+  row; it calls `services.replay_webhook_delivery` → `redeliver` (same `delivery_id`, so receivers
+  deduplicate) and writes a `webhook_replay` audit row. Non-superuser admins are refused.
+- **Deployment preflight**: `.env` created with fresh random secret/credential keys (0600,
+  gitignored), an online SQLite backup taken and integrity-verified, and `scripts/deploy.sh --check`
+  run. Remaining human-supplied items: the real `APP_RESTART_CMD`, `BACKUP_REMOTE` (off-box copy)
+  and real department/lab timing data. No secrets were printed or committed.
+- Named verification: focused suites **74 passed**; `scripts/test_fast.sh` **1786 passed, 14
+  skipped, 100 deselected in 156.57s**; Django check, migration drift, `ruff check .` and
+  `git diff --check` clean. No model or migration change.
+
 ## 2026-10-25 — AI scope enforcement, review dispatcher, vendored HTMX, settings completion
 
 - **Advanced-AI scope is now enforced server-side** (`scheduler/ai_scope.py`). Both
@@ -35,8 +122,8 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
 - **Assistant proposals**: a deterministic, validated “create proposal” form targets one visible
   session and stores a `pending_review` Proposal with same-day-first alternatives; owner-scoped
   approve/reject records the decision and links to Reschedule. It never writes the timetable and
-  creates no Assignment rows. Streaming and true cancellation remain open (provider layer has no
-  streaming yet).
+  creates no Assignment rows. Streaming and true cancellation were still open; both landed in the
+  streaming entry above.
 - Named verification: new focused suites 54 passed (scope/dispatcher, constraint diagnostics,
   assistant proposals, settings, vendored assets); broad `-m "not slow"` **1763 passed, 14 skipped,
   100 deselected in 151.71s**; full suite including the 100 slow solver tests **1862 passed,

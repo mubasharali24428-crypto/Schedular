@@ -10,9 +10,38 @@
     <details class="chat-history" {% if conversation %}open{% endif %}>
       <summary>Recent conversations</summary>
       <a class="nav-link new-chat" href="{% url 'ui:assistant' %}">＋ New conversation</a>
+      <form class="thread-search" method="get" action="{% url 'ui:assistant' %}">
+        <label class="sr-only" for="thread-search">Search conversations</label>
+        <input class="form-input" id="thread-search" type="search" name="q" value="{{ thread_query }}" placeholder="Search">
+        <button class="btn" type="submit">Go</button>
+      </form>
       {% for thread in threads %}
       <a class="history-link{% if conversation.pk == thread.pk %} selected{% endif %}" href="{% url 'ui:assistant_thread' thread.pk %}" {% if conversation.pk == thread.pk %}aria-current="page"{% endif %}>{{ thread.title }}</a>
-      {% empty %}<p class="text-sm text-gray-500">Your conversations will appear here.</p>{% endfor %}
+      {% empty %}
+      <p class="text-sm text-gray-500">{% if thread_query %}No conversations match “{{ thread_query }}”.{% else %}Your conversations will appear here.{% endif %}</p>
+      {% endfor %}
+      {% if thread_page.paginator.num_pages > 1 %}
+      <nav class="thread-pages" aria-label="Conversation pages">
+        {% if thread_page.has_previous %}<a href="{% url 'ui:assistant' %}?page={{ thread_page.previous_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">← Previous</a>{% endif %}
+        <span>{{ thread_page.number }} / {{ thread_page.paginator.num_pages }}</span>
+        {% if thread_page.has_next %}<a href="{% url 'ui:assistant' %}?page={{ thread_page.next_page_number }}{% if thread_query %}&amp;q={{ thread_query|urlencode }}{% endif %}">Next →</a>{% endif %}
+      </nav>
+      {% endif %}
+      {% if archived_count %}
+      <details class="chat-archive">
+        <summary>Archived ({{ archived_count }})</summary>
+        {% for thread in archived_threads %}
+        <div class="archived-row">
+          <span class="history-link" title="{{ thread.title }}">{{ thread.title }}</span>
+          <div class="archived-actions">
+            <form method="post" action="{% url 'ui:assistant' %}">{% csrf_token %}<input type="hidden" name="action" value="restore"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn" type="submit">Restore</button></form>
+            <form method="post" action="{% url 'ui:assistant' %}" data-confirm="Delete this archived conversation permanently?">{% csrf_token %}<input type="hidden" name="action" value="delete_archived"><input type="hidden" name="conversation" value="{{ thread.pk }}"><button class="btn js-danger" type="submit">Delete</button></form>
+          </div>
+        </div>
+        {% endfor %}
+        {% if archived_count > archived_threads|length %}<p class="text-sm text-gray-500">Showing the {{ archived_threads|length }} most recent.</p>{% endif %}
+      </details>
+      {% endif %}
     </details>
     <section class="chat-workspace" aria-label="Scheduling assistant">
       {% if not conversation %}
@@ -53,8 +82,17 @@
       {% endif %}
       <div class="composer-area">
         {% if not credential %}<p class="connection-notice">Connect your own model to get started. <a href="{% url 'ui:llm_keys' %}">Add an AI key →</a></p>{% endif %}
-        <form method="post" class="chat-composer" id="assistant-form">
+        <div id="assistant-live" class="chat-message message-assistant" hidden>
+          <span class="message-label">Scheduler assistant</span>
+          <div class="message-content" id="assistant-live-text" aria-live="polite"></div>
+          <p id="assistant-live-note" class="context-chip" hidden></p>
+        </div>
+        <form method="post" class="chat-composer" id="assistant-form"
+              action="{% if conversation %}{% url 'ui:assistant_thread' conversation.pk %}{% else %}{% url 'ui:assistant' %}{% endif %}"
+              data-stream-url="{% url 'ui:assistant_stream' %}"
+              data-cancel-url="{% url 'ui:assistant_cancel' %}">
           {% csrf_token %}
+          {% if conversation %}<input type="hidden" name="conversation" value="{{ conversation.pk }}">{% endif %}
           <label for="assistant-question" class="sr-only">Message the scheduling assistant</label>
           <textarea id="assistant-question" name="question" rows="3" maxlength="8000" required placeholder="How can I help with your schedule?">{{ question }}</textarea>
           {% if credentials|length > 1 %}
@@ -70,7 +108,10 @@
               <label class="reasoning-chip"><input type="checkbox" name="reasoning" value="1" {% if request.POST.reasoning %}checked{% endif %}> Reasoning</label>
               <label class="reasoning-chip"><input type="checkbox" name="include_snapshot" value="1" {% if snapshot_requested %}checked{% endif %}> Attach snapshot</label>
             </div>
-            <button class="send-button" type="submit" {% if not credential %}disabled{% endif %}><span>Send</span> ↑</button>
+            <div class="flex gap-2 items-center">
+              <button class="btn" type="button" id="assistant-stop" hidden>Stop</button>
+              <button class="send-button" type="submit" {% if not credential %}disabled{% endif %} id="assistant-send"><span>Send</span> ↑</button>
+            </div>
           </div>
           <p class="context-chip">Snapshot = published label, today's placements for sessions you can read, and pending request count. Read-only; never student names.</p>
           <p id="assistant-status" class="text-sm" role="status" hidden>Thinking… this may take a moment.</p>
@@ -138,34 +179,222 @@
 {% endblock %}
 {% block extra_scripts %}
 <script>
-document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-  form.addEventListener('submit', function (event) {
-    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
-  });
-});
-document.querySelectorAll('[data-prompt]').forEach(function (button) {
-  button.addEventListener('click', function () {
-    var field = document.getElementById('assistant-question');
-    field.value = button.dataset.prompt; field.focus();
-  });
-});
-document.getElementById('assistant-form').addEventListener('submit', function () {
-  this.querySelector('button[type="submit"]').disabled = true;
-  this.setAttribute('aria-busy', 'true');
-  document.getElementById('assistant-status').hidden = false;
-});
-document.getElementById('assistant-question').addEventListener('keydown', function (event) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault();
-    var form = document.getElementById('assistant-form');
-    if (!form.querySelector('button[type="submit"]').disabled) form.requestSubmit();
-  }
-});
-window.addEventListener('pageshow', function () {
+(function () {
   var form = document.getElementById('assistant-form');
-  form.removeAttribute('aria-busy');
-  form.querySelector('button[type="submit"]').disabled = {% if credential %}false{% else %}true{% endif %};
-  document.getElementById('assistant-status').hidden = true;
-});
+  if (!form) return;
+  var field = document.getElementById('assistant-question');
+  var send = document.getElementById('assistant-send');
+  var stop = document.getElementById('assistant-stop');
+  var status = document.getElementById('assistant-status');
+  var live = document.getElementById('assistant-live');
+  var liveText = document.getElementById('assistant-live-text');
+  var liveNote = document.getElementById('assistant-live-note');
+  var csrf = form.querySelector('input[name="csrfmiddlewaretoken"]');
+  var hasCredential = {% if credential %}true{% else %}false{% endif %};
+  var streaming = !!(window.fetch && window.ReadableStream && window.TextDecoder);
+  var busy = false;
+  var finished = false;
+  var controller = null;
+  var stopTimer = null;
+
+  document.querySelectorAll('form[data-confirm]').forEach(function (item) {
+    item.addEventListener('submit', function (event) {
+      if (!window.confirm(item.dataset.confirm)) event.preventDefault();
+    });
+  });
+  document.querySelectorAll('[data-prompt]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      field.value = button.dataset.prompt;
+      field.focus();
+    });
+  });
+
+  function postCancel() {
+    if (!csrf) return Promise.resolve();
+    return fetch(form.dataset.cancelUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'X-CSRFToken': csrf.value, 'X-Requested-With': 'fetch'}
+    }).catch(function () {});
+  }
+
+  function clearStopTimer() {
+    if (stopTimer) { window.clearTimeout(stopTimer); stopTimer = null; }
+  }
+
+  function setBusy(value) {
+    busy = value;
+    send.disabled = value || !hasCredential;
+    stop.hidden = !value;
+    stop.disabled = false;
+    form.setAttribute('aria-busy', value ? 'true' : 'false');
+  }
+
+  function fail(message) {
+    status.textContent = message;
+    status.hidden = false;
+    if (!liveText.textContent) live.hidden = true;
+    setBusy(false);
+  }
+
+  function handle(name, payload) {
+    clearStopTimer();
+    if (name === 'token') {
+      live.hidden = false;
+      liveText.textContent += payload.text || '';
+      status.hidden = true;
+      return;
+    }
+    if (name === 'done') {
+      finished = true;
+      setBusy(false);
+      if (payload.url) { window.location.assign(payload.url); }
+      else { window.location.reload(); }
+      return;
+    }
+    if (name === 'cancelled') {
+      finished = true;
+      field.value = question;
+      liveNote.textContent = 'Stopped — this partial reply was not saved.';
+      liveNote.hidden = false;
+      status.hidden = true;
+      setBusy(false);
+      return;
+    }
+    if (name === 'error') {
+      finished = true;
+      field.value = question;
+      fail(payload.message || 'The assistant could not reply.');
+      liveNote.textContent = liveText.textContent ? 'This reply was not saved.' : '';
+      liveNote.hidden = !liveNote.textContent;
+    }
+  }
+
+  function dispatch(block) {
+    var name = 'message';
+    var data = '';
+    block.split('\n').forEach(function (line) {
+      if (line.indexOf('event:') === 0) name = line.slice(6).trim();
+      else if (line.indexOf('data:') === 0) data += line.slice(5).trim();
+    });
+    if (!data) return;
+    var payload;
+    try { payload = JSON.parse(data); } catch (error) { return; }
+    handle(name, payload);
+  }
+
+  var question = '';
+
+  form.addEventListener('submit', function (event) {
+    if (!streaming) {
+      send.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      status.hidden = false;
+      return;
+    }
+    event.preventDefault();
+    if (busy || !hasCredential) return;
+    question = field.value.trim();
+    if (!question) { field.focus(); return; }
+    if (question.length > 8000) {
+      fail('Enter a message of 1–8,000 characters.');
+      return;
+    }
+    finished = false;
+    live.hidden = true;
+    liveText.textContent = '';
+    liveNote.hidden = true;
+    status.textContent = 'Thinking… this may take a moment.';
+    status.hidden = false;
+    setBusy(true);
+    controller = ('AbortController' in window) ? new AbortController() : null;
+    var headers = {'Accept': 'text/event-stream', 'X-Requested-With': 'fetch'};
+    if (csrf) headers['X-CSRFToken'] = csrf.value;
+
+    fetch(form.dataset.streamUrl, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin',
+      headers: headers,
+      signal: controller ? controller.signal : undefined
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          throw new Error(data.error || ('The assistant is unavailable (' + response.status + ').'));
+        });
+      }
+      if (!response.body) throw new Error('Streaming is not available in this browser.');
+      var reader = response.body.getReader();
+      var decoder = new TextDecoder();
+      var buffer = '';
+      function pump() {
+        return reader.read().then(function (result) {
+          if (finished) { reader.cancel().catch(function () {}); return; }
+          if (result.done) {
+            if (buffer.trim()) dispatch(buffer);
+            if (!finished) throw new Error('The reply ended before it was saved. Try again.');
+            return;
+          }
+          buffer += decoder.decode(result.value, {stream: true});
+          var index;
+          while ((index = buffer.indexOf('\n\n')) !== -1) {
+            var block = buffer.slice(0, index);
+            buffer = buffer.slice(index + 2);
+            dispatch(block);
+            if (finished) { reader.cancel().catch(function () {}); return; }
+          }
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (error) {
+      if (finished) return;
+      if (error && error.name === 'AbortError') {
+        field.value = question;
+        fail('Stopped — the reply was not saved.');
+        return;
+      }
+      field.value = question;
+      fail((error && error.message) || 'The assistant could not be reached.');
+    });
+  });
+
+  stop.addEventListener('click', function () {
+    if (!busy) return;
+    stop.disabled = true;
+    send.disabled = true;
+    status.textContent = 'Stopping…';
+    status.hidden = false;
+    postCancel();
+    // Cooperative cancel is checked before every delta; this backstop closes
+    // the socket when the model is silent so the page never hangs on Stop.
+    stopTimer = window.setTimeout(function () {
+      if (controller) controller.abort();
+    }, 8000);
+  });
+
+  field.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!busy) form.requestSubmit();
+    }
+  });
+
+  window.addEventListener('pageshow', function () {
+    clearStopTimer();
+    controller = null;
+    finished = false;
+    question = '';
+    form.removeAttribute('aria-busy');
+    form.setAttribute('aria-busy', 'false');
+    send.disabled = !hasCredential;
+    busy = false;
+    stop.hidden = true;
+    status.hidden = true;
+    live.hidden = true;
+    liveText.textContent = '';
+    liveNote.hidden = true;
+  });
+})();
 </script>
 {% endblock %}

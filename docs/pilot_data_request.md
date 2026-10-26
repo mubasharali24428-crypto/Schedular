@@ -5,6 +5,12 @@
 > Formats are frozen and validated by the importers — §3's dry-run is the acceptance
 > test. Format rules live in `docs/data_dictionary.md` (single source of truth; this
 > file only repeats the headers so a human can fill a spreadsheet).
+>
+> 2026-10-25 update: the owner supplied a provisional testing inventory — 7
+> first-floor rooms and 5 labs usable 11:00–17:30 on weekdays. It is loaded by
+> `python manage.py seed_faculty_rooms` (default department CSE) with placeholder
+> names/capacities and **MOCK-labelled** windows. Real room names, capacities and
+> written lab timings are still required before an OFFICIAL import can replace it.
 
 ## 1. What to collect (human actions)
 

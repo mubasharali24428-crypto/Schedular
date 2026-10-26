@@ -41,6 +41,14 @@ def test_unscoped_default_covers_whole_db(seeded):
     assert {r["id"] for r in payload["rooms"]} == set(Room.objects.values_list("code", flat=True))
 
 
+def test_meeting_rooms_never_reach_the_solver_payload(seeded):
+    """The registry allows meeting rooms; the solver contract has theory/lab only."""
+    Room.objects.create(code="MEET-1", capacity=12, type="meeting", home_dept="CSE")
+    payload = solver_request_from_db()
+    assert "MEET-1" not in {room["id"] for room in payload["rooms"]}
+    assert "meeting" not in {room["type"] for room in payload["rooms"]}
+
+
 def test_versions_coexist_per_department_with_single_published(seeded):
     cse = TimetableVersion.objects.get(semester=SEM, department="CSE", state="published")
     mech = TimetableVersion.objects.get(semester=SEM, department="MECH", state="draft")

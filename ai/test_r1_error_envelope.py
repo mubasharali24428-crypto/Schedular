@@ -67,7 +67,7 @@ def test_chat_handler(admin_client):
     from scheduler import views_ai
     rf = RequestFactory().post("/")
     rf.user = get_user_model().objects.get(username="r15-admin")
-    with mock.patch.object(views_ai, "LLMCredential") as cred:
+    with mock.patch("scheduler.chat_service.LLMCredential") as cred:
         cred.objects.filter.side_effect = RuntimeError(SECRET)
         _assert_envelope(views_ai.chat_handler(rf, {"question": "hi"}))
 

@@ -1,12 +1,16 @@
 """Dedicated, owner-scoped assistant workspace. Timetable changes stay in review flows."""
+import json
+
 from django.contrib import messages
 from django.core.cache import cache
-from django.http import Http404, HttpResponseNotAllowed
+from django.core.paginator import Paginator
+from django.http import Http404, HttpResponseNotAllowed, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
-from ai import providers, prompts
+from ai import providers
 from ai.proposal_manager import Proposal
-from scheduler import services
+from scheduler import chat_service, services
 from scheduler.models_ai_conversation import Conversation
 from scheduler.models_llm import LLMCredential
 from scheduler.security import _forbidden_response
@@ -18,25 +22,19 @@ def _credentials(user):
     return list(LLMCredential.objects.filter(user=user).order_by("-is_default", "label"))
 
 
-def _selected_credential(request, credentials):
-    """Resolve the per-message model picker, defaulting to the saved default.
-
-    Returns `(credential, error)`. An explicit id that is not one of the caller's
-    keys is an error, never a silent fallback: silently switching models on a
-    typo would send a prompt to a provider the user did not choose.
-    """
-    default = next((row for row in credentials if row.is_default), credentials[0] if credentials else None)
-    raw = (request.POST.get("credential") or "").strip()
-    if not raw:
-        return default, None
+def _conversation_for(user, raw_pk):
+    if raw_pk in (None, ""):
+        return None
     try:
-        pk = int(raw)
+        pk = int(raw_pk)
     except (TypeError, ValueError):
-        return default, "Choose one of your saved models."
-    chosen = next((row for row in credentials if row.pk == pk), None)
-    if chosen is None:
-        return default, "Choose one of your saved models."
-    return chosen, None
+        raise Http404("No conversation matches the given query.") from None
+    return get_object_or_404(
+        Conversation.objects.filter(user=user, archived=False), pk=pk)
+
+
+def _sse(event: str, payload: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
 
 
 def assistant(request, pk=None):
@@ -51,6 +49,23 @@ def assistant(request, pk=None):
     credentials = _credentials(request.user)
     credential = next((row for row in credentials if row.is_default), credentials[0] if credentials else None)
     question = ""
+    if request.method == "POST" and (request.POST.get("action") or "") in (
+            "restore", "delete_archived"):
+        try:
+            if request.POST["action"] == "restore":
+                services.restore_conversation(
+                    request.user, request.POST.get("conversation"))
+                messages.success(request, "Conversation restored.")
+            else:
+                services.delete_archived_conversation(
+                    request.user, request.POST.get("conversation"))
+                messages.success(request, "Archived conversation deleted.")
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, error)
+        except (TypeError, ValueError):
+            messages.error(request, "Choose a valid archived conversation.")
+        return redirect("ui:assistant")
     if request.method == "POST" and (request.POST.get("action") or "") in (
             "propose_move", "decide"):
         try:
@@ -99,43 +114,29 @@ def assistant(request, pk=None):
         return redirect("ui:assistant_thread", pk=conversation.pk)
 
     if request.method == "POST":
-        question = request.POST.get("question", "").strip()
-        credential, credential_error = _selected_credential(request, credentials)
-        attach_snapshot = bool(request.POST.get("include_snapshot"))
-        if not question or len(question) > 8000:
-            messages.error(request, "Enter a message of 1–8,000 characters.")
-        elif credential_error:
-            messages.error(request, credential_error)
-        elif credential is None:
-            messages.error(request, "Connect an AI key in settings to start a conversation.")
-        elif not cache.add(f"assistant-send:{request.user.pk}", True, timeout=5):
-            messages.error(request, "Please wait a few seconds before sending another message.")
-        else:
-            history = list(conversation.messages.order_by("-timestamp", "-pk")[:12]) if conversation else []
-            context = "\n\n".join(f"{m.role}: {m.content[:2000]}" for m in reversed(history))
-            snapshot = services.assistant_snapshot(request.user) if attach_snapshot else ""
-            if snapshot:
-                context = ("SCHEDULE SNAPSHOT (read-only, attached by the user):\n"
-                           + snapshot + "\n\n" + context)
+        question = request.POST.get("question", "")
+        try:
+            credential = chat_service.resolve_credential(
+                request.user, request.POST.get("credential"))
+            chat_service.claim_send(request.user)
+            chat_service.acquire_busy(request.user)
             try:
-                answer = providers.complete(
-                    providers.ProviderConfig(credential.provider, credential.model,
-                                             services.decrypt_llm_key(credential), credential.base_url),
-                    prompts.system_prompt() + "\nThis is advisory chat. "
-                    "A SCHEDULE SNAPSHOT, when present, is read-only reference supplied by the user; "
-                    "it is not live data and it grants no tools. No tools are available in this chat. "
-                    "Never claim to inspect, change or execute anything.",
-                    context + "\n\nuser: " + question,
+                snapshot = (services.assistant_snapshot(request.user)
+                            if request.POST.get("include_snapshot") else "")
+                conversation, _answer = chat_service.ask(
+                    request.user, question, credential,
                     reasoning=bool(request.POST.get("reasoning")),
+                    conversation=conversation,
+                    snapshot=snapshot,
+                    complete_fn=providers.complete,
                 )
-                conversation = services.save_assistant_exchange(
-                    request.user, conversation, question, answer,
-                    context_note=(f"Schedule snapshot attached ({credential.model}):\n{snapshot}"
-                                  if snapshot else ""))
-            except (services.DomainError, providers.ProviderError):
-                messages.error(request, "The model could not reply. Check your AI key or try again. Your message is still below.")
-            else:
-                return redirect("ui:assistant_thread", pk=conversation.pk)
+            finally:
+                chat_service.release_busy(request.user)
+        except chat_service.ChatError as exc:
+            messages.error(request, str(exc))
+        else:
+            return redirect("ui:assistant_thread", pk=conversation.pk)
+
     proposals = Proposal.objects.order_by("-created_at")
     if not request.user.is_superuser:
         proposals = proposals.filter(user_id=request.user.pk)
@@ -154,11 +155,105 @@ def assistant(request, pk=None):
             "created": row.created_at,
         })
     proposal_sessions = services.visible_sessions(request.user).order_by("code")[:500]
+
+    query = (request.GET.get("q") or "").strip()
+    matching_threads = threads
+    if query:
+        matching_threads = matching_threads.filter(title__icontains=query)
+    thread_page = Paginator(matching_threads, 20).get_page(request.GET.get("page"))
+    archived_query = Conversation.objects.filter(user=request.user, archived=True)
+    archived_threads = list(archived_query.order_by("-updated_at")[:20])
+
     return render(request, "assistant.html", {
-        "can_write": True, "threads": threads[:30], "conversation": conversation,
+        "can_write": True,
+        "threads": thread_page.object_list,
+        "thread_page": thread_page,
+        "thread_query": query,
+        "archived_threads": archived_threads,
+        "archived_count": archived_query.count(),
+        "conversation": conversation,
         "chat_messages": conversation.messages.order_by("timestamp", "pk") if conversation else [],
         "credential": credential, "credentials": credentials, "question": question,
         "snapshot_requested": bool(request.POST.get("include_snapshot")),
         "proposals": proposal_rows,
         "proposal_sessions": proposal_sessions,
     })
+
+
+def assistant_stream(request):
+    """POST -> SSE stream of model deltas. One shared policy with `assistant`."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Sign in to use the assistant."}, status=401)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    try:
+        conversation = _conversation_for(request.user, request.POST.get("conversation"))
+        question = chat_service.validate_question(request.POST.get("question", ""))
+        credential = chat_service.resolve_credential(
+            request.user, request.POST.get("credential"))
+        chat_service.claim_send(request.user)
+        chat_service.acquire_busy(request.user)
+    except Http404:
+        return JsonResponse({"error": "Conversation not found."}, status=404)
+    except chat_service.ChatError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    snapshot = (services.assistant_snapshot(request.user)
+                if request.POST.get("include_snapshot") else "")
+    reasoning = bool(request.POST.get("reasoning"))
+    cancel_key = f"assistant-cancel:{request.user.pk}"
+    cache.set(cancel_key, False, 300)
+    cancelled = lambda: bool(cache.get(cancel_key))  # noqa: E731 — tiny local predicate
+
+    def events():
+        parts: list[str] = []
+        try:
+            for chunk in chat_service.stream(
+                request.user, question, credential,
+                reasoning=reasoning, conversation=conversation, snapshot=snapshot,
+                cancel=cancelled, stream_fn=providers.stream_complete,
+            ):
+                parts.append(chunk)
+                yield _sse("token", {"text": chunk})
+            if cancelled():
+                yield _sse("cancelled", {})
+                return
+            answer = "".join(parts)
+            if not answer.strip():
+                yield _sse("error", {"message": "The model returned an empty reply."})
+                return
+            saved = chat_service.save_streamed(
+                request.user, conversation, question, answer, credential, snapshot)
+            yield _sse("done", {
+                "url": reverse("ui:assistant_thread", args=[saved.pk]),
+                "conversation": saved.pk,
+            })
+        except chat_service.ChatError as exc:
+            yield _sse("error", {"message": str(exc)})
+        except providers.ProviderError:
+            yield _sse("error", {"message": "The model could not reply. Check your AI key or try again."})
+        except services.DomainError as exc:
+            yield _sse("error", {"message": "; ".join(exc.errors)})
+        finally:
+            cache.delete(cancel_key)
+            chat_service.release_busy(request.user)
+
+    response = StreamingHttpResponse(events(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
+
+
+def assistant_cancel(request):
+    """Cooperative stop for the caller's in-flight stream."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"cancelled": False, "error": "Sign in."}, status=401)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    cache.set(f"assistant-cancel:{request.user.pk}", True, 300)
+    return JsonResponse({"cancelled": True})

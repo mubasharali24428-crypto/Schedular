@@ -7,11 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== install =="
-python -m pip install -q -r requirements.txt
+python -m pip install -q -r requirements-dev.txt
 
 echo "== migrate + seed =="
 python manage.py migrate --noinput
 python manage.py seed_mock
+python manage.py seed_faculty_rooms
 
 echo "== check =="
 python manage.py check

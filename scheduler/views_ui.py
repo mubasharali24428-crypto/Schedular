@@ -2538,6 +2538,9 @@ def settings_hub(request):
         "system": system,
         "smtp_configured": _smtp_configured(),
         "backup": _backup_status() if is_admin else None,
+        "retention": (services.conversation_retention(
+            getattr(dj_settings, "SCHED_CONVERSATION_RETENTION_DAYS", 0))
+            if is_admin else None),
     })
 
 
@@ -2670,6 +2673,15 @@ def settings_webhooks(request):
                 services.delete_webhook_endpoint(request.user, int(request.POST.get("pk", "")))
                 messages.success(request, "Webhook endpoint deleted.")
                 return redirect("ui:settings_webhooks")
+            if action == "replay":
+                delivery = services.replay_webhook_delivery(
+                    request.user, request.POST.get("delivery_id"))
+                messages.success(
+                    request,
+                    f"Replayed delivery {delivery.delivery_id} — "
+                    f"{'delivered' if delivery.ok else 'failed'} "
+                    f"(attempt {delivery.attempts}).")
+                return redirect("ui:settings_webhooks")
             pk = request.POST.get("pk") or None
             services.save_webhook_endpoint(
                 request.user,
@@ -2691,10 +2703,30 @@ def settings_webhooks(request):
         "id": row.pk, "label": row.label, "url": row.url, "active": row.active,
         "created": row.created_at, "has_secret": bool(row._secret_encrypted),
     } for row in WebhookEndpoint.objects.order_by("id")]
+
+    from scheduler.models_publish import WebhookDelivery
+
+    deliveries = []
+    for row in (WebhookDelivery.objects.select_related("event", "event__version")
+                .order_by("-created_at")[:50]):
+        deliveries.append({
+            "id": row.pk,
+            "event_id": row.event.event_id,
+            "version": row.event.version_id,
+            "url": row.url,
+            "ok": row.ok,
+            "status_code": row.status_code,
+            "attempts": row.attempts,
+            "last_error": row.last_error,
+            "next_attempt_at": row.next_attempt_at,
+            "created": row.created_at,
+            "delivered_at": row.delivered_at,
+        })
     return render(request, "settings_webhooks.html", {
         "can_write": _can_write(request),
         "can_manage": bool(request.user.is_superuser),
         "rows": rows,
+        "deliveries": deliveries,
     })
 
 
@@ -2885,25 +2917,27 @@ def llm_keys(request):
                     messages.error(request, f"Test failed: {e}")
             return redirect("ui:llm_keys")
         if action == "ask":
-            from ai import providers, prompts
-            cred = LLMCredential.objects.filter(user=request.user, is_default=True).first() or \
-                LLMCredential.objects.filter(user=request.user).first()
-            question = request.POST.get("question", "").strip()
-            if cred is None:
-                messages.error(request, "Add a key first.")
-            elif not question:
-                messages.error(request, "Type a question.")
-            else:
+            from ai import providers
+            from scheduler import chat_service
+
+            try:
+                credential = chat_service.resolve_credential(request.user)
+                question = chat_service.validate_question(request.POST.get("question", ""))
+                chat_service.claim_send(request.user)
+                chat_service.acquire_busy(request.user)
                 try:
-                    key = services.decrypt_llm_key(cred)  # the stored column is an envelope
-                    answer = providers.complete(
-                        providers.ProviderConfig(cred.provider, cred.model, key, cred.base_url),
-                        prompts.system_prompt(), question[:200_000],
+                    _, answer = chat_service.ask(
+                        request.user, question, credential,
                         reasoning=bool(request.POST.get("reasoning")),
+                        complete_fn=providers.complete, persist=False,
                     )
-                    return render(request, "llm_keys.html", _llm_ctx(request, answer=answer, asked=question))
-                except (services.DomainError, providers.ProviderError) as e:
-                    messages.error(request, f"Model error: {e}")
+                finally:
+                    chat_service.release_busy(request.user)
+            except chat_service.ChatError as exc:
+                messages.error(request, str(exc))
+            else:
+                return render(request, "llm_keys.html",
+                              _llm_ctx(request, answer=answer, asked=question))
             return redirect("ui:llm_keys")
     return render(request, "llm_keys.html", _llm_ctx(request))
 

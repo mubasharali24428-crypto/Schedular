@@ -443,6 +443,15 @@ SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
 SCHED_API_V1_SUNSET = _env("SCHED_API_V1_SUNSET", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
+# Per-account daily model-call budget shared by every chat surface
+# (assistant workspace, BYOK console, legacy /ai/ai/). 0 = unlimited. Calls,
+# not tokens, are the counter: token accounting is provider-specific and would
+# need a new dependency, while a call cap already bounds runaway spend.
+SCHED_LLM_DAILY_CALLS = _env_int("SCHED_LLM_DAILY_CALLS", 200)
+# Archived assistant conversations older than this many days are eligible for
+# `manage.py prune_conversations`. 0 = keep forever (the default; deletion is
+# opt-in). Active conversations are never eligible.
+SCHED_CONVERSATION_RETENTION_DAYS = _env_int("SCHED_CONVERSATION_RETENTION_DAYS", 0)
 
 # BYOK outbound policy (ai/providers.py + ai/netguard.py), read by
 # scheduler/views_ui.py. Default off (strict): a stored `base_url` that is not a

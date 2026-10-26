@@ -77,7 +77,7 @@
   <section class="card" id="integrations">
     <h2 class="section-title">Integrations</h2>
     <p class="settings-line">{{ counts.webhooks }} active webhook{{ counts.webhooks|pluralize }} · {{ counts.api_tokens }} API token{{ counts.api_tokens|pluralize }}</p>
-    <p class="settings-hint">Publish webhooks are HMAC-signed and retried from a durable outbox. API tokens are read-scoped and minted with <code>manage.py api_token</code>.</p>
+    <p class="settings-hint">Publish webhooks are HMAC-signed and retried from a durable outbox. API tokens are read-scoped and minted here or with <code>manage.py api_token</code>.</p>
     <div class="settings-actions">
       <a class="btn" href="{% url 'ui:settings_tokens' %}">API tokens</a>
       <a class="btn" href="{% url 'ui:settings_webhooks' %}">Webhooks</a>
@@ -99,8 +99,10 @@
       <div class="status-line"><span>Backup integrity</span><span>{{ backup.integrity|default:"—" }}</span></div>
       <div class="status-line"><span>Off-box copy</span><span>{% if backup.remote_unset %}Not configured{% else %}{{ backup.off_box|default:"—" }}{% endif %}</span></div>
       <div class="status-line"><span>Audit rows</span><span>{{ counts.audit_rows }} · <a href="{% url 'ui:audit_page' %}">view</a></span></div>
+      <div class="status-line"><span>Assistant retention</span><span>{% if retention.days %}Archived &gt; {{ retention.days }}d · {{ retention.eligible }} eligible{% else %}Keep forever{% endif %}</span></div>
     </div>
     {% if backup.stale %}<p class="settings-hint warn-text">The last verified backup is more than 7 days old — run <code>scripts/backup.sh</code>.</p>{% endif %}
+    <p class="settings-hint">Prune archived conversations with <code>manage.py prune_conversations --confirm</code>; active conversations are never deleted.</p>
     <div class="settings-actions">
       <a class="btn" href="{% url 'ui:publish_page' %}">Publish</a>
       <a class="btn" href="/healthz/" target="_blank" rel="noopener">Health JSON</a>
