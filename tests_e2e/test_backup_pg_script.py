@@ -56,6 +56,44 @@ def test_pg_backup_script_syntax_and_exec_bit():
     assert proc.returncode == 0, proc.stderr
 
 
+def _load_pg_env():
+    import importlib.util
+    path = REPO / "scripts" / "pg_env.py"
+    spec = importlib.util.spec_from_file_location("pg_env", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _pg_env_lines(url):
+    return {ln.split("=", 1)[0]: ln.split("=", 1)[1]
+            for ln in _load_pg_env().pg_exports(url)}
+
+
+def test_pg_env_parser_handles_integer_port():
+    """Regression: urlparse returns .port as an int. The old inline lambda
+    called (v or "").replace(...), so PGPORT (an int) raised AttributeError,
+    the heredoc aborted, NO PG* exported, and pg_dump silently fell back to
+    localhost with no password. Runs in the fast gate on both DB jobs —
+    needs no live server."""
+    lines = _pg_env_lines(
+        "postgres://sentry:s3cr3t@localhost:5432/scheduler?sslmode=disable")
+    assert lines == {
+        "export PGHOST": "'localhost'",
+        "export PGPORT": "'5432'",
+        "export PGUSER": "'sentry'",
+        "export PGPASSWORD": "'s3cr3t'",
+        "export PGDATABASE": "'scheduler'",
+    }
+
+
+def test_pg_env_parser_keeps_empty_password_and_escapes_quotes():
+    lines = _pg_env_lines("postgres://od\"b:@dbhost/prod")
+    assert lines["export PGPASSWORD"] == "''"          # empty password stays empty
+    assert lines["export PGPORT"] == "''"              # absent port
+    assert lines["export PGUSER"] == "'od\"b'"          # double quote preserved (single-quote shell safe)
+
+
 def test_pg_backup_refuses_without_database_url(tmp_path):
     box, _ = _sandbox(tmp_path)
     proc = _run(box, {"DATABASE_URL": "", "PATH": os.environ["PATH"]})

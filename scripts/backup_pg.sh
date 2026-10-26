@@ -82,19 +82,7 @@ echo "dest:   ${DEST}"
 # via PG* env parsed from DATABASE_URL so the password is never in argv
 # (visible in `ps` to every local user). Each line exports: plain eval
 # assignments would be shell variables the pg_* child processes never see.
-eval "$(DATABASE_URL="${DATABASE_URL}" python3 - <<'PY'
-import os
-import urllib.parse as up
-
-u = up.urlparse(os.environ["DATABASE_URL"])
-q = lambda v: (v or "").replace("'", "'\\''")
-print(f"export PGHOST='{q(u.hostname)}'")
-print(f"export PGPORT='{q(u.port)}'")
-print(f"export PGUSER='{q(u.username)}'")
-print(f"export PGPASSWORD='{q(u.password)}'")
-print(f"export PGDATABASE='{q((u.path or '').lstrip('/'))}'")
-PY
-)"
+eval "$(python3 scripts/pg_env.py "${DATABASE_URL}")"
 if ! pg_dump --format=custom --file="${DEST}"; then
   echo "FAIL: pg_dump failed (server unreachable or credentials rejected)"
   rm -f "${DEST}"
