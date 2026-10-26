@@ -517,3 +517,17 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* 4.7 audit viewer: rows at/after the first chain-break render as suspects. */
 tr.suspect-row { background: rgba(220, 38, 38, 0.08); }
+
+/* Screen-reader-only helper: content must stay in the accessibility tree
+   without occupying layout (used by table captions). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

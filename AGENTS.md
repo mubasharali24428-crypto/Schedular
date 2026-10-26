@@ -94,6 +94,35 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (realistic dataset + real-size UI audit) — cross-lane; no model or migration change.
+  - `manage.py seed_nust_fall2026` (`scheduler/nust_fall2026.py`, `docs/nust_fall2026_dataset.md`):
+    NUST NBC BS-CS sem 1-2 codes/titles/credit-hours are real; upper-sem titles are HEC/NCEAC 2023
+    core subjects; instructors, rooms and every timing are invented and `MOCK:`-labelled. 43 rooms /
+    24 teachers / 27 sections / **306 sessions** for `2026-FALL` (CSE+ECE). `--export-csv` writes
+    pilot-format sheets that the real importers dry-run at **0 rejections, 0 capacity warnings**.
+    Solve on the shared dev DB (448 sessions): 446 placed, **0 room/teacher/section double-bookings**, 72 s.
+  - Auditing at real size exposed three write-breaking bugs: rooms/sections/windows **add forms
+    submitted no fields** (inputs had `aria-label`, no `name` — every POST read empty); `export.html`
+    used `{% block extra_js %}` which `base.html` does not define, so **"Export Enhanced PDF" threw
+    `ReferenceError`**; and a write response returned the `#rooms-grid` wrapper inside the wrapper it
+    was swapping (duplicate id, add form destroyed) — write paths now return table-only
+    `partials/*_rows.html` and those controls swap `innerHTML`.
+  - `/skills/` was **6.5 MB** (a `<form>` + CSRF token per course×teacher cell). Now a summary grid +
+    HTMX per-teacher editor `/skills/<teacher>/` (**70 KB**); unticking a course revokes it because
+    every rendered course is also posted as `seen_course`.
+  - Grid correctness/cost: windows printed a numeric FK and raw `[0, 2, 4]` day lists (now code +
+    `day_labels`); the sessions table's unresolvable "Room" column removed; sections delete guarded
+    against `id=None` rows (`NoReverseMatch` = latent 500); `.sr-only` added to CSS, captions/`scope`
+    on the big partials; `_room_rows()` annotates `n_windows` (was 1 COUNT per room, twice per load)
+    and `open_slots()` prefetches its windows.
+  - Filed, NOT fixed (see `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`): uncapped
+    `/sessions/` (448 rows), `/publish/` placements and `/students/`; `/metrics/` is JSON-only;
+    `/settings/profile/` 405s on GET; exported CSV/ICS/PDF and `print_card.html` carry **no MOCK
+    provenance**; semester/department dropdowns are hardcoded to 2024/2025 while the term is `fall-2026`.
+  - Named verify: targeted **21 passed**; fast gate **1,853 passed, 14 skipped, 100 deselected in 168.29s**; ruff / `manage.py check`
+    / migration drift / `git diff --check` clean. Solver, engine choice (heuristic default) and the frozen
+    contracts untouched. Pilot data remains human-gated — this is MOCK, not a pilot input.
+
 - 2026-10-26 (CI-green follow-up) — cross-lane; no model or migration change.
   - Fixed the two CI failures from `b5a292d`: `requirements-dev.txt` added to the repo-hygiene root allowlist; `test_docs_pins` stale-claim check made digit-bounded so `1,8xx` counts no longer trip the retired bare-count pin (counts rewritten with a separator).
   - CI `on.push.branches` now includes `r0-secure-baseline`, so a branch push triggers the suite instead of a manual dispatch.

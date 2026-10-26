@@ -1,8 +1,9 @@
 <div class="table-scroll">
 <table class="table">
+  <caption class="sr-only">Rooms with capacity, type, home department, features and window count</caption>
   <thead>
     <tr>
-      <th>Name</th>
+      <th scope="col">Name</th>
       <th>Capacity</th>
       <th>Type</th>
       <th>Home Dept</th>
@@ -21,20 +22,20 @@
       <td>{{ r.home_dept|default:"—" }}</td>
       <td>
         {% if can_write %}
-        <form class="inline" hx-post="{% url 'ui:room_features' r.id %}" hx-target="#rooms-grid" hx-swap="outerHTML">
+        <form class="inline" hx-post="{% url 'ui:room_features' r.id %}" hx-target="#rooms-grid" hx-swap="innerHTML">
           <input class="form-input text-xs" style="max-width: 150px" name="features"
                  value="{{ r.features|join:',' }}" placeholder="projector, lab-kit"
                  aria-label="Features of {{ r.code }}, comma-separated, Enter saves">
         </form>
         {% else %}{{ r.features|join:", "|default:"—" }}{% endif %}
       </td>
-      <td>{{ r.window_rows.count }}</td>
+      <td>{{ r.n_windows|default:r.window_rows.count }}</td>
       <td>
         {% if r.ics_url %}<a class="link-btn text-xs" href="{{ r.ics_url }}" aria-label="Calendar feed for room {{ r.code }}">ICS</a>{% else %}—{% endif %}
       </td>
       <td>
         {% if can_write %}
-        <button class="text-red-600 text-sm hover:underline" hx-post="{% url 'ui:room_delete' r.id %}" hx-target="#rooms-grid" hx-swap="outerHTML">Delete</button>
+        <button class="text-red-600 text-sm hover:underline" hx-post="{% url 'ui:room_delete' r.id %}" hx-target="#rooms-grid" hx-swap="innerHTML">Delete</button>
         {% endif %}
       </td>
     </tr>

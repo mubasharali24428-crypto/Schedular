@@ -12,26 +12,26 @@
 <div class="card mb-4">
   {% if can_write %}
   <h3 class="font-medium mb-2">Add Room</h3>
-  <form id="room-form" hx-post="{% url 'ui:rooms' %}" hx-swap="outerHTML" hx-target="#rooms-grid">
+  <form id="room-form" hx-post="{% url 'ui:rooms' %}" hx-swap="innerHTML" hx-target="#rooms-grid">
     <div class="grid grid-cols-4 gap-4 mb-4">
       <div>
-        <label class="form-label">Code</label>
-        <input aria-label="Room code" class="form-input" required>
+        <label class="form-label" for="room-code">Code</label>
+        <input id="room-code" name="code" aria-label="Room code" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Capacity</label>
-        <input aria-label="Capacity" type="number" class="form-input" required>
+        <label class="form-label" for="room-capacity">Capacity</label>
+        <input id="room-capacity" name="capacity" type="number" min="1" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Type</label>
-        <select aria-label="Room type" class="form-input">
+        <label class="form-label" for="room-type">Type</label>
+        <select id="room-type" name="type" aria-label="Room type" class="form-input">
           <option value="theory">Theory</option>
           <option value="lab">Lab</option>
         </select>
       </div>
       <div>
-        <label class="form-label">Home Dept</label>
-        <input aria-label="Home department" class="form-input" required>
+        <label class="form-label" for="room-home-dept">Home Dept</label>
+        <input id="room-home-dept" name="home_dept" aria-label="Home department" class="form-input" required>
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Add Room</button>

@@ -1,0 +1,25 @@
+teacher_id,name,department,email
+t-nu-cse-01,Ayesha Siddiqui,CSE,cse01@nu.edu.pk
+t-nu-cse-02,Bilal Ahmed,CSE,cse02@nu.edu.pk
+t-nu-cse-03,Hina Raza,CSE,cse03@nu.edu.pk
+t-nu-cse-04,Usman Tariq,CSE,cse04@nu.edu.pk
+t-nu-cse-05,Sana Malik,CSE,cse05@nu.edu.pk
+t-nu-cse-06,Kamran Yousaf,CSE,cse06@nu.edu.pk
+t-nu-cse-07,Nadia Hussain,CSE,cse07@nu.edu.pk
+t-nu-cse-08,Farhan Aslam,CSE,cse08@nu.edu.pk
+t-nu-cse-09,Rabia Iqbal,CSE,cse09@nu.edu.pk
+t-nu-cse-10,Zeeshan Haider,CSE,cse10@nu.edu.pk
+t-nu-cse-11,Mehwish Khan,CSE,cse11@nu.edu.pk
+t-nu-cse-12,Adnan Sheikh,CSE,cse12@nu.edu.pk
+t-nu-ece-01,Ayesha Siddiqui,ECE,ece01@nu.edu.pk
+t-nu-ece-02,Bilal Ahmed,ECE,ece02@nu.edu.pk
+t-nu-ece-03,Hina Raza,ECE,ece03@nu.edu.pk
+t-nu-ece-04,Usman Tariq,ECE,ece04@nu.edu.pk
+t-nu-ece-05,Sana Malik,ECE,ece05@nu.edu.pk
+t-nu-ece-06,Kamran Yousaf,ECE,ece06@nu.edu.pk
+t-nu-ece-07,Nadia Hussain,ECE,ece07@nu.edu.pk
+t-nu-ece-08,Farhan Aslam,ECE,ece08@nu.edu.pk
+t-nu-ece-09,Rabia Iqbal,ECE,ece09@nu.edu.pk
+t-nu-ece-10,Zeeshan Haider,ECE,ece10@nu.edu.pk
+t-nu-ece-11,Mehwish Khan,ECE,ece11@nu.edu.pk
+t-nu-ece-12,Adnan Sheikh,ECE,ece12@nu.edu.pk

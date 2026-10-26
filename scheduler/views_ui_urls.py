@@ -78,6 +78,7 @@ urlpatterns = [
     # (3.9), drag-drop draft editor with weights + scoped re-solve (3.3-3.6),
     # what-if compare (3.10), room feature tags (3.7).
     path("skills/", views.skills_page, name="skills_page"),
+    path("skills/<str:teacher>/", views.teacher_skills, name="teacher_skills"),
     path("availability/", views.availability_page, name="availability_page"),
     path("drafts/<int:pk>/", views.draft_grid, name="draft_grid"),
     path("drafts/<int:pk>/move/", views.draft_move, name="draft_move"),

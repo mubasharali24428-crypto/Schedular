@@ -3,6 +3,49 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — realistic NUST-shaped dataset + UI audit against real-sized data
+
+- **New dataset: `manage.py seed_nust_fall2026`** (`scheduler/nust_fall2026.py`,
+  `docs/nust_fall2026_dataset.md`). Course codes, titles and credit hours for
+  semesters 1-2 are taken from the public NUST NBC BS-CS study plan; upper-semester
+  titles are HEC/NCEAC 2023 core subjects. Instructors, rooms, capacities and every
+  timing are **invented and `MOCK:`-labelled** — no real academic is named as teaching
+  anything. Scale: 43 rooms (21 theory + 2 halls + 20 labs), 24 teachers, 27 sections,
+  **306 sessions** (80 lab blocks, 10 merged freshman lectures) for `2026-FALL`, CSE+ECE. `--export-csv` writes pilot-format sheets and the **real**
+  importers dry-run them with **0 rejections and 0 capacity warnings** (43 rooms +
+  24 teachers + 306 sessions).
+- **Solve evidence (shared dev DB, 448 sessions after seeding):** 446 placed,
+  **0 room / 0 teacher / 0 section double-bookings**, 58 of 91 rooms used, 72 s wall.
+  The 2 unplaced are two sections of one course (`CS-343` block 2) — the dataset
+  deliberately leaves room pressure visible rather than hiding it.
+- **UI audit at real size found three write-breaking bugs.** (a) Rooms/Sections/Windows
+  **add forms submitted nothing** — inputs had `aria-label` but no `name`, so the view
+  always read empty strings; all three are now named, labelled and tested by submitting
+  the *rendered* fields. (b) `export.html` opened `{% block extra_js %}`, which
+  `base.html` does not define, so **"Export Enhanced PDF" threw `ReferenceError`**.
+  (c) A write response returned the `#rooms-grid` wrapper *inside* the wrapper it was
+  swapping, nesting a duplicate id and deleting the add form; write responses now return
+  table-only fragments and those controls swap `innerHTML`.
+- **`/skills/` went 6.5 MB -> 70 KB.** It rendered a full `<form>` + CSRF token per
+  course x teacher cell (~10k cells). It is now a summary grid with an HTMX per-teacher
+  editor (`/skills/<teacher>/`); unticking a course revokes it because every rendered
+  row is also submitted as `seen_course`.
+- **Wrong/absent data in grids:** windows printed a numeric FK (`w.room_id`) and raw
+  `[0, 2, 4]` day lists — now room code + `day_labels`; the sessions table's "Room"
+  column could never resolve (`Session` has no room field) and was removed; the
+  sections delete button raised `NoReverseMatch` on unmapped codes (`id=None`) and is
+  now guarded; `.sr-only` did not exist in CSS, and the big partials gained `caption`
+  + `th scope`.
+- **Query cost:** the rooms grid ran one `COUNT` per room **twice** per load (`_room_rows()`
+  annotates `n_windows`), and `open_slots()` looped windows per room on the dashboard
+  (now `prefetch_related`).
+- Named verification: targeted **21 passed**; fast gate **1,853 passed, 14 skipped,
+  100 deselected in 168.29s**; `ruff check .`, `manage.py check`, migration drift and `git diff --check`
+  clean. No model or migration change; solver, engine choice and the frozen contracts
+  untouched. Filed-not-fixed items (uncapped `/sessions/`, `/publish/`, `/students/`,
+  missing MOCK provenance in exported files, hardcoded semester dropdowns) are listed in
+  `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`.
+
 ## 2026-10-26 — CI green: doc/repo pins, meeting-room guard, grid names, archived paging
 
 - **The two CI failures were ours and are fixed.** `requirements-dev.txt` is added

@@ -1,13 +1,13 @@
 <div class="table-scroll">
 <table class="table">
+  <caption class="sr-only">Sessions in scope: course, weekly duration, sections and merge state</caption>
   <thead>
     <tr>
-      <th>Course</th>
-      <th>Duration</th>
-      <th>Sections</th>
-      <th>Room</th>
-      <th>Merged</th>
-      <th>Actions</th>
+      <th scope="col">Course</th>
+      <th scope="col">Duration</th>
+      <th scope="col">Sections</th>
+      <th scope="col">Merged</th>
+      <th scope="col">Actions</th>
     </tr>
   </thead>
   <tbody>
@@ -16,16 +16,15 @@
       <td>{{ s.course }}</td>
       <td>{{ s.duration_min }}min</td>
       <td>{{ s.section_ids|join:", "|default:"—" }}</td>
-      <td>{{ s.room_id|default:"—" }}</td>
       <td>{{ s.is_merged|yesno:"yes,no" }}</td>
       <td>
         {% if can_write %}
-        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:session_delete' s.id %}" hx-target="#sessions-grid" hx-swap="outerHTML">Delete</button>
+        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:session_delete' s.id %}" hx-target="#sessions-grid" hx-swap="innerHTML">Delete</button>
         {% endif %}
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="6" class="text-gray-500 text-sm">No sessions yet — mock data above.</td></tr>
+    <tr><td colspan="5" class="text-gray-500 text-sm">No sessions yet — import a sessions sheet or seed a department.</td></tr>
     {% endfor %}
   </tbody>
 </table>

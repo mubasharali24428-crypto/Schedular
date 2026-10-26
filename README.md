@@ -11,6 +11,7 @@ python manage.py migrate
 python manage.py seed_mock      # MOCK fixtures only
 python manage.py seed_department --dept all   # MOCK CSE+ECE+MECH pilot data (105 sessions, 18 rooms)
 python manage.py seed_faculty_rooms           # 7 first-floor rooms + 5 labs (MOCK 11:00-17:30)
+python manage.py seed_nust_fall2026 --solve   # realistic 2026-FALL data (306 sessions, CSE+ECE) — see docs/nust_fall2026_dataset.md
 python manage.py runserver 127.0.0.1:8001
 ```
 

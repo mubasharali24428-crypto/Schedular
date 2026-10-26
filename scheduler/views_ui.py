@@ -419,7 +419,7 @@ def sessions(request):
                     request,
                     f"Session {session.code} created (merge {'ON' if session.is_merged else 'OFF'}; "
                     f"department {session.dept or 'unmapped - visible to admins only'}).")
-        return render(request, "partials/sessions_grid.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+        return render(request, "partials/sessions_rows.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
     return render(request, "sessions.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
 
 
@@ -447,7 +447,22 @@ def session_delete(request, pk: int):
     # views use. Session.objects.all() here handed every department's
     # sessions back through the delete's own response (a read leak
     # delivered by a mutation's 200).
-    return render(request, "partials/sessions_grid.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+    return render(request, "partials/sessions_rows.html", {"sessions": _visible_sessions(request), "can_write": _can_write(request)})
+
+
+def _room_rows():
+    """Rooms with their window count annotated.
+
+    `partials/rooms_table.html` renders `r.window_rows.count` per row; a bare
+    queryset makes that one COUNT query per room (91 today), and the page plus
+    its `hx-get` load fragment do it twice. The annotation is the whole fix.
+    """
+    from django.db.models import Count
+    return Room.objects.annotate(n_windows=Count("window_rows"))
+
+
+def _window_rows():
+    return RoomWindow.objects.select_related("room").order_by("room__code", "start")
 
 
 def rooms(request):
@@ -476,13 +491,13 @@ def rooms(request):
                     messages.error(request, error)
             else:
                 messages.success(request, f"Room {room.code} {'created' if created else 'already exists'}.")
-        return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
-    return render(request, "rooms.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+        return render(request, "partials/rooms_rows.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
+    return render(request, "rooms.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 def rooms_partial(request):
     from scheduler.ics_tokens import room_token_for
-    rooms = list(Room.objects.all())
+    rooms = list(_room_rows())
     for room in rooms:
         room.ics_url = f"/room/ics/{room_token_for(room.code)}/"
     return render(request, "partials/rooms_table.html", {
@@ -496,7 +511,7 @@ def room_delete(request, pk: int):
         services.delete_room(pk)
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
-    return render(request, "partials/rooms_grid.html", {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+    return render(request, "partials/rooms_rows.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 def sections(request):
@@ -512,7 +527,7 @@ def sections(request):
                 messages.error(request, f"Section not created — {error}")
         else:
             messages.success(request, f"Section {section.code} {'created' if created else 'already exists'}.")
-        return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
+        return render(request, "partials/sections_rows.html", {"sections": sections_context(), "can_write": _can_write(request)})
     return render(request, "sections.html", {"sections": sections_context(request.GET.get("semester") or None), "can_write": _can_write(request)})
 
 
@@ -523,7 +538,7 @@ def section_delete(request, pk: int):
         services.delete_section(pk)
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
-    return render(request, "partials/sections_grid.html", {"sections": sections_context(), "can_write": _can_write(request)})
+    return render(request, "partials/sections_rows.html", {"sections": sections_context(), "can_write": _can_write(request)})
 
 
 def section_timeline(request, code: str):
@@ -571,7 +586,9 @@ def _minutes(hhmm: str):
 def open_slots() -> int:
     """Half-hour slots a week genuinely has room for, counted from the window data."""
     total = 0
-    for room in Room.objects.all():
+    # prefetch: 91 rooms x one window query on every dashboard load is the whole
+    # cost of this function; two queries do the same work.
+    for room in Room.objects.prefetch_related("window_rows"):
         windows = list(room.window_rows.all())
         if not windows:
             total += 5 * SLOTS_PER_DAY  # no window rows = open Mon-Fri, stated, not assumed
@@ -647,8 +664,8 @@ def windows(request):
                 messages.error(request, f"Window not added — {error}")
         else:
             messages.success(request, f"Window added for {window.room.code} labelled {window.applies_to}.")
-        return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
-    return render(request, "windows.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
+        return render(request, "partials/windows_rows.html", {"windows": _window_rows(), "rooms": _room_rows(), "can_write": _can_write(request)})
+    return render(request, "windows.html", {"windows": _window_rows(), "rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 def window_delete(request, pk: int):
@@ -659,7 +676,7 @@ def window_delete(request, pk: int):
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     messages.success(request, "Window deleted.")
-    return render(request, "partials/windows_grid.html", {"windows": RoomWindow.objects.select_related("room"), "can_write": _can_write(request)})
+    return render(request, "partials/windows_rows.html", {"windows": _window_rows(), "rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 # --- fix #17: department-scoped change-request gate --------------------------
@@ -3165,12 +3182,22 @@ def skills_page(request):
     if request.method == "POST":
         if not _can_write(request):
             return _forbidden_response(request)
+        teacher = request.POST.get("teacher", "")
+        # Row mode sends every visible course as `seen_course` and the ticked
+        # ones as `course`; the single "Grant" form sends one `course` with
+        # action=on|off. Both shapes land here — the cell-sized form that used
+        # to render per course x teacher was a 6.5 MB page on a real dataset.
+        granted = set(request.POST.getlist("course"))
+        claimed = set(request.POST.getlist("seen_course"))
+        single = request.POST.get("course", "")
+        if not claimed and single:
+            claimed = {single}
+            granted = {single} if request.POST.get("action") != "off" else set()
         try:
-            services.set_skill(getattr(request, "user", None),
-                               request.POST.get("teacher", ""),
-                               request.POST.get("course", ""),
-                               request.POST.get("action") != "off")
-            messages.success(request, "Skills updated.")
+            for course in sorted(claimed):
+                services.set_skill(getattr(request, "user", None), teacher, course,
+                                   course in granted)
+            messages.success(request, f"Skills updated for {teacher or 'the teacher'}.")
         except services.DomainError as exc:
             for error in exc.errors:
                 messages.error(request, error)
@@ -3189,9 +3216,27 @@ def skills_page(request):
               for teacher in teachers]
     report = services.skills_audit(user=request.user)
     return render(request, "skills.html", {
-        "matrix": matrix, "courses": courses,
+        "matrix": matrix, "courses": courses, "all_courses": courses,
         "audit_rows": report["rows"][:50], "audit_more": max(0, report["total"] - 50),
         "unqualified": report["unqualified"], "audit_total": report["total"],
+        "can_write": _can_write(request),
+    })
+
+
+
+def teacher_skills(request, teacher: str):
+    """HTMX fragment: one teacher's qualification editor.
+
+    Deliberately NOT rendered for every teacher at once — the courses x teachers
+    matrix is ~10k cells, and 142 course names repeated per teacher is what made
+    /skills/ a multi-megabyte page. The page now shows a summary row per teacher
+    and loads this row on demand.
+    """
+    courses = sorted(set(services.visible_sessions(request.user).values_list("course", flat=True)))
+    held = set(TeacherSkill.objects.filter(teacher=teacher).values_list("course", flat=True))
+    return render(request, "partials/teacher_skills.html", {
+        "teacher": teacher,
+        "skills": [{"course": course, "held": course in held} for course in courses],
         "can_write": _can_write(request),
     })
 
@@ -3279,8 +3324,8 @@ def room_features(request, pk: int):
         messages.success(request, "Room features saved.")
     except services.NotFound:
         messages.error(request, "No such room.")
-    return render(request, "partials/rooms_grid.html",
-                  {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+    return render(request, "partials/rooms_rows.html",
+                  {"rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 # --- Phase 5: analytics (5.4/5.5), captured errors (5.3), shadow compare (5.6)

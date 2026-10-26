@@ -12,27 +12,30 @@
 <div class="card mb-4">
   {% if can_write %}
   <h3 class="font-medium mb-2">Add Window</h3>
-  <form id="window-form" hx-post="{% url 'ui:windows' %}" hx-swap="outerHTML" hx-target="#windows-grid">
+  <form id="window-form" hx-post="{% url 'ui:windows' %}" hx-swap="innerHTML" hx-target="#windows-grid">
     <div class="grid grid-cols-5 gap-4 mb-4">
       <div>
-        <label class="form-label">Room ID</label>
-        <input aria-label="Room ID" class="form-input" required>
+        <label class="form-label" for="window-room">Room</label>
+        <select id="window-room" name="room_id" aria-label="Room" class="form-input" required>
+          {% for room in rooms %}<option value="{{ room.code }}">{{ room.code }}</option>{% endfor %}
+        </select>
       </div>
       <div>
-        <label class="form-label">Days (e.g. MWF)</label>
-        <input aria-label="Days, for example MWF" class="form-input" required>
+        <label class="form-label" for="window-days">Days (e.g. Mon|Wed|Fri)</label>
+        <input id="window-days" name="days" aria-label="Days, for example MWF" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Start</label>
-        <input aria-label="Window start time" type="time" class="form-input" required>
+        <label class="form-label" for="window-start">Start</label>
+        <input id="window-start" name="start" aria-label="Window start time" type="time" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">End</label>
-        <input aria-label="Window end time" type="time" class="form-input" required>
+        <label class="form-label" for="window-end">End</label>
+        <input id="window-end" name="end" aria-label="Window end time" type="time" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Applies To</label>
-        <input aria-label="Applies to group" class="form-input" placeholder="freshers|seniors|all">
+        <label class="form-label" for="window-applies-to">Applies To</label>
+        <input id="window-applies-to" name="applies_to" aria-label="Applies to group" class="form-input"
+               placeholder="MOCK:freshers">
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Add Window</button>

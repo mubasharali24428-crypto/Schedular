@@ -14,3 +14,27 @@ def grid_rows(grid):
     for row in rows.values():
         row["blocks"].sort(key=lambda block: block["day"])
     return [rows[key] for key in sorted(rows)]
+
+
+@register.filter
+def day_labels(value):
+    """[0, 2, 4] -> 'Mon, Wed, Fri' — tables must not print raw integers.
+
+    Kept here rather than importing services.day_name: this module is loaded by
+    every template, and presentation names belong next to the template that uses
+    them. Unparsable entries are dropped, never guessed (same rule as services).
+    """
+    names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    try:
+        items = list(value or [])
+    except TypeError:
+        return value
+    out = [names[int(str(item).strip())] for item in items
+           if str(item).strip().isdigit() and 0 <= int(str(item).strip()) <= 6]
+    return ", ".join(out) or "—"
+
+
+@register.filter
+def held_count(row):
+    """How many courses one teacher is qualified for (skills summary grid)."""
+    return sum(1 for skill in (row.get("skills") or []) if skill.get("held"))

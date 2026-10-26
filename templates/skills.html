@@ -2,6 +2,7 @@
 {% block title %}Skills — Scheduler{% endblock %}
 
 {% block content %}
+{% load timetable %}
 <h1 class="text-2xl font-bold text-gray-900 mb-6">Teacher qualifications (3.1)</h1>
 
 <div class="card mb-4">
@@ -40,29 +41,22 @@
   <div class="table-scroll">
   <table class="table text-sm">
     <thead>
-      <tr><th>Teacher</th>{% for course in courses %}<th class="text-xs">{{ course|truncatechars:14 }}</th>{% endfor %}</tr>
+      <tr><th scope="col">Teacher</th><th scope="col">Courses in scope</th><th scope="col">Qualified for</th><th scope="col">Actions</th></tr>
     </thead>
     <tbody>
       {% for row in matrix %}
       <tr>
         <td>{{ row.teacher }}</td>
-        {% for skill in row.skills %}
+        <td>{{ row.skills|length }}</td>
+        <td>{{ row|held_count }}</td>
         <td>
-          {% if can_write %}
-          <form method="post" action="{% url 'ui:skills_page' %}" class="inline">
-            {% csrf_token %}
-            <input type="hidden" name="teacher" value="{{ row.teacher }}">
-            <input type="hidden" name="course" value="{{ skill.course }}">
-            <input type="hidden" name="action" value="{% if skill.held %}off{% else %}on{% endif %}">
-            <button type="submit" class="btn btn-outline text-xs" title="{% if skill.held %}Remove{% else %}Grant{% endif %} {{ skill.course }}">
-              {% if skill.held %}✓{% else %}—{% endif %}
-            </button>
-          </form>
-          {% else %}
-          {% if skill.held %}✓{% else %}—{% endif %}
-          {% endif %}
+          <button class="link-btn text-xs" hx-get="{% url 'ui:teacher_skills' row.teacher %}"
+                  hx-target="#skill-editor-{{ forloop.counter }}" hx-swap="innerHTML"
+                  aria-label="Edit qualifications for {{ row.teacher }}">Edit</button>
         </td>
-        {% endfor %}
+      </tr>
+      <tr>
+        <td colspan="4"><div id="skill-editor-{{ forloop.counter }}"></div></td>
       </tr>
       {% endfor %}
     </tbody>
