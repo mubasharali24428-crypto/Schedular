@@ -95,7 +95,7 @@
 ## Handoff Notes
 
 - 2026-10-26 (CI-green follow-up) — cross-lane; no model or migration change.
-  - Fixed the two CI failures from `b5a292d`: `requirements-dev.txt` added to the repo-hygiene root allowlist; `test_docs_pins` stale-claim check made digit-bounded so `1,8xx` counts no longer trip the bare `824 passed` pin (counts rewritten with a separator).
+  - Fixed the two CI failures from `b5a292d`: `requirements-dev.txt` added to the repo-hygiene root allowlist; `test_docs_pins` stale-claim check made digit-bounded so `1,8xx` counts no longer trip the retired bare-count pin (counts rewritten with a separator).
   - CI `on.push.branches` now includes `r0-secure-baseline`, so a branch push triggers the suite instead of a manual dispatch.
   - `required_room_type` constrained to theory/lab/empty in `rules_api.validate_session`, enforced via create/update service and the write API; matches the solver (which has no meeting placement) and the importer.
   - `build_weekgrid` renders room display names (fallback to code); wired through every grid/reschedule view; the repair room picker shows names.
