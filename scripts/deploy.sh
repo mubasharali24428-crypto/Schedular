@@ -75,15 +75,21 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-# WAL-safe, integrity-verified backup via the SQLite online backup API —
-# scripts/backup.sh. The old `cp db.sqlite3` here was a plain file copy of a
-# live database: with a writer running it copies the main file only and leaves
-# committed-but-uncheckpointed WAL pages behind, so the "backup" can be missing
-# the last transactions or fail to open. scripts/backup.sh also verifies the
-# result and prints the off-box-copy status (docs/backups.md).
-echo "== backup current DB (scripts/backup.sh — WAL-safe, verified) =="
-BACKUP_LABEL="pre-deploy $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
-  bash scripts/backup.sh
+# WAL-safe, integrity-verified backup — scripts/backup.sh on SQLite, and on
+# Postgres the same stages via scripts/backup_pg.sh (pg_dump -Fc + restore-
+# verify). The old `cp db.sqlite3` here was a plain file copy of a live
+# database: with a writer running it copies the main file only and leaves
+# committed-but-uncheckpointed WAL pages behind, so the "backup" can be
+# missing the last transactions or fail to open. Both scripts verify the
+# result and print the off-box-copy status (docs/backups.md).
+echo "== backup current DB (engine-appropriate backup script — verified) =="
+if [ -n "${DATABASE_URL:-}" ]; then
+  BACKUP_LABEL="pre-deploy $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+    bash scripts/backup_pg.sh
+else
+  BACKUP_LABEL="pre-deploy $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+    bash scripts/backup.sh
+fi
 
 echo "== update code =="
 git pull

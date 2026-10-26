@@ -39,6 +39,32 @@ logged-in `admin`/`hod` session and a CSRF token. Failures return `{success:fals
 request_id}`; the exception text is in the server log under that id. There is no token or
 `X-API-Key` path, and no async mode. Proposals are advisory; approving one applies nothing.
 
+## Phase 5/6 additions (2026-10-25)
+
+Operator-issued hashed API tokens accept `read` and `write` scopes. The legacy
+`SCHED_API_TOKEN` remains read-only. Each authenticated token request counts
+toward `ApiToken.request_count`; the per-token sliding window defaults to
+120 requests per 60 seconds, configurable through `SCHED_API_RATE_LIMIT` and
+`SCHED_API_RATE_WINDOW`. Requests above the limit return 429. Cache outages
+fail open. Token-bound users must retain an active write role for entity writes;
+bound department operators retain their department visibility.
+
+Paginated reads: `GET /api/v2/versions` and
+`GET /api/v2/versions/{semester}/{department}/assignments`, returning
+`{items: [...], count: N}` with the existing version/assignment row fields.
+
+New write-scoped endpoints:
+
+- `POST /api/v2/sessions`, `PATCH /api/v2/sessions/{code}`
+- `POST /api/v2/rooms`, `PATCH /api/v2/rooms/{code}`
+- `POST /api/v2/requests`, `POST /api/v2/requests/{pk}/decide?action=approved|rejected`
+
+Validation errors return 400; missing or hidden entities return 404. Request
+decisions require a token bound to an authorized operator. Session creation
+is atomic, and published session/room metadata edits refuse until archived.
+These are create/update/decision surfaces, not full entity CRUD: entity
+read/delete endpoints and their retention policy have not been implemented.
+
 ## Versioning
 
 Additive changes need no version bump; breaking changes ship a new major

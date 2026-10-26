@@ -13,9 +13,12 @@ from django.views.decorators.http import require_POST
 
 from ai.tool_executor import execute_tool
 from ai.proposal_manager import (
+    Proposal,
     review_proposal,
     ProposalStatus
 )
+from scheduler import services as domain_services
+from scheduler.ai_scope import ensure_visible_sessions, scope_advanced_call
 from scheduler.models import LLMCredential
 from scheduler.services import decrypt_llm_key
 from ai.providers import complete, ProviderConfig
@@ -75,6 +78,28 @@ def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
         }, status=400)
     
     try:
+        # Scope check before any provider call: a HOD may not reason about
+        # another department's session ids through this legacy endpoint.
+        try:
+            ensure_visible_sessions(request.user, tool_args)
+        except domain_services.DomainError as exc:
+            return JsonResponse({"success": False, "error": "; ".join(exc.errors)},
+                                status=403)
+
+        # Real caller context: the profile's department and an explicit or
+        # published semester. Never manufactures "Unknown"/"Fall 2024".
+        from scheduler.models_version import AppUser, TimetableVersion
+        from scheduler.security import role_of
+
+        semester = (data.get("semester") or "").strip()
+        if not semester:
+            scope = domain_services.department_scope(request.user)
+            versions = TimetableVersion.objects.filter(state="published")
+            if scope is not None:
+                versions = versions.filter(department=scope) if scope else versions.none()
+            latest = versions.order_by("-id").first()
+            semester = latest.semester if latest else ""
+
         # Execute the tool
         result = execute_tool(
             tool_name=tool_name,
@@ -82,8 +107,9 @@ def execute_tool_handler(request: HttpRequest, data: Dict) -> JsonResponse:
             user_context={
                 "user_id": request.user.id,
                 "username": request.user.username,
-                "department": getattr(request.user, 'department', 'Unknown'),
-                "semester": getattr(request.user, 'semester', 'Fall 2024'),
+                "role": role_of(request.user),
+                "department": AppUser.department_of(request.user),
+                "semester": semester,
             }
         )
         
@@ -118,6 +144,12 @@ def execute_advanced_tool_handler(request: HttpRequest, data: Dict) -> JsonRespo
     try:
         from ai import advanced_scheduling as adv
 
+        try:
+            tool_args = scope_advanced_call(request.user, tool_name, tool_args)
+        except domain_services.DomainError as exc:
+            return JsonResponse({"success": False, "error": "; ".join(exc.errors)},
+                                status=403)
+
         validation = adv.validate_advanced_tool_call(tool_name, tool_args)
         if not validation["ok"]:
             return JsonResponse({
@@ -151,48 +183,67 @@ def list_advanced_tools_handler() -> JsonResponse:
 
 
 def review_proposal_handler(request: HttpRequest, data: Dict) -> JsonResponse:
-    """Review and approve/reject an AI proposal."""
+    """Review and approve/reject an AI proposal.
+
+    The decision lives in its own ``decision`` field. The old handler read the
+    same ``action`` field the dispatcher matches on, which made this branch
+    impossible to reach: the dispatcher only selected it for
+    ``action == "review_proposal"`` and the handler then rejected that value.
+    """
     proposal_id = data.get("proposal_id")
-    action = data.get("action")  # "approve" or "reject"
+    decision = (data.get("decision") or "").strip()
     comments = data.get("comments", "")
-    
-    if not proposal_id or not action:
+
+    if not proposal_id or not decision:
         return JsonResponse({
             "success": False,
-            "error": "proposal_id and action are required"
+            "error": "proposal_id and decision are required"
         }, status=400)
-    
+
+    if decision not in ("approve", "reject"):
+        return JsonResponse({
+            "success": False,
+            "error": f"Invalid decision: {decision}; expected approve or reject"
+        }, status=400)
+
     try:
-        if action == "approve":
-            new_status = ProposalStatus.APPROVED
-        elif action == "reject":
-            new_status = ProposalStatus.REJECTED
-        else:
-            return JsonResponse({
-                "success": False,
-                "error": f"Invalid action: {action}"
-            }, status=400)
-        
+        proposal = Proposal.objects.filter(pk=proposal_id).first()
+    except (TypeError, ValueError):
+        return JsonResponse({"success": False, "error": "Invalid proposal_id"}, status=400)
+    if proposal is None:
+        return JsonResponse({"success": False, "error": "Proposal not found"}, status=404)
+    # Ownership: a proposal records what its requester asked the model to do.
+    # Another writer may not approve it on their behalf; only a superuser may.
+    if proposal.user_id != request.user.id and not request.user.is_superuser:
+        return JsonResponse({
+            "success": False,
+            "error": "You can only review your own proposals"
+        }, status=403)
+
+    try:
+        new_status = (ProposalStatus.APPROVED if decision == "approve"
+                      else ProposalStatus.REJECTED)
         proposal = review_proposal(
             proposal_id=proposal_id,
             reviewer_id=request.user.id,
             status=new_status,
             comments=comments
         )
-        
-        return JsonResponse({
-            "success": True,
-            "message": f"Proposal {proposal_id} {action}d successfully",
-            "proposal": {
-                "id": proposal.id,
-                "status": proposal.status,
-                "execution_result": proposal.execution_result,
-                "execution_errors": proposal.execution_errors,
-            }
-        })
-        
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
     except Exception:
         return server_error("Failed to review proposal")
+
+    return JsonResponse({
+        "success": True,
+        "message": f"Proposal {proposal_id} {decision}d successfully",
+        "proposal": {
+            "id": proposal.id,
+            "status": proposal.status,
+            "execution_result": proposal.execution_result,
+            "execution_errors": proposal.execution_errors,
+        }
+    })
 def chat_handler(request: HttpRequest, data: Dict) -> JsonResponse:
     """Handle AI chat requests."""
     question = data.get("question", "")

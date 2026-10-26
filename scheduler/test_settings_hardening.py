@@ -125,7 +125,10 @@ def test_unwritable_log_dir_drops_the_file_handler_and_still_logs_to_console():
     assert "file" not in cfg["handlers"]
     assert cfg["handlers"]["console"]["formatter"] == "json"
     assert cfg["root"]["handlers"] == ["console"]
-    assert cfg["loggers"]["django.request"]["handlers"] == ["console"]
+    # 5.3: error capture rides with the base handlers wherever they go, and
+    # never enters root (only the app's error-class loggers carry it).
+    assert cfg["loggers"]["django.request"]["handlers"] == ["console", "error_report"]
+    assert "error_report" not in cfg["root"]["handlers"]
 
 
 def test_file_handler_can_be_switched_off_by_env(tmp_path):
@@ -140,14 +143,15 @@ def test_mail_admins_is_gated_on_debug_zero_admins_and_the_env_switch():
     assert on["handlers"]["mail_admins"]["class"] == "django.utils.log.AdminEmailHandler"
     assert on["handlers"]["mail_admins"]["filters"] == ["request_id", "require_debug_false"]
     assert on["handlers"]["mail_admins"]["level"] == "ERROR"
-    # only the error-class loggers mail; access lines must not
-    assert on["loggers"]["django.request"]["handlers"][-1] == "mail_admins"
-    assert on["loggers"]["django.security"]["handlers"][-1] == "mail_admins"
+    # only the error-class loggers mail; access lines must not (the trailing
+    # handler since 5.3 is the error capturer, so membership is the claim)
+    assert "mail_admins" in on["loggers"]["django.request"]["handlers"]
+    assert "mail_admins" in on["loggers"]["django.security"]["handlers"]
     assert "mail_admins" not in on["loggers"]["django.server"]["handlers"]
 
     off = live._build_logging("/tmp", "INFO", 1024, 1, mail_enabled=False)
     assert "mail_admins" not in off["handlers"]
-    assert off["loggers"]["django.request"]["handlers"] == ["console"]
+    assert off["loggers"]["django.request"]["handlers"] == ["console", "error_report"]
 
 
 def test_admins_mail_is_silent_when_django_admins_is_unset():

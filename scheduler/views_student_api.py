@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from scheduler.models import Student, StudentEnrollment
+from scheduler.student_identity import linked_student
 from scheduler.models_version import AppUser
 from scheduler.student_timetable import student_timetable_data
 from django.urls import path
@@ -45,23 +46,14 @@ def student_timetable_api(request: HttpRequest, student_id: int = None) -> JsonR
     if student_id:
         student = get_object_or_404(Student, id=student_id)
     else:
-        # Try to find student by user's erp_id or name
-        user = request.user
-        student = None
-        
-        if hasattr(user, 'app_profile') and user.app_profile.erp_id:
-            student = Student.objects.filter(erp_id=user.app_profile.erp_id).first()
-        
-        if not student:
-            student = Student.objects.filter(
-                Q(name__iexact=user.get_full_name()) |
-                Q(name__iexact=user.username)
-            ).first()
-        
+        # 5.8: explicit bindings only (approved link or operator-set ERP id);
+        # the name__iexact fallback is removed.
+        student = linked_student(request.user)
+
         if not student:
             return JsonResponse({
                 "success": False,
-                "error": "No student record found"
+                "error": "No student record is linked to this account"
             }, status=404)
     
     if not AppUser.can_view_student(request.user, student):

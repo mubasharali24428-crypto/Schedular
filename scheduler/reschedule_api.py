@@ -132,7 +132,8 @@ def apply(events: list, created_by: str = "admin", substitutes: dict | None = No
                     f"extra class session code {session.code!r} already exists; reload before retrying"
                 ) from None
         draft = TimetableVersion.objects.create(
-            semester=version.semester, department=version.department, state="draft"
+            semester=version.semester, department=version.department, state="draft",
+            engine=version.engine, weights=version.weights,
         )
         store_assignments(draft, plan["assignments"])
         _record_disruption_events(draft, events, plan, created_by)

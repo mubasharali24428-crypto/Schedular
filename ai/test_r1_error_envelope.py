@@ -48,11 +48,19 @@ def test_assistant_view_actions(admin_client, payload, patch_target):
 
 
 def test_review_handler(admin_client):
+    from ai.proposal_manager import Proposal
+    from django.utils import timezone
+    from datetime import timedelta
     from scheduler import views_ai
+    reviewer = get_user_model().objects.get(username="r15-admin")
+    proposal = Proposal.objects.create(
+        tool_name="propose_move", tool_args={}, ai_result={}, execution_time=0,
+        user_id=reviewer.pk, expires_at=timezone.now() + timedelta(hours=1))
     rf = RequestFactory().post("/")
-    rf.user = get_user_model().objects.get(username="r15-admin")
+    rf.user = reviewer
     with mock.patch.object(views_ai, "review_proposal", _boom):
-        _assert_envelope(views_ai.review_proposal_handler(rf, {"proposal_id": 1, "action": "approve"}))
+        _assert_envelope(views_ai.review_proposal_handler(
+            rf, {"proposal_id": proposal.pk, "decision": "approve"}))
 
 
 def test_chat_handler(admin_client):

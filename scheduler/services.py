@@ -52,10 +52,13 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings as dj_settings
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from ai.netguard import UrlNotAllowed, validate_url  # outbound URL policy (fix #33)
@@ -89,7 +92,7 @@ from scheduler.models_assignments import (
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import apply as _reschedule_apply
 from scheduler.rules_api import validate_session, validate_window
-from scheduler.security import audit_context, role_of
+from scheduler.security import WRITE_ROLES, audit_context, role_of
 
 DAY_LETTERS = {"M": 0, "T": 1, "W": 2, "TH": 3, "F": 4, "S": 5, "SU": 6}
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -289,7 +292,11 @@ def visible_requests(user) -> list:
     rather than assuming it. Cost is one predicate call per queued row, which is the
     honest price of a single authority on a teacher's queue.
     """
-    queryset = ChangeRequest.objects.all().order_by("-id")
+    # 6.5: a swap without counterpart consent is a private proposal, not a
+    # queue item — it stays out of every queue (admin's included) until
+    # services.consent_swap stamps it into the workflow.
+    queryset = (ChangeRequest.objects.all().order_by("-id")
+                .exclude(kind="swap", counterpart_consent_at__isnull=True))
     if role_of(user) == "admin":
         return list(queryset)
     return [change for change in queryset if AppUser.can_view_request(user, change)]
@@ -304,6 +311,8 @@ def visible_change_request(user, pk):
     """
     change = ChangeRequest.objects.filter(pk=pk).first()
     if change is None:
+        return None
+    if change.kind == "swap" and change.counterpart_consent_at is None:
         return None
     if not AppUser.can_view_request(user, change):
         audit("authz_denied", "ChangeRequest", pk, "not visible to this caller")
@@ -538,11 +547,8 @@ def labelled(applies_to: str) -> str:
 
 def minutes(hhmm):
     """'HH:MM' -> minutes past midnight, or None when it is not a time."""
-    try:
-        hours, mins = (int(part) for part in str(hhmm).split(":"))
-        return hours * 60 + mins
-    except (AttributeError, TypeError, ValueError):
-        return None
+    from scheduler.timeslots import parse_hhmm
+    return parse_hhmm(hhmm)
 
 
 def create_room_window(*, room_code, days, start, end, applies_to="") -> RoomWindow:
@@ -659,7 +665,8 @@ def decide_change_request(user, pk, status: str):
     if change is None:
         raise NotVisible(pk)
     change.status = status
-    change.save(update_fields=["status"])
+    change.decided_at = timezone.now()  # 5.5: time-to-decision needs the landing time
+    change.save(update_fields=["status", "decided_at"])
     audit("approve" if status == "approved" else "reject", "ChangeRequest", change.pk, change.teacher)
     add_change_request_comment(user, change, f"Request {status}.", system=True)
     recipients = [recipient for recipient in users_for_teacher(change.teacher)
@@ -891,6 +898,13 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
     previous_pk = None  # the superseded predecessor, for the 2.3 diff on commit
     try:
         with transaction.atomic():
+            # 5.1: the term advisory lock FIRST (Postgres), so concurrent
+            # publishes for this term serialize at the door and the loser
+            # waits, re-reads, and takes the replay/refusal path below — the
+            # unique index stays as the backstop, not the mechanism. No-op on
+            # SQLite (dblocks.py carries the vendor matrix).
+            from scheduler.dblocks import term_lock
+            term_lock(version.semester, version.department)
             # Re-read under the lock so the state write targets the row we locked,
             # not the copy fetched before the (unbounded) solve above.
             version = TimetableVersion.objects.select_for_update().get(pk=version.pk)
@@ -1675,10 +1689,11 @@ def save_import_template(kind: str, name: str, mapping: dict, user=None) -> "obj
 # --- 4.5 student clash detection ------------------------------------------------
 
 def _minutes(value: str) -> int | None:
-    parts = (value or "").split(":")
-    if len(parts) != 2 or not all(p.isdigit() for p in parts):
-        return None
-    return int(parts[0]) * 60 + int(parts[1])
+    """5.7: the canonical parse (scheduler.timeslots), kept under the local
+    name the clash code already used."""
+    from scheduler.timeslots import parse_hhmm
+
+    return parse_hhmm(value)
 
 
 def enrollment_clashes(student, session_code: str, *, extra_session_codes=(),
@@ -1843,6 +1858,508 @@ def create_llm_credential(*, user, label, model, api_key, provider="openai",
 def delete_llm_credential(user, pk) -> int:
     """Delete one of `user`'s credentials. Scoped by owner, never by pk alone."""
     return LLMCredential.objects.filter(user=user, pk=pk).delete()[0]
+
+
+def save_assistant_exchange(user, conversation, question, answer, *, context_note=""):
+    """Persist only successful exchanges; never accept a foreign thread.
+
+    `context_note` is the human-readable description of a schedule snapshot the
+    caller explicitly attached. It is stored as a `system` message so the
+    transcript records what the model was shown, and it is included in later
+    bounded history like any other message.
+    """
+    from scheduler.models_ai_conversation import Conversation, ConversationMessage
+    from scheduler.security import role_of, WRITE_ROLES
+
+    if not user.is_authenticated or role_of(user) not in WRITE_ROLES:
+        raise DomainError(["Assistant access requires a scheduling administrator."])
+    with transaction.atomic():
+        if conversation is None:
+            conversation = Conversation.objects.create(user=user, title=question[:200])
+        else:
+            conversation = Conversation.objects.select_for_update().filter(
+                pk=conversation.pk, user=user, archived=False).first()
+            if conversation is None:
+                raise DomainError(["Conversation is unavailable."])
+        if context_note:
+            ConversationMessage.objects.create(
+                conversation=conversation, role="system",
+                content=context_note[:2000], tool_name="schedule_snapshot")
+        ConversationMessage.objects.create(conversation=conversation, role="user", content=question)
+        ConversationMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+        conversation.save(update_fields=["updated_at"])
+    return conversation
+
+
+# --- assistant workspace: thread lifecycle + a read-only schedule snapshot ----
+# Every write is owner-scoped and audited here, so the view stays parse -> call ->
+# redirect and a future plugin gets the same rules without HTTP.
+
+def _owned_conversation(user, pk):
+    from scheduler.models_ai_conversation import Conversation
+
+    if not getattr(user, "is_authenticated", False):
+        raise DomainError(["Sign in to manage conversations."])
+    conversation = Conversation.objects.filter(pk=pk, user=user, archived=False).first()
+    if conversation is None:
+        raise DomainError(["Conversation not found."])
+    return conversation
+
+
+def rename_conversation(user, pk, title: str):
+    """Rename one of the caller's active threads (1-200 characters)."""
+    conversation = _owned_conversation(user, pk)
+    title = (title or "").strip()
+    if not title:
+        raise DomainError(["Conversation title is required."])
+    if len(title) > 200:
+        raise DomainError(["Conversation title must be 200 characters or fewer."])
+    conversation.title = title
+    conversation.save(update_fields=["title", "updated_at"])
+    audit("update", "Conversation", conversation.pk, "renamed")
+    return conversation
+
+
+def archive_conversation(user, pk):
+    """Hide a thread from the assistant's recent list without deleting it."""
+    conversation = _owned_conversation(user, pk)
+    conversation.archived = True
+    conversation.save(update_fields=["archived", "updated_at"])
+    audit("archive", "Conversation", conversation.pk, "archived")
+    return conversation
+
+
+def delete_conversation(user, pk):
+    """Delete one of the caller's threads; messages cascade."""
+    conversation = _owned_conversation(user, pk)
+    conversation_id = conversation.pk
+    conversation.delete()
+    audit("delete", "Conversation", conversation_id, "deleted")
+    return conversation_id
+
+
+def assistant_snapshot(user, *, now=None) -> str:
+    """A bounded, department-scoped, READ-ONLY description of the workspace.
+
+    This is what an assistant may see when the caller explicitly attaches a
+    snapshot: the published version label, today's placements for sessions the
+    caller can read, and the pending request count. It is deliberately text, not
+    a tool: no mutation path exists from model output back into the timetable.
+
+    Student names never appear; only section codes and the session/room data the
+    caller can already see in the UI. Returns a plain string, capped at 4,000
+    characters so a pathological week cannot inflate the provider request.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return "No schedule snapshot is available."
+
+    scope = department_scope(user)
+    published = None
+    if scope != "":
+        query = TimetableVersion.objects.filter(state="published")
+        if scope is not None:
+            query = query.filter(department=scope)
+        published = query.order_by("-id").first()
+
+    moment = now or timezone.localtime()
+    today = moment.weekday()
+    lines = [f"Snapshot generated {moment:%Y-%m-%d %H:%M} ({DAY_NAMES[today]})."]
+    if published is None:
+        lines.append("Published timetable: none for the sessions you can read.")
+    else:
+        lines.append(
+            f"Published timetable: {published.semester}/{published.department} "
+            f"(last updated {timezone.localtime(published.updated_at):%Y-%m-%d %H:%M})."
+        )
+        sessions = {s.code: s for s in visible_sessions(user)}
+        rows = [a for a in published.assignments.filter(day=today).order_by("start")
+                if a.session_id in sessions]
+        if rows:
+            lines.append(f"Today ({DAY_NAMES[today]}):")
+            for row in rows[:20]:
+                session = sessions[row.session_id]
+                sections = ", ".join(session.section_ids or []) or "unmapped"
+                substitute = f"; substitute {row.substitute_teacher}" if row.substitute_teacher else ""
+                lines.append(
+                    f"- {row.start}-{row.end} {session.code} {session.course} "
+                    f"in {row.room_id} (sections {sections}{substitute})"
+                )
+        else:
+            lines.append(f"Today ({DAY_NAMES[today]}): no placed sessions.")
+
+    pending = [row for row in visible_requests(user) if row.status == "pending"]
+    lines.append(f"Pending change requests visible to you: {len(pending)}.")
+    for row in pending[:3]:
+        lines.append(f"- {row.teacher}: {row.reason[:80] or 'no reason given'}")
+
+    drafts = TimetableVersion.objects.filter(state="draft")
+    if scope is not None:
+        drafts = drafts.filter(department=scope) if scope else drafts.none()
+    if published is not None and drafts.filter(updated_at__gt=published.updated_at).exists():
+        lines.append("A draft has changed since the published version.")
+
+    return "\n".join(lines)[:4000]
+
+
+# --- settings: webhook endpoints ---------------------------------------------
+
+def save_webhook_endpoint(actor, *, label: str, url: str, secret: str = "",
+                          active: bool = True, pk=None):
+    """Create/update one webhook subscriber (superuser only).
+
+    The URL is outbound and user-supplied, so it goes through the same public
+    HTTPS policy as a BYOK base URL (`ai.netguard`) — an endpoint that points at
+    loopback, a private range or the cloud metadata address is refused before it
+    is ever stored, not on the first delivery attempt.
+    """
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can manage webhook endpoints."])
+    label = (label or "").strip()
+    url = (url or "").strip()
+    secret = (secret or "").strip()
+    errors = []
+    if not label:
+        errors.append("Webhook label is required.")
+    elif len(label) > 100:
+        errors.append("Webhook label must be 100 characters or fewer.")
+    if not url:
+        errors.append("Webhook URL is required.")
+    else:
+        try:
+            url = validate_url(url)
+        except UrlNotAllowed as exc:
+            errors.append(f"Webhook URL not allowed — {exc}")
+    if errors:
+        raise DomainError(errors)
+
+    endpoint = WebhookEndpoint.objects.filter(pk=pk).first() if pk is not None else None
+    if pk is not None and endpoint is None:
+        raise DomainError(["Webhook endpoint not found."])
+    if endpoint is None:
+        endpoint = WebhookEndpoint(label=label, url=url, active=bool(active))
+    else:
+        endpoint.label = label
+        endpoint.url = url
+        endpoint.active = bool(active)
+    if secret:
+        try:
+            endpoint.set_secret(secret)
+        except crypto.CredentialCryptoError as exc:
+            raise DomainError([f"Secret not stored: {exc}"]) from None
+    endpoint.save()
+    audit("update" if pk is not None else "create", "WebhookEndpoint", endpoint.pk,
+          f"{label} active={bool(active)}")
+    return endpoint
+
+
+def delete_webhook_endpoint(actor, pk):
+    """Remove one webhook subscriber (superuser only). Delivery history stays."""
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can manage webhook endpoints."])
+    endpoint = WebhookEndpoint.objects.filter(pk=pk).first()
+    if endpoint is None:
+        raise DomainError(["Webhook endpoint not found."])
+    label = endpoint.label
+    endpoint.delete()
+    audit("delete", "WebhookEndpoint", pk, label)
+    return pk
+
+
+# --- settings: account creation ----------------------------------------------
+
+def create_account(actor, *, username: str, name: str, email: str, department: str,
+                   role: str, password: str):
+    """Create a normal account with a password the administrator sets once.
+
+    Superuser only. There is no email-delivery dependency in this path: the
+    administrator hands the password over out-of-band and the user can change it
+    from Settings. Role is written to both AppUser and the Django group.
+    """
+    from django.contrib.auth.password_validation import validate_password
+    from django.contrib.auth.validators import UnicodeUsernameValidator
+
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can create accounts."])
+    username = (username or "").strip()
+    name = (name or "").strip()
+    email = (email or "").strip()
+    department = (department or "").strip()
+    role = (role or "teacher").strip()
+    errors = []
+    if not username:
+        errors.append("Username is required.")
+    elif User.objects.filter(username=username).exists():
+        errors.append(f"Username {username!r} is already taken.")
+    elif len(username) > 150:
+        errors.append("Username must be 150 characters or fewer.")
+    else:
+        try:
+            UnicodeUsernameValidator()(username)
+        except DjangoValidationError as exc:
+            errors.extend(exc.messages)
+    if not name:
+        errors.append("Display name is required.")
+    elif len(name) > 128:
+        errors.append("Display name must be 128 characters or fewer.")
+    if email:
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            errors.append("Enter a valid email address.")
+    if role not in PERSON_ROLES:
+        errors.append("Choose admin, hod or teacher.")
+    if department and department not in known_department_codes():
+        errors.append(f"Unknown department {department!r}; pick a code that exists in Sections.")
+    if not password:
+        errors.append("A password is required.")
+    else:
+        try:
+            validate_password(password, user=User(username=username, email=email))
+        except DjangoValidationError as exc:
+            errors.extend(exc.messages)
+    if errors:
+        raise DomainError(errors)
+
+    with transaction.atomic():
+        account = User.objects.create_user(username=username, email=email, password=password)
+        profile = AppUser.for_user(account)
+        profile.name = name
+        profile.role = role
+        profile.department = department
+        profile.save(update_fields=["name", "role", "department"])
+        if role != "teacher":
+            group, _ = Group.objects.get_or_create(name=role)
+            account.groups.add(group)
+    audit("create", "AppUser", profile.pk, f"{username} role={role} department={department or '-'}")
+    return account
+
+
+# --- assistant: deterministic move proposals ---------------------------------
+
+def create_move_proposal(user, *, session_id: str, allow_day_move: bool = False,
+                         reason: str = ""):
+    """Build a validated same-day-first move proposal for ONE visible session.
+
+    This is the bridge from the assistant workspace into the reviewed change flow:
+    it runs the same pure proposal engine the tool lane uses, stores a
+    `pending_review` Proposal, and never touches the timetable. Applying a move
+    still happens in Reschedule, which publishes a NEW draft (D2).
+    """
+    from ai.proposal_manager import Proposal, ProposalStatus
+    from ai.proposals import propose_move
+
+    if not getattr(user, "is_authenticated", False):
+        raise DomainError(["Sign in to propose a change."])
+    department = department_scope(user)
+    if department == "":
+        raise DomainError(["No department is assigned to your account."])
+    session_id = (session_id or "").strip()
+    visible = visible_sessions(user)
+    session = visible.filter(code=session_id).first()
+    if session is None:
+        raise DomainError(["That session is not available to you."])
+
+    versions = TimetableVersion.objects.filter(state="published")
+    if department is not None:
+        versions = versions.filter(department=department)
+    published = versions.order_by("-id").first()
+    if published is None:
+        raise DomainError(["Publish a timetable before proposing a move."])
+
+    request = solver_request_from_db(department=department)
+    result = {
+        "assignments": [
+            {"session_id": row.session_id, "day": row.day, "start": row.start,
+             "end": row.end, "room_id": row.room_id, "part_index": row.part_index}
+            for row in published.assignments.all()
+        ],
+        "conflicts": [],
+        "score": 0,
+    }
+    reason = (reason or "").strip()[:500] or "requested from the assistant workspace"
+    outcome = propose_move(request, result, session_id=session_id,
+                           allow_day_move=bool(allow_day_move), reason=reason)
+    if not outcome.get("ok"):
+        raise DomainError(outcome.get("notes") or ["No free slot could be proposed."])
+
+    proposal = Proposal.objects.create(
+        tool_name="propose_move",
+        tool_args={"session_id": session_id, "allow_day_move": bool(allow_day_move),
+                   "reason": reason},
+        ai_result=outcome,
+        execution_time=0,
+        status=ProposalStatus.PENDING_REVIEW.value,
+        user_id=user.pk,
+        user_context={"user_id": user.pk, "username": user.get_username(),
+                      "department": department or "", "session_id": session_id},
+        expires_at=timezone.now() + timedelta(hours=24),
+    )
+    audit("create", "Proposal", proposal.pk, f"propose_move {session_id}")
+    return proposal, outcome
+
+
+def decide_proposal(user, pk, *, decision: str, comments: str = ""):
+    """Approve/reject an assistant proposal. Records the decision; applies nothing."""
+    from ai.proposal_manager import Proposal, ProposalStatus, review_proposal
+
+    proposal = Proposal.objects.filter(pk=pk).first()
+    if proposal is None:
+        raise DomainError(["Proposal not found."])
+    if proposal.user_id != getattr(user, "pk", None) and not getattr(user, "is_superuser", False):
+        raise DomainError(["You can only review your own proposals."])
+    if decision not in ("approve", "reject"):
+        raise DomainError(["Choose approve or reject."])
+    if not proposal.can_be_reviewed():
+        raise DomainError([f"This proposal is already {proposal.status.replace('_', ' ')}."])
+    status = ProposalStatus.APPROVED if decision == "approve" else ProposalStatus.REJECTED
+    try:
+        proposal = review_proposal(proposal_id=proposal.pk, reviewer_id=user.pk,
+                                   status=status, comments=(comments or "")[:2000])
+    except ValueError as exc:
+        raise DomainError([str(exc)]) from None
+    audit("approve" if decision == "approve" else "reject", "Proposal", proposal.pk,
+          f"propose_move {proposal.tool_args.get('session_id', '')}")
+    return proposal
+
+
+# --- settings: API token administration ---------------------------------------
+
+def mint_api_token(actor, *, label: str, scopes, expires_days: int | None = None):
+    """Mint one read/write API token for an integration caller (superuser only).
+
+    The plaintext is returned ONCE and never stored. A label collision is not an
+    error because callers may legitimately rotate with the same name; the old
+    row is revoked separately so both stay attributable in the audit trail.
+    """
+    from scheduler.models_token import ALL_SCOPES, ApiToken
+
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can mint or revoke API tokens."])
+    label = (label or "").strip()
+    errors = []
+    if not label:
+        errors.append("Token label is required.")
+    elif len(label) > 64:
+        errors.append("Token label must be 64 characters or fewer.")
+    chosen = [scope for scope in (scopes or ["read"]) if scope in ALL_SCOPES]
+    if not chosen:
+        errors.append("Choose at least one scope (read or write).")
+    if expires_days is not None:
+        if not isinstance(expires_days, int) or not 0 <= expires_days <= 3650:
+            errors.append("Expiry must be between 0 and 3650 days (0 = never).")
+    if errors:
+        raise DomainError(errors)
+    expires_at = (timezone.now() + timedelta(days=expires_days)
+                  if expires_days else None)
+    row, plaintext = ApiToken.generate(label=label, user=actor, scopes=chosen,
+                                       expires_at=expires_at)
+    audit("create", "ApiToken", row.pk, f"{label} scopes={','.join(chosen)}")
+    return row, plaintext
+
+
+def revoke_api_token(actor, pk):
+    """Revoke one token row (superuser only). Idempotent, never deletes."""
+    from scheduler.models_token import ApiToken
+
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can mint or revoke API tokens."])
+    row = ApiToken.objects.filter(pk=pk).first()
+    if row is None:
+        raise DomainError(["API token not found."])
+    row.revoke()
+    audit("revoke", "ApiToken", row.pk, row.label)
+    return row
+
+
+# --- settings: own profile + account administration ---------------------------
+
+def update_own_profile(user, *, name: str, email: str):
+    """Update the caller's own display name and notification email.
+
+    Department and role are authorization boundaries, not preferences: they are
+    read-only here and only a superuser can change them (`update_person`).
+    """
+    if not getattr(user, "is_authenticated", False):
+        raise DomainError(["Sign in to update your profile."])
+    name = (name or "").strip()
+    email = (email or "").strip()
+    errors = []
+    if not name:
+        errors.append("Display name is required.")
+    elif len(name) > 128:
+        errors.append("Display name must be 128 characters or fewer.")
+    if email:
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            errors.append("Enter a valid email address.")
+    if errors:
+        raise DomainError(errors)
+    with transaction.atomic():
+        profile = AppUser.for_user(user)
+        profile.name = name
+        profile.save(update_fields=["name"])
+        user.email = email
+        user.save(update_fields=["email"])
+    audit("update", "AppUser", profile.pk, "self profile updated")
+    return profile
+
+
+PERSON_ROLES = ("admin", "hod", "teacher")
+
+
+def update_person(actor, user_id, *, name: str, department: str, role: str,
+                  is_active: bool = True):
+    """Superuser-only role/department/active management for one account.
+
+    Role is written to BOTH places it is read from: `AppUser.role` (the teacher
+    roster) and the Django group that `role_of()` resolves for authorization.
+    Writing only one is how a person ends up shown as an HOD while still being
+    refused (or worse, allowed) as a teacher.
+    """
+    if not getattr(actor, "is_superuser", False):
+        raise DomainError(["Only a superuser can manage accounts."])
+    target = User.objects.filter(pk=user_id).first()
+    if target is None:
+        raise DomainError(["Account not found."])
+    if target.pk == actor.pk:
+        raise DomainError(["You cannot change your own role or department here."])
+
+    name = (name or "").strip()
+    department = (department or "").strip()
+    role = (role or "").strip()
+    errors = []
+    if not name:
+        errors.append("Display name is required.")
+    elif len(name) > 128:
+        errors.append("Display name must be 128 characters or fewer.")
+    if role not in PERSON_ROLES:
+        errors.append("Choose admin, hod or teacher.")
+    if target.is_superuser and role != "admin":
+        errors.append("A superuser always resolves to admin; create a normal account instead.")
+    if target.is_superuser and target.is_active != bool(is_active):
+        errors.append("A superuser account cannot be deactivated here.")
+    if department and department not in known_department_codes():
+        errors.append(f"Unknown department {department!r}; pick a code that exists in Sections.")
+    if errors:
+        raise DomainError(errors)
+
+    with transaction.atomic():
+        profile = AppUser.for_user(target)
+        profile.name = name
+        profile.role = role
+        profile.department = department
+        profile.save(update_fields=["name", "role", "department"])
+        target.groups.remove(*Group.objects.filter(name__in=("admin", "hod")))
+        if role != "teacher":
+            group, _ = Group.objects.get_or_create(name=role)
+            target.groups.add(group)
+        if target.is_active != bool(is_active):
+            target.is_active = bool(is_active)
+            target.save(update_fields=["is_active"])
+    audit("update", "AppUser", profile.pk,
+          f"role={role} department={department or '-'} active={bool(is_active)}")
+    return profile
 
 
 def decrypt_llm_key(credential) -> str:
@@ -2388,7 +2905,8 @@ def substitute_suggestions(events: list, plan: dict) -> list[dict]:
     return suggestions
 
 
-def set_version_weights(user, version: TimetableVersion, weights, *, expected_updated_at=None) -> dict:
+def set_version_weights(user, version: TimetableVersion, weights, *, expected_updated_at=None,
+                        engine=None) -> dict:
     """Validate and store a draft's weights profile (3.4). Audited.
 
     Fail-loud through solver.soft.validate_weights: a typo'd key reaching the
@@ -2397,6 +2915,8 @@ def set_version_weights(user, version: TimetableVersion, weights, *, expected_up
     """
     if version.state != "draft":
         raise DomainError([f"version {version.pk} is {version.state} — weights are editable on drafts only"])
+    if engine is not None and engine not in ("heuristic", "cpsat"):
+        raise DomainError(["engine must be heuristic or cpsat"])
     from solver.soft import validate_weights
     try:
         cleaned = validate_weights(weights or {})
@@ -2410,11 +2930,13 @@ def set_version_weights(user, version: TimetableVersion, weights, *, expected_up
         if expected_updated_at and current.updated_at.isoformat() != expected_updated_at:
             raise DomainError(["this draft changed; reload before saving weights"])
         current.weights = cleaned or None
-        current.save(update_fields=["weights"])
+        if engine is not None:
+            current.engine = engine
+        current.save(update_fields=["weights", "engine"])
         touch_assignment_versions([current.pk], using)
         audit("weights", "TimetableVersion", current.pk,
               f"profile set to {json.dumps(cleaned, sort_keys=True) if cleaned else 'default (null)'}")
-        version.refresh_from_db(fields=["weights", "updated_at"])
+        version.refresh_from_db(fields=["weights", "engine", "updated_at"])
     return cleaned
 
 
@@ -2562,7 +3084,8 @@ def _draft_row(version: TimetableVersion, session_id: str, part_index) -> Assign
     return query.first()
 
 
-def capacity_waste_report(version: TimetableVersion | None = None, *, top: int = 10) -> dict:
+def capacity_waste_report(version: TimetableVersion | None = None, *, top: int = 10,
+                          session_codes=None) -> dict:
     """Oversized-room waste for the dashboard heatmap (3.8).
 
     Waste = empty seats per assignment (room capacity minus the session's
@@ -2579,6 +3102,8 @@ def capacity_waste_report(version: TimetableVersion | None = None, *, top: int =
     rows = []
     total = 0
     for row in version.assignments.all():
+        if session_codes is not None and row.session_id not in session_codes:
+            continue
         waste = max(0, capacities.get(row.room_id, 0) - strengths.get(row.session_id, 0))
         total += waste
         rows.append({"session_id": row.session_id, "room_id": row.room_id,
@@ -2646,3 +3171,438 @@ def honor_rate(teacher: str, version: TimetableVersion | None = None) -> float |
                for window in avoid)
     )
     return round(100 * dodged / len(blocks))
+
+
+# --- 6.1: multi-term rollover ----------------------------------------------------
+
+@transaction.atomic
+def rollover_term(user, semester: str, department: str, new_semester: str,
+                  new_department: str | None = None) -> TimetableVersion:
+    """Copy last term's published layout into a new-term DRAFT.
+
+    The new draft ships with the predecessor's Assignment rows as its starting
+    grid (the draft-first pattern; a re-solve refreshes it), and — when Term
+    calendar rows exist for both labels — the term's dated events are cloned
+    into the new term with dates shifted by the terms' start-date delta, so
+    closures and one-time events move with the calendar. Publishing the draft
+    supersedes as usual; nothing here mutates the old term.
+    """
+    target_dept = new_department or department
+    if not new_semester or len(new_semester) > 16 or not target_dept or len(target_dept) > 32:
+        raise DomainError(["new semester (max 16) and department (max 32) are required"])
+    if semester == new_semester and target_dept == department:
+        raise DomainError(["rollover must target a different term"])
+    if user is not None and (not AppUser.can_view_department(user, department)
+                             or not AppUser.can_view_department(user, target_dept)):
+        raise NotVisible(department)
+    source = (TimetableVersion.objects.filter(semester=semester, department=department,
+                                              state="published").order_by("-pk").first())
+    if source is None:
+        raise DomainError([f"no published version for {semester}/{department} to roll over"])
+    if TimetableVersion.objects.filter(semester=new_semester, department=target_dept,
+                                       state="published").exists():
+        raise DomainError([f"{new_semester}/{target_dept} already has a published version "
+                           "(archive it before rolling into it)"])
+    draft = TimetableVersion.objects.create(semester=new_semester, department=target_dept,
+                                            state="draft", weights=source.weights,
+                                            engine=source.engine)
+    rows = [Assignment(version=draft, session_id=a.session_id, day=a.day, start=a.start,
+                       end=a.end, room_id=a.room_id, part_index=a.part_index,
+                       substitute_teacher=a.substitute_teacher)
+            for a in source.assignments.all()]
+    if rows:
+        Assignment.objects.bulk_create(rows)
+    shifted = _rollover_term_events(semester, new_semester)
+    audit("rollover_term", "TimetableVersion", draft.pk,
+          f"from {semester}/{department} ({len(rows)} blocks copied"
+          + (f", {shifted} term events date-shifted" if shifted else "") + ")")
+    return draft
+
+
+def _rollover_term_events(old_label: str, new_label: str) -> int:
+    """Clone the old term's TermEvents into the new Term, dates shifted by the
+    terms' start-date delta. 0 when either Term calendar row is missing."""
+    from scheduler.models_recurrence import Term, TermEvent
+
+    old_term = Term.objects.filter(
+        Q(name__iexact=old_label) | Q(code__iexact=old_label)).first()
+    new_term = Term.objects.filter(
+        Q(name__iexact=new_label) | Q(code__iexact=new_label)).first()
+    if old_term is None or new_term is None:
+        return 0
+    delta = new_term.start_date - old_term.start_date
+    created = 0
+    for event in old_term.events.all():
+        suffix = f"-r{new_term.pk}"
+        code = f"{event.code[:64-len(suffix)]}{suffix}"
+        if TermEvent.objects.filter(code=code).exists():
+            continue
+        TermEvent.objects.create(
+            term=new_term, code=code, title=event.title, kind=event.kind,
+            start_date=event.start_date + delta, end_date=event.end_date + delta,
+            all_day=event.all_day, start=event.start, end=event.end,
+            room=event.room, location=event.location, reason=event.reason)
+        created += 1
+    return created
+
+
+# --- 6.4: scoped blackout dates ---------------------------------------------------
+
+@transaction.atomic
+def create_blackout(user, *, scope_kind: str, scope_value: str, first_date, last_date,
+                    reason: str):
+    from scheduler.models_surface import BLACKOUT_SCOPES, Blackout
+
+    if scope_kind not in dict(BLACKOUT_SCOPES):
+        raise DomainError([f"unknown scope {scope_kind!r}"])
+    value = (scope_value or "").strip()
+    if scope_kind != "global" and not value:
+        raise DomainError([f"scope {scope_kind} needs a value (room code / type / dept)"])
+    if last_date < first_date:
+        raise DomainError(["last date is before first date"])
+    from scheduler.dblocks import term_lock
+    term_lock("surface", "reservations")
+    if scope_kind == "room" and not Room.objects.filter(code=value).exists():
+        raise DomainError(["unknown room for blackout"])
+    if scope_kind == "room_type" and value not in ("theory", "lab", "meeting"):
+        raise DomainError(["unknown room type for blackout"])
+    if user is not None and role_of(user) != "admin":
+        scope = department_scope(user)
+        room = Room.objects.filter(code=value).first() if scope_kind == "room" else None
+        if not scope or not ((scope_kind == "department" and value == scope)
+                             or (room is not None and room.home_dept == scope)):
+            raise DomainError(["department operators can close only their own department or rooms"])
+    blackout = Blackout.objects.create(
+        scope_kind=scope_kind, scope_value=value, first_date=first_date,
+        last_date=last_date, reason=(reason or "")[:200],
+        created_by=getattr(user, "username", "") or "system")
+    audit("blackout_create", "Blackout", blackout.pk,
+          f"{scope_kind}:{value or '*'} {first_date}..{last_date} — {reason}")
+    return blackout
+
+
+def blackouts_for(room, on_date) -> list:
+    """Active blackouts closing `room` (Room instance or None) on `on_date`."""
+    from scheduler.models_surface import Blackout
+
+    return [b for b in Blackout.objects.filter(first_date__lte=on_date, last_date__gte=on_date)
+            if b.covers(room, on_date)]
+
+
+# --- 6.3: ad-hoc room booking (TermEvent kind="booking") ---------------------------
+
+@transaction.atomic
+def create_booking(user, *, term, title: str, room_code: str, date, start: str,
+                   end: str, reason: str = ""):
+    """Book a room for one dated slot (6.3). Refuses: unknown room/term, a
+    blackout covering that room+date, a clash with the published weekly
+    pattern on that weekday, another booking, or an exam sitting."""
+    from scheduler.models_recurrence import TermEvent
+    from scheduler.timeslots import TimeSlot, parse_day
+
+    # Serialize bookings and exams on SQLite and PostgreSQL, including different
+    # rooms whose sessions share students. The transaction releases this lock.
+    from scheduler.dblocks import term_lock
+    term_lock("surface", "reservations")
+    if term is None or not term.start_date <= date <= term.end_date:
+        raise DomainError(["booking date must be inside the selected term"])
+    room = Room.objects.select_for_update().filter(code=room_code).first()
+    if room is None:
+        raise DomainError([f"unknown room {room_code!r}"])
+    slot = TimeSlot.parse(parse_day(date.strftime("%A")), start, end)
+    if slot is None:
+        raise DomainError([f"bad slot {start}-{end} (HH:MM, end after start)"])
+    conflicts = blackouts_for(room, date)
+    if conflicts:
+        raise DomainError([f"room {room.code} is blacked out on {date} "
+                           f"({conflicts[0].reason or conflicts[0].scope_kind})"])
+    clash = _room_taken(room.code, slot, date)
+    if clash:
+        raise DomainError([f"room {room.code} is busy {start}-{end} on {date} ({clash})"])
+    code = f"bk-{room.code}-{date.isoformat()}-{start.replace(':', '')}"
+    event, created = TermEvent.objects.update_or_create(
+        code=code, defaults={
+            "term": term, "title": (title or "Room booking")[:128], "kind": "booking",
+            "start_date": date, "end_date": date, "all_day": False,
+            "start": slot.start_hhmm(), "end": slot.end_hhmm(),
+            "room": room, "location": "", "reason": (reason or "")[:500]})
+    audit("booking_create" if created else "booking_update", "TermEvent", event.code,
+          f"{room.code} {date} {start}-{end} — {title}")
+    return event
+
+
+def _room_taken(room_code: str, slot, date) -> str | None:
+    """Why the room is busy for `slot` on `date` (weekly pattern on that
+    weekday + dated bookings + exam sittings), or None when free."""
+    from scheduler.models_recurrence import TermEvent
+    from scheduler.models_surface import ExamSitting
+    from scheduler.timeslots import TimeSlot, parse_hhmm
+
+    for version in TimetableVersion.objects.filter(state="published"):
+        for a in version.assignments.filter(room_id=room_code, day=slot.day):
+            other = TimeSlot(a.day, parse_hhmm(a.start) or 0, parse_hhmm(a.end) or 0)
+            if slot.overlaps(other):
+                return f"published block {a.session_id} {a.start}-{a.end}"
+    for event in TermEvent.objects.filter(start_date__lte=date, end_date__gte=date):
+        if event.room_id is not None and event.room.code != room_code:
+            continue
+        if event.kind == "closure" or (event.all_day and event.room_id is not None):
+            return f"event {event.code}"
+        if event.room_id is None:
+            continue
+        other = TimeSlot.parse(slot.day, event.start, event.end)
+        if other is not None and slot.overlaps(other):
+            return f"booking {event.code} {event.start}-{event.end}"
+    from scheduler.models_recurrence import RecurringMeeting
+    from scheduler.recurrence import expand_meeting
+    for meeting in RecurringMeeting.objects.filter(
+            start_date__lte=date, term__end_date__gte=date).select_related("room", "term"):
+        exceptions = [{"meeting_id": meeting.code, "date": x.date, "kind": x.kind,
+                       "new_date": x.new_date, "new_day": x.new_day,
+                       "new_start": x.new_start, "new_end": x.new_end,
+                       "new_room_id": x.new_room.code if x.new_room else None}
+                      for x in meeting.exceptions.select_related("new_room")]
+        for occurrence in expand_meeting(
+                {"id": meeting.code, "session_id": meeting.session_id,
+                 "room_id": meeting.room.code if meeting.room else None,
+                 "days": meeting.days, "start": meeting.start, "end": meeting.end,
+                 "start_date": meeting.start_date, "end_date": meeting.end_date,
+                 "timezone": meeting.timezone}, exceptions,
+                term={"start_date": meeting.term.start_date, "end_date": meeting.term.end_date}):
+            if (occurrence["date"] == date.isoformat() and occurrence["room_id"] == room_code
+                    and occurrence["status"] != "cancelled"):
+                other = TimeSlot.parse(slot.day, occurrence["start"], occurrence["end"])
+                if other and slot.overlaps(other):
+                    return f"recurring meeting {meeting.code}"
+    for exam in ExamSitting.objects.filter(room__code=room_code, day=slot.day).exclude(status="cancelled"):
+        other = TimeSlot(exam.day, parse_hhmm(exam.start) or 0, parse_hhmm(exam.end) or 0)
+        if slot.overlaps(other):
+            return f"exam {exam.code} {exam.start}-{exam.end}"
+    return None
+
+
+# --- 6.2: exam scheduling -----------------------------------------------------------
+
+@transaction.atomic
+def create_exam_sitting(user, *, code: str, title: str, session_code: str, day: int,
+                        start: str, end: str, room_code: str, invigilator: str = ""):
+    from scheduler.models_surface import ExamSitting
+    from scheduler.timeslots import TimeSlot, parse_hhmm
+
+    from scheduler.dblocks import term_lock
+    term_lock("surface", "reservations")
+    if not code or len(code) > 32:
+        raise DomainError(["exam code is required (max 32 characters)"])
+
+    if ExamSitting.objects.filter(code=code).exists():
+        raise DomainError([f"exam code {code!r} already exists"])
+    session = Session.objects.filter(code=session_code).first()
+    if session is None:
+        raise DomainError([f"unknown session {session_code!r}"])
+    if user is not None and not visible_sessions(user).filter(pk=session.pk).exists():
+        raise DomainError(["session is outside your department"])
+    room = Room.objects.filter(code=room_code).first()
+    if room is None:
+        raise DomainError([f"unknown room {room_code!r}"])
+    if room.capacity < (session.combined_strength or 0):
+        raise DomainError([f"room {room.code} seats {room.capacity}, exam needs "
+                           f"{session.combined_strength}"])
+    slot = TimeSlot.parse(day, start, end)
+    if slot is None:
+        raise DomainError([f"bad slot {start}-{end} (HH:MM, end after start)"])
+    clash = _exam_room_clash(room.code, slot)
+    if clash:
+        raise DomainError([f"room {room.code} already hosts {clash} then"])
+    # ExamSitting is a weekly reservation: a dated closure or booking on any
+    # occurrence of its weekday conflicts. A future dated-exam model can narrow
+    # this range; silently ignoring dated reservations is unsafe today.
+    from datetime import timedelta
+    from scheduler.models_surface import Blackout
+    from scheduler.models_recurrence import TermEvent
+    for blackout in Blackout.objects.all():
+        when = blackout.first_date + timedelta(days=(slot.day - blackout.first_date.weekday()) % 7)
+        if blackout.covers(room, when):
+            raise DomainError([f"room {room.code} is blacked out on {when}"])
+    for event in TermEvent.objects.filter(Q(room=room) | Q(kind="closure", room__isnull=True)):
+        when = event.start_date + timedelta(days=(slot.day - event.start_date.weekday()) % 7)
+        if when <= event.end_date:
+            busy = _room_taken(room.code, slot, when)
+            if busy:
+                raise DomainError([f"room {room.code} is busy on {when} ({busy})"])
+    effective_invigilator = invigilator or session.teacher or ""
+    for exam in ExamSitting.objects.filter(day=slot.day).exclude(status="cancelled"):
+        if effective_invigilator and exam.invigilator == effective_invigilator:
+            other = TimeSlot.parse(exam.day, exam.start, exam.end)
+            if other and slot.overlaps(other):
+                raise DomainError([f"invigilator {effective_invigilator} already supervises {exam.code}"])
+    # No-overlap per student (6.2's rule): every student enrolled in this
+    # session must not sit another exam at the same time.
+    students = {e.student_id for e in session.enrollments.filter(is_active=True)}
+    if students:
+        for exam in ExamSitting.objects.filter(day=slot.day).exclude(status="cancelled"):
+            other = TimeSlot(exam.day, parse_hhmm(exam.start) or 0, parse_hhmm(exam.end) or 0)
+            if not slot.overlaps(other):
+                continue
+            other_students = {e.student_id for e in exam.session.enrollments.filter(is_active=True)} \
+                if exam.session_id else set()
+            shared = students & other_students
+            if shared:
+                raise DomainError([f"{len(shared)} student(s) would sit {exam.code} "
+                                   f"and {code} at the same time"])
+    sitting = ExamSitting.objects.create(
+        code=code, title=(title or f"Exam {session.course}")[:128], session=session,
+        day=slot.day, start=slot.start_hhmm(), end=slot.end_hhmm(), room=room,
+        invigilator=effective_invigilator[:128],
+        expected_strength=len(students) or session.combined_strength,
+        created_by=getattr(user, "username", "") or "system")
+    audit("exam_create", "ExamSitting", sitting.code,
+          f"{room.code} day {slot.day} {start}-{end}, invigilator={sitting.invigilator}")
+    return sitting
+
+
+def _exam_room_clash(room_code: str, slot) -> str | None:
+    from scheduler.models_surface import ExamSitting
+    from scheduler.timeslots import TimeSlot, parse_hhmm
+
+    for exam in ExamSitting.objects.filter(room__code=room_code, day=slot.day).exclude(status="cancelled"):
+        other = TimeSlot(exam.day, parse_hhmm(exam.start) or 0, parse_hhmm(exam.end) or 0)
+        if slot.overlaps(other):
+            return f"{exam.code} {exam.start}-{exam.end}"
+    return None
+
+
+# --- 6.5: two-party swap requests ---------------------------------------------------
+
+@transaction.atomic
+def request_swap(user, *, teacher: str, counterpart: str, note: str = "",
+                 day=None, start=None, duration=None, room=None) -> "ChangeRequest":
+    """A teacher proposes swapping one of their blocks with a colleague's.
+
+    Born kind="swap", OUTSIDE the admin queue: `visible_requests` hides swaps
+    until the counterpart consents (services.consent_swap). proposed_* carry
+    the swap terms exactly like a normal request.
+    """
+    if not user or not user.is_authenticated:
+        raise DomainError(["log in to request a swap"])
+    teacher = resolve_request_teacher(user, teacher, role_of(user) in WRITE_ROLES)
+    counterpart = (counterpart or "").strip()
+    if not teacher or not counterpart or len(counterpart) > 128:
+        raise DomainError(["both teacher names are required (max 128 characters)"])
+    if teacher == counterpart:
+        raise DomainError(["a swap needs two different teachers"])
+    if not users_for_teacher(counterpart):
+        raise DomainError(["the counterpart needs an active teacher account"])
+    if day is not None and (isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6):
+        raise DomainError(["day must be 0-6"])
+    if start is not None and _minutes(start) is None:
+        raise DomainError(["start must be HH:MM"])
+    if duration is not None and (not isinstance(duration, int) or duration <= 0):
+        raise DomainError(["duration must be positive"])
+    change = ChangeRequest.objects.create(
+        teacher=teacher, kind="swap", counterpart_teacher=counterpart,
+        proposed_day=day, proposed_start=start, proposed_duration=duration,
+        proposed_room=room, reason=(note or "")[:2000], created_at=timezone.now())
+    audit("swap_request", "ChangeRequest", change.pk,
+          f"{teacher} ↔ {counterpart} (awaits counterpart consent)")
+    recipients = users_for_teacher(counterpart)
+    fan_out("request_comment", recipients,
+            title=f"Swap proposal from {teacher}",
+            body=f"{teacher} proposed a block swap — consent (or ignore it) on the requests page.",
+            url="/requests/")
+    return change
+
+
+@transaction.atomic
+def consent_swap(user, pk: int) -> "ChangeRequest":
+    """The counterpart says yes — the swap enters the admin queue.
+
+    Consent is identity-checked: only the named counterpart (or a write role)
+    may stamp it, and only once."""
+    change = ChangeRequest.objects.select_for_update().filter(pk=pk, kind="swap").first()
+    if change is None:
+        raise NotFound(pk)
+    if change.status != "pending":
+        raise DomainError([f"swap #{pk} is already {change.status}"])
+    if change.counterpart_consent_at is not None:
+        raise DomainError([f"swap #{pk} already has counterpart consent"])
+    username = getattr(user, "username", "") or ""
+    if change.counterpart_teacher not in teacher_names(user):
+        raise DomainError(["only the counterpart teacher can consent"])
+    change.counterpart_consent_at = timezone.now()
+    change.save(update_fields=["counterpart_consent_at"])
+    add_change_request_comment(user, change,
+                               f"{username} consented to the swap — queued for admin decision.",
+                               system=True)
+    audit("swap_consent", "ChangeRequest", change.pk, f"{username} consented")
+    return change
+
+
+# --- 6.10: write-API session update (mirror of the UI edit path) ----------------------
+
+@transaction.atomic
+def update_session(user, code: str, **fields) -> Session:
+    """Validate and audit a session edit, preserving published metadata."""
+    session = Session.objects.select_for_update().filter(code=code).first()
+    if session is None:
+        raise NotFound(code)
+    if user is not None and not visible_sessions(user).filter(pk=session.pk).exists():
+        raise NotVisible(code)
+    if Assignment.objects.filter(session_id=code, version__state="published").exists():
+        raise DomainError(["archive the published version before changing its session metadata"])
+    editable = {"course", "teacher", "duration_min", "section_ids", "combined_strength",
+                "is_merged", "required_room_type", "windows_group", "required_features"}
+    unknown = set(fields) - editable
+    if unknown:
+        raise DomainError([f"not editable: {', '.join(sorted(unknown))}"])
+    for name, value in fields.items():
+        setattr(session, name, value)
+    errors = validate_session({"course": session.course,
+                               "duration_min": session.duration_min,
+                               "section_ids": session.section_ids})
+    if errors:
+        raise DomainError(errors)
+    _validate_api_session(session)
+    session.save()
+    audit("session_update", "Session", session.code,
+          " ".join(f"{name}={value!r}" for name, value in fields.items()) or "no-op")
+    return session
+
+
+def _validate_api_session(session):
+    from django.core.exceptions import ValidationError
+    try:
+        session.full_clean(exclude=["section_ids"])
+    except ValidationError as exc:
+        raise DomainError(exc.messages) from None
+    if (not isinstance(session.section_ids, list) or not session.section_ids
+            or any(not isinstance(s, str) or not s.strip() or len(s) > 32
+                   for s in session.section_ids)):
+        raise DomainError(["section_ids must be non-empty section codes"])
+    if session.duration_min % 30 or session.combined_strength < 1:
+        raise DomainError(["duration must use 30-minute steps and strength must be positive"])
+
+
+@transaction.atomic
+def update_room(user, code, **fields):
+    from django.core.exceptions import ValidationError
+    room = Room.objects.select_for_update().filter(code=code).first()
+    if room is None:
+        raise NotFound(code)
+    if Assignment.objects.filter(room_id=code, version__state="published").exists():
+        raise DomainError(["archive the published version before changing its room metadata"])
+    if user is not None and not AppUser.can_view_department(user, room.home_dept):
+        raise NotVisible(code)
+    if user is not None and "home_dept" in fields and not AppUser.can_view_department(user, fields["home_dept"]):
+        raise NotVisible(code)
+    for name, value in fields.items():
+        setattr(room, name, value)
+    try:
+        room.full_clean(exclude=["features"])
+    except ValidationError as exc:
+        raise DomainError(exc.messages) from None
+    if room.capacity < 1 or not isinstance(room.features, list) or any(
+            not isinstance(f, str) for f in room.features):
+        raise DomainError(["capacity must be positive and features must be strings"])
+    room.save()
+    audit("room_update", "Room", room.code, ", ".join(sorted(fields)))
+    return room

@@ -410,15 +410,19 @@ def calculate_slot_score(slot: Dict, session: Dict, goals: List[str],
 # =============================================================================
 # PATTERN DETECTION FUNCTIONS
 # =============================================================================
-def detect_scheduling_patterns(scope: str = "full", filter_id: str = None) -> Dict:
+def detect_scheduling_patterns(scope: str = "full", filter_id: str = None,
+                               department: str = None) -> Dict:
     """Analyze schedule to detect patterns and inefficiencies.
 
     Queries the live scheduler database for assignments, rooms, sessions,
     and teachers to produce real analytics rather than placeholder stubs.
+
+    ``department`` is a server-owned scope filter (see scheduler/ai_scope.py):
+    when set, only that department's sessions are analyzed.
     """
     patterns = {
         "scope": scope,
-        "filters": {"id": filter_id},
+        "filters": {"id": filter_id, "department": department},
         "room_patterns": [],
         "teacher_patterns": [],
         "gaps": [],
@@ -426,10 +430,14 @@ def detect_scheduling_patterns(scope: str = "full", filter_id: str = None) -> Di
         "recommendations": [],
     }
 
-    from scheduler.models import Assignment, TimetableVersion
+    from scheduler.models import Assignment, Session as SessionModel, TimetableVersion
 
     published_versions = TimetableVersion.objects.filter(state="published")
     assignments = list(Assignment.objects.filter(version__in=published_versions))
+    if department:
+        visible_codes = set(SessionModel.objects.filter(dept=department)
+                            .values_list("code", flat=True))
+        assignments = [a for a in assignments if a.session_id in visible_codes]
     if filter_id:
         assignments = [a for a in assignments
                        if a.session_id == filter_id
@@ -708,11 +716,14 @@ def generate_pattern_recommendations(patterns: Dict) -> List[Dict]:
 # =============================================================================
 # RESOURCE PREDICTION FUNCTIONS
 # =============================================================================
-def predict_resource_usage(time_period: str = "weekly", include_lab: bool = True) -> Dict:
+def predict_resource_usage(time_period: str = "weekly", include_lab: bool = True,
+                           department: str = None) -> Dict:
     """Predict room and faculty usage for a given time period.
 
     Queries the live scheduler database for rooms, sessions, and assignments
-    to produce real predictions rather than placeholder stubs.
+    to produce real predictions rather than placeholder stubs. ``department``
+    is the server-owned scope filter; rooms stay visible because they are shared
+    cross-faculty, but utilization is computed only from that department's rows.
     """
     from collections import defaultdict
     from scheduler.models import Room, Session, Assignment, TimetableVersion
@@ -727,9 +738,13 @@ def predict_resource_usage(time_period: str = "weekly", include_lab: bool = True
 
     rooms = Room.objects.all()
     sessions = Session.objects.all()
+    if department:
+        sessions = sessions.filter(dept=department)
     session_map = {s.code: s for s in sessions}
     published_versions = TimetableVersion.objects.filter(state="published")
     assignments = Assignment.objects.filter(version__in=published_versions)
+    if department:
+        assignments = assignments.filter(session_id__in=list(session_map))
 
     if time_period == "weekly":
         time_window_days = 7
@@ -1225,6 +1240,7 @@ def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:
         result = detect_scheduling_patterns(
             scope=scope,
             filter_id=filter_id,
+            department=args.get("department"),
         )
     elif tool_name == "predict_resource_usage":
         time_period = args.get("time_period", "weekly")
@@ -1232,6 +1248,7 @@ def execute_advanced_tool_by_name(tool_name: str, args: Dict) -> Dict:
         result = predict_resource_usage(
             time_period=time_period,
             include_lab=include_lab,
+            department=args.get("department"),
         )
     else:
         return {

@@ -154,13 +154,14 @@ def resolve_home_strength(version: TimetableVersion) -> float:
 
 def _record_solve_run(version: TimetableVersion, department: str | None,
                       request: dict, result: dict, runtime_ms: int,
-                      *, status: str | None = None, error: Exception | None = None) -> None:
+                      *, status: str | None = None, error: Exception | None = None,
+                      engine: str | None = None) -> None:
     """One SolveRun row per solve (P1.8). Best-effort: telemetry must never
     break the solve it observed, but its inputs are recorded faithfully enough
     to reproduce the run (input hash + weights + engine + ortools version)."""
     from solver.engine import _resolve
 
-    engine = _resolve(None)
+    engine = _resolve(engine)  # 5.6: the version's explicit choice, else env default
     solver_version = ""
     if engine == "cpsat":
         try:
@@ -263,6 +264,10 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
         raise ValueError("scope must be a dict of {department, room_type, day}")
     full_solve = department is None and not scope
 
+    # 5.6: a persisted version's explicit engine wins over the environment.
+    from solver.engine import _resolve
+    engine_choice = _resolve(getattr(current, "engine", None) or None)
+
     previous = runtime_weights()
     set_weights(resolve_weights(current))
     started = time.perf_counter()
@@ -271,7 +276,7 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
         try:
             if full_solve:
                 request = solver_request_from_db()
-                result = solve_current(request)
+                result = solve_current(request, engine_choice)
             else:
                 effective = {"department": department} if department is not None else dict(scope or {})
                 effective = {key: value for key, value in effective.items() if value is not None}
@@ -292,14 +297,14 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
                                   "section_ids": session["section_ids"]})
                 request = {**request, "sessions": [s for s in request["sessions"] if s["id"] in target_ids],
                            "fixed_assignments": fixed}
-                result = solve_current(request)
+                result = solve_current(request, engine_choice)
         except Exception as exc:
             # Audit (P1.8): a solver crash still leaves telemetry. Re-raise
             # after recording — the caller's error handling is unchanged.
             _record_solve_run(version, department, request,
                               {"assignments": [], "conflicts": []},
                               round((time.perf_counter() - started) * 1000),
-                              status="error", error=exc)
+                              status="error", error=exc, engine=engine_choice)
             raise
         if full_solve:
             store_assignments(version, result["assignments"], expected_updated_at=expected_revision)
@@ -326,5 +331,5 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
     finally:
         set_weights(previous)
     runtime_ms = round((time.perf_counter() - started) * 1000)
-    _record_solve_run(version, department, request, result, runtime_ms)
+    _record_solve_run(version, department, request, result, runtime_ms, engine=engine_choice)
     return len(result["assignments"]), len(result["conflicts"])

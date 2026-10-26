@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+
+{% block title %}Blackouts — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Blackout dates</h1>
+  <span class="badge badge-mock">{{ blackouts|length }} recorded</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Closures scoped to what they close (6.4): everything, a room type (lab
+    maintenance week), a department, or one room. Bookings and exam seating
+    refuse a room inside an active blackout.
+  </p>
+</div>
+
+{% if can_write %}
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Declare a blackout</h3>
+  <form method="post" action="{% url 'ui:blackouts_page' %}" class="grid grid-cols-5 gap-3 mb-3">
+    {% csrf_token %}
+    <div><label class="form-label" for="bo-scope">Scope</label>
+      <select id="bo-scope" class="form-input" name="scope_kind">
+        {% for value, label in scopes.items %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select></div>
+    <div><label class="form-label" for="bo-value">Value</label>
+      <input id="bo-value" class="form-input" name="scope_value" placeholder="lab / CSE / room code (blank = global)"></div>
+    <div><label class="form-label" for="bo-first">First date</label>
+      <input id="bo-first" class="form-input" type="date" name="first_date" required value="{{ today }}"></div>
+    <div><label class="form-label" for="bo-last">Last date</label>
+      <input id="bo-last" class="form-input" type="date" name="last_date" required></div>
+    <div><label class="form-label" for="bo-reason">Reason</label>
+      <input id="bo-reason" class="form-input" name="reason" placeholder="lab maintenance week"></div>
+    <button class="btn btn-primary" type="submit">Record blackout</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  {% if blackouts %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Scope</th><th>Dates</th><th>Reason</th><th>By</th></tr></thead>
+    <tbody>{% for b in blackouts %}
+      <tr><td>{{ b.scope_kind }}{% if b.scope_value %}: {{ b.scope_value }}{% endif %}</td>
+          <td>{{ b.first_date }} → {{ b.last_date }}</td>
+          <td>{{ b.reason|default:"—" }}</td><td class="text-xs">{{ b.created_by }}</td></tr>
+      {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="text-sm" style="color: var(--text-muted)">No blackouts recorded.</p>{% endif %}
+</div>
+{% endblock %}

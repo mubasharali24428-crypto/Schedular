@@ -13,7 +13,9 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 from ai.errors import server_error
-from scheduler.security import require_write_role  # P1.7: AI mutations are write-role only
+from scheduler import services
+from scheduler.ai_scope import scope_advanced_call
+from scheduler.security import require_write_role, role_of, WRITE_ROLES  # P1.7: AI mutations are write-role only
 
 from ai import advanced_scheduling as adv
 
@@ -30,6 +32,7 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
         "tool_names": tools.get("names", []),
         "tool_descriptions": tools.get("descriptions", []),
         "page_title": "Advanced AI Scheduling",
+        "can_write": role_of(request.user) in WRITE_ROLES,
     }
 
     return render(request, "advanced_ai_scheduling.html", context)
@@ -48,13 +51,22 @@ def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")
         args = data.get("args", {})
-        data.get("user_context", {})
 
         if not tool_name:
             return JsonResponse({
                 "success": False,
                 "error": "Tool name is required"
             }, status=400)
+
+        # Server-owned scope: the department selectors in the UI are a
+        # convenience, not an authorization boundary.
+        try:
+            args = scope_advanced_call(request.user, tool_name, args)
+        except services.DomainError as exc:
+            return JsonResponse({
+                "success": False,
+                "error": "; ".join(exc.errors),
+            }, status=403)
 
         # Validate tool call
         validation = adv.validate_advanced_tool_call(tool_name, args)

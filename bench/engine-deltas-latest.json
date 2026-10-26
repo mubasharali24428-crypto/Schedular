@@ -1,0 +1,110 @@
+{
+ "generated_at": "2026-10-25T07:57:22+00:00",
+ "all_green": true,
+ "cases": [
+  {
+   "case": "sample-pilot-week",
+   "sessions": 6,
+   "engines": {
+    "heuristic": {
+     "engine": "heuristic",
+     "placed": 7,
+     "conflicts": 1,
+     "score": 10,
+     "wall_s": 0.013
+    },
+    "cpsat": {
+     "engine": "cpsat",
+     "placed": 7,
+     "conflicts": 1,
+     "score": 10,
+     "wall_s": 0.529
+    }
+   },
+   "deltas": {
+    "placed": 0,
+    "conflicts": 0,
+    "score": 0
+   },
+   "cpsat_better": true
+  },
+  {
+   "case": "sample-mock-lab-windows",
+   "sessions": 4,
+   "engines": {
+    "heuristic": {
+     "engine": "heuristic",
+     "placed": 5,
+     "conflicts": 1,
+     "score": 0,
+     "wall_s": 0.005
+    },
+    "cpsat": {
+     "engine": "cpsat",
+     "placed": 5,
+     "conflicts": 1,
+     "score": 6,
+     "wall_s": 0.011
+    }
+   },
+   "deltas": {
+    "placed": 0,
+    "conflicts": 0,
+    "score": 6
+   },
+   "cpsat_better": true
+  },
+  {
+   "case": "sample-change-request",
+   "sessions": 2,
+   "engines": {
+    "heuristic": {
+     "engine": "heuristic",
+     "placed": 2,
+     "conflicts": 2,
+     "score": 0,
+     "wall_s": 0.007
+    },
+    "cpsat": {
+     "engine": "cpsat",
+     "placed": 2,
+     "conflicts": 2,
+     "score": 0,
+     "wall_s": 0.027
+    }
+   },
+   "deltas": {
+    "placed": 0,
+    "conflicts": 0,
+    "score": 0
+   },
+   "cpsat_better": true
+  },
+  {
+   "case": "sample-cse-dept",
+   "sessions": 35,
+   "engines": {
+    "heuristic": {
+     "engine": "heuristic",
+     "placed": 35,
+     "conflicts": 0,
+     "score": 0,
+     "wall_s": 0.157
+    },
+    "cpsat": {
+     "engine": "cpsat",
+     "placed": 35,
+     "conflicts": 0,
+     "score": 76,
+     "wall_s": 10.196
+    }
+   },
+   "deltas": {
+    "placed": 0,
+    "conflicts": 0,
+    "score": 76
+   },
+   "cpsat_better": true
+  }
+ ]
+}

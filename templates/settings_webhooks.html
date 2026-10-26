@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}Webhooks — Scheduler{% endblock %}
+{% block content %}
+<header class="workspace-heading">
+  <div><span class="eyebrow">SETTINGS · INTEGRATIONS</span><h1>Webhook endpoints</h1></div>
+  <a class="btn" href="{% url 'ui:settings' %}">← Settings</a>
+</header>
+
+<div class="card">
+  <h2 class="section-title">Subscribers</h2>
+  <p class="settings-hint">Publish events fan out to every active endpoint with an HMAC signature. URLs must be public HTTPS on port 443; private, loopback and metadata addresses are refused. Secrets are encrypted and never rendered back.</p>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">Label</th><th scope="col">URL</th><th scope="col">Secret</th><th scope="col">Active</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          {% if can_manage %}
+          <td><label class="sr-only" for="wh-label-{{ row.id }}">Label</label><input class="form-input people-field" form="wh-{{ row.id }}" id="wh-label-{{ row.id }}" name="label" value="{{ row.label }}" maxlength="100" required></td>
+          <td><label class="sr-only" for="wh-url-{{ row.id }}">URL</label><input class="form-input people-field wh-url" form="wh-{{ row.id }}" id="wh-url-{{ row.id }}" name="url" value="{{ row.url }}" maxlength="500" required></td>
+          <td><label class="sr-only" for="wh-secret-{{ row.id }}">New secret</label><input class="form-input people-field" form="wh-{{ row.id }}" id="wh-secret-{{ row.id }}" name="secret" type="password" autocomplete="new-password" placeholder="{% if row.has_secret %}Leave blank to keep{% else %}Signing secret{% endif %}"></td>
+          <td><label class="inline-check"><input type="checkbox" form="wh-{{ row.id }}" name="active" value="1"{% if row.active %} checked{% endif %}> Active</label></td>
+          <td class="text-sm">{{ row.created|date:"Y-m-d" }}</td>
+          <td class="wh-actions">
+            <form method="post" id="wh-{{ row.id }}">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="pk" value="{{ row.id }}"><button class="btn" type="submit">Save</button></form>
+            <form method="post" data-confirm="Delete this webhook endpoint? Delivery history stays.">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="pk" value="{{ row.id }}"><button class="btn" type="submit">Delete</button></form>
+          </td>
+          {% else %}
+          <td><strong>{{ row.label }}</strong></td>
+          <td class="wh-url">{{ row.url }}</td>
+          <td>{% if row.has_secret %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-mock">None</span>{% endif %}</td>
+          <td>{% if row.active %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge">Off</span>{% endif %}</td>
+          <td class="text-sm">{{ row.created|date:"Y-m-d" }}</td>
+          <td></td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-gray-500">No webhook endpoints yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div class="card">
+  <h2 class="section-title">Add an endpoint</h2>
+  <form method="post" class="token-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <label class="form-label" for="wh-new-label">Label</label>
+    <input class="form-input" id="wh-new-label" name="label" maxlength="100" required placeholder="erp-listener">
+    <label class="form-label mt-4" for="wh-new-url">HTTPS URL</label>
+    <input class="form-input" id="wh-new-url" name="url" type="url" maxlength="500" required placeholder="https://example.edu/hooks/scheduler">
+    <label class="form-label mt-4" for="wh-new-secret">Signing secret</label>
+    <input class="form-input" id="wh-new-secret" name="secret" type="password" autocomplete="new-password" placeholder="Optional but recommended">
+    <label class="inline-check mt-4"><input type="checkbox" name="active" value="1" checked> Active</label>
+    <div class="settings-actions"><button class="btn btn-primary" type="submit">Add endpoint</button></div>
+  </form>
+</div>
+{% else %}
+<p class="settings-hint">Only a superuser can add, edit or delete endpoints.</p>
+{% endif %}
+{% endblock %}
+{% block extra_scripts %}
+<script>
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+  form.addEventListener('submit', function (event) {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+});
+</script>
+{% endblock %}

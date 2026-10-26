@@ -46,9 +46,22 @@ def _session_index(request: dict) -> dict:
     return {session["id"]: session for session in request.get("sessions", [])}
 
 
-def _teacher_placement(request: dict, result: dict, teacher: str):
-    """(placement, session) for the teacher's first placement, or (None, reason)."""
+def _teacher_placement(request: dict, result: dict, teacher: str = None,
+                       session_id: str = None):
+    """(placement, session) for one session's placement, or (None, reason).
+
+    ``session_id`` targets an exact session (assistant UI); otherwise the
+    teacher's first placement is used (the original behavior).
+    """
     index = _session_index(request)
+    if session_id is not None:
+        session = index.get(session_id)
+        if session is None:
+            return None, f"unknown session {session_id!r}"
+        for assignment in result["assignments"]:
+            if assignment["session_id"] == session_id:
+                return assignment, session
+        return None, f"session {session_id!r} has no published placement"
     if not any(session.get("teacher_id") for session in index.values()):
         return None, "the session payload carries no teacher_id, so I cannot tell which classes are this teacher's"
     for assignment in result["assignments"]:
@@ -154,15 +167,21 @@ def _change_request(teacher: str, option: dict, duration: int, reason: str) -> d
     }
 
 
-def propose_move(request: dict, result: dict, teacher: str, allow_day_move: bool = False,
-                 reason: str = "teacher requested a change", preferred_room: str | None = None) -> dict:
-    """{ok, same_day, requires_explicit_approval, change_request, alternatives, notes}."""
+def propose_move(request: dict, result: dict, teacher: str = None, allow_day_move: bool = False,
+                 reason: str = "teacher requested a change", preferred_room: str | None = None,
+                 session_id: str = None) -> dict:
+    """{ok, same_day, requires_explicit_approval, change_request, alternatives, notes}.
+
+    Pass ``session_id`` to target one exact session (assistant UI); otherwise the
+    teacher's first placement is used, which is the original contract.
+    """
     deepcopy(result)  # proves this module never edits the timetable it reads
-    moving, session = _teacher_placement(request, result, teacher)
+    moving, session = _teacher_placement(request, result, teacher, session_id=session_id)
     if moving is None:
         return {"ok": False, "same_day": None, "requires_explicit_approval": False, "change_request": None,
                 "alternatives": [], "notes": [session]}
 
+    owner = teacher or session.get("teacher_id") or ""
     same_day_options = _candidates(request, result, session, moving, moving["day"], preferred_room)
     if same_day_options:
         option = same_day_options[0]
@@ -170,7 +189,7 @@ def propose_move(request: dict, result: dict, teacher: str, allow_day_move: bool
             "ok": True,
             "same_day": True,
             "requires_explicit_approval": False,
-            "change_request": _change_request(teacher, option, session["duration_min"], reason),
+            "change_request": _change_request(owner, option, session["duration_min"], reason),
             "alternatives": same_day_options[1:4],
             "notes": ["same-day slot available; no day move needed", UNVERIFIED_NOTE],
         }
@@ -185,14 +204,14 @@ def propose_move(request: dict, result: dict, teacher: str, allow_day_move: bool
             "ok": True,
             "same_day": False,
             "requires_explicit_approval": True,
-            "change_request": _change_request(teacher, option, session["duration_min"], reason),
+            "change_request": _change_request(owner, option, session["duration_min"], reason),
             "alternatives": other_day_options[1:4],
             "notes": ["no same-day slot; this proposal MOVES the class to another day and needs explicit approval", UNVERIFIED_NOTE],
         }
     note = (
-        f"no free slot on day {moving['day']} for {teacher}; ask the teacher before moving the day"
+        f"no free slot on day {moving['day']} for {owner}; ask the teacher before moving the day"
         if not allow_day_move
-        else f"no free slot on any day this week for {teacher}"
+        else f"no free slot on any day this week for {owner}"
     )
     return {"ok": False, "same_day": None, "requires_explicit_approval": False, "change_request": None,
             "alternatives": [], "notes": [note]}

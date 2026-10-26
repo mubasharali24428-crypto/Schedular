@@ -14,6 +14,52 @@
   </div>
 </div>
 
+{% if user.is_authenticated %}
+<div class="card mb-4">
+  <details>
+    <summary class="font-medium cursor-pointer">Propose a swap with a colleague (two-party consent)</summary>
+    <form method="post" action="{% url 'ui:swap_request' %}" class="grid grid-cols-3 gap-3 mt-3 mb-3">
+      {% csrf_token %}
+      <div><label class="form-label" for="sw-teacher">Your name</label>
+        <input id="sw-teacher" class="form-input" name="teacher" required value="{{ user.username }}"></div>
+      <div><label class="form-label" for="sw-counterpart">Swap with</label>
+        <input id="sw-counterpart" class="form-input" name="counterpart" required placeholder="colleague's name"></div>
+      <div><label class="form-label" for="sw-day">Day</label>
+        <select id="sw-day" class="form-input" name="day">
+          <option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option>
+          <option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option>
+        </select></div>
+      <div><label class="form-label" for="sw-start">Start</label>
+        <input id="sw-start" class="form-input" name="start" placeholder="09:00"></div>
+      <div><label class="form-label" for="sw-room">Room</label>
+        <input id="sw-room" class="form-input" name="room" placeholder="HALL"></div>
+      <div><label class="form-label" for="sw-note">Note</label>
+        <input id="sw-note" class="form-input" name="note" placeholder="what moves where"></div>
+      <button class="btn btn-primary" type="submit">Propose swap</button>
+    </form>
+    <p class="text-xs mb-2" style="color: var(--text-muted)">
+      The proposal stays private to the two of you until your colleague consents
+      on this page — only then does it join the admin queue.
+    </p>
+  </details>
+  {% if my_swaps %}
+  <div class="table-scroll mt-3">
+  <table class="table">
+    <thead><tr><th>Swap</th><th>Status</th><th>Consent</th></tr></thead>
+    <tbody>{% for s in my_swaps %}
+      <tr><td>#{{ s.pk }} {{ s.teacher }} ↔ {{ s.counterpart_teacher }}</td>
+          <td>{{ s.status }}{% if not s.counterpart_consent_at %} (awaiting counterpart){% endif %}</td>
+          <td>{% if not s.counterpart_consent_at and s.can_consent %}
+            <form method="post" action="{% url 'ui:swap_consent' s.pk %}">
+              {% csrf_token %}<button class="btn btn-primary text-xs" type="submit">Consent</button>
+            </form>{% else %}—{% endif %}</td></tr>
+      {% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="flex gap-2 mb-4">
   <button class="btn btn-primary filter-btn" data-filter="all">All</button>
   <button class="btn btn-outline filter-btn" data-filter="pending">Pending</button>

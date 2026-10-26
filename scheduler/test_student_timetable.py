@@ -102,7 +102,6 @@ def test_student_list_page_refuses_non_staff(term):
 def test_a_student_finds_their_own_timetable_by_erp_id_but_a_name_match_alone_is_refused(term):
     """No route passes student_id=None, so the "my own" lookup is exercised by calling the views.
     A username that merely equals the student's name is found but not authorized (R0.2): 404."""
-    from django.http import Http404
     from django.test import RequestFactory
 
     from scheduler.views_student import student_timetable
@@ -120,10 +119,18 @@ def test_a_student_finds_their_own_timetable_by_erp_id_but_a_name_match_alone_is
 
     assert student_timetable_api(request_for(by_erp)).status_code == 200
     assert student_timetable(request_for(by_erp)).status_code == 200
-    with pytest.raises(Http404):
-        student_timetable_api(request_for(by_name))
-    with pytest.raises(Http404):
-        student_timetable(request_for(by_name))
+    # 5.8 changed the name-match refusal shape: the UI answers with the
+    # "request a link" page instead of a bare 404; the API answers 404 JSON
+    # (returned, not raised).
+    assert student_timetable_api(request_for(by_name)).status_code == 404
+    # The UI refusal needs the messages middleware (it explains the fix), so
+    # exercise it through the stack rather than a bare RequestFactory call.
+    from django.test import Client
+
+    client = Client()
+    client.force_login(by_name)
+    page = client.get("/students/me/")
+    assert b"linked to your account" in page.content
     assert student_timetable_api(request_for(stranger)).status_code == 404  # no record at all
 
 

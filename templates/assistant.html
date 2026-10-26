@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+{% block title %}Assistant — Scheduler{% endblock %}
+{% block content %}
+<div class="assistant-layout">
+  <header class="workspace-heading">
+    <div><span class="eyebrow">SCHEDULING WORKSPACE</span><h1>Assistant</h1></div>
+    <a class="btn" href="{% url 'ui:llm_keys' %}">{% if credential %}{{ credential.model }}{% else %}Connect AI key{% endif %} ↗</a>
+  </header>
+  <div class="assistant-body">
+    <details class="chat-history" {% if conversation %}open{% endif %}>
+      <summary>Recent conversations</summary>
+      <a class="nav-link new-chat" href="{% url 'ui:assistant' %}">＋ New conversation</a>
+      {% for thread in threads %}
+      <a class="history-link{% if conversation.pk == thread.pk %} selected{% endif %}" href="{% url 'ui:assistant_thread' thread.pk %}" {% if conversation.pk == thread.pk %}aria-current="page"{% endif %}>{{ thread.title }}</a>
+      {% empty %}<p class="text-sm text-gray-500">Your conversations will appear here.</p>{% endfor %}
+    </details>
+    <section class="chat-workspace" aria-label="Scheduling assistant">
+      {% if not conversation %}
+      <div class="assistant-welcome">
+        <span class="assistant-mark" aria-hidden="true">✳</span>
+        <h2>Let's make room for a better week.</h2>
+        <p>Think through a clash, explore your options, or plan your next timetable.</p>
+        <div class="prompt-suggestions">
+          <button type="button" data-prompt="Help me work through a room clash. What details do you need?">Resolve a room clash <span>↗</span></button>
+          <button type="button" data-prompt="Give me a checklist to validate a draft timetable before publishing.">Review a draft <span>↗</span></button>
+          <button type="button" data-prompt="How should I plan around a teacher's absence?">Plan for an absence <span>↗</span></button>
+        </div>
+      </div>
+      {% else %}
+      <div class="chat-transcript" aria-label="Conversation">
+        <h2 class="conversation-title">{{ conversation.title }}</h2>
+        <div class="thread-tools" aria-label="Conversation actions">
+          <form method="post" action="{% url 'ui:assistant_thread' conversation.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="rename">
+            <label class="sr-only" for="thread-title">Conversation title</label>
+            <input class="form-input" id="thread-title" name="title" value="{{ conversation.title }}" maxlength="200" required>
+            <button class="btn" type="submit">Rename</button>
+          </form>
+          <form method="post" action="{% url 'ui:assistant_thread' conversation.pk %}">
+            {% csrf_token %}<input type="hidden" name="action" value="archive">
+            <button class="btn" type="submit">Archive</button>
+          </form>
+          <form method="post" action="{% url 'ui:assistant_thread' conversation.pk %}" data-confirm="Delete this conversation and its messages?">
+            {% csrf_token %}<input type="hidden" name="action" value="delete">
+            <button class="btn js-danger" type="submit">Delete</button>
+          </form>
+        </div>
+        {% for message in chat_messages %}
+        <article class="chat-message message-{{ message.role }}"><span class="message-label">{% if message.role == 'user' %}You{% elif message.role == 'system' %}Context attached{% else %}Scheduler assistant{% endif %}</span><div class="message-content">{{ message.content }}</div></article>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="composer-area">
+        {% if not credential %}<p class="connection-notice">Connect your own model to get started. <a href="{% url 'ui:llm_keys' %}">Add an AI key →</a></p>{% endif %}
+        <form method="post" class="chat-composer" id="assistant-form">
+          {% csrf_token %}
+          <label for="assistant-question" class="sr-only">Message the scheduling assistant</label>
+          <textarea id="assistant-question" name="question" rows="3" maxlength="8000" required placeholder="How can I help with your schedule?">{{ question }}</textarea>
+          {% if credentials|length > 1 %}
+          <div class="chat-selects">
+            <label class="sr-only" for="assistant-model">Model for this message</label>
+            <select class="form-input" id="assistant-model" name="credential">
+              {% for row in credentials %}<option value="{{ row.pk }}"{% if credential.pk == row.pk %} selected{% endif %}>{{ row.label }} · {{ row.model }}</option>{% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="composer-actions">
+            <div class="chat-selects">
+              <label class="reasoning-chip"><input type="checkbox" name="reasoning" value="1" {% if request.POST.reasoning %}checked{% endif %}> Reasoning</label>
+              <label class="reasoning-chip"><input type="checkbox" name="include_snapshot" value="1" {% if snapshot_requested %}checked{% endif %}> Attach snapshot</label>
+            </div>
+            <button class="send-button" type="submit" {% if not credential %}disabled{% endif %}><span>Send</span> ↑</button>
+          </div>
+          <p class="context-chip">Snapshot = published label, today's placements for sessions you can read, and pending request count. Read-only; never student names.</p>
+          <p id="assistant-status" class="text-sm" role="status" hidden>Thinking… this may take a moment.</p>
+        </form>
+        <p class="composer-note">Enter to send · Shift+Enter for a new line.<br>AI advice can be inaccurate. Review changes in <a href="{% url 'ui:reschedule_page' %}">Reschedule</a> before applying them. Chat does not read live timetable data.</p>
+      </div>
+    </section>
+  </div>
+
+  <details class="proposals-card"{% if proposals %} open{% endif %}>
+    <summary>Proposed changes{% if proposals %} ({{ proposals|length }}){% endif %}</summary>
+    <div class="proposal-body">
+      <p class="settings-hint">A proposal is a checked suggestion, not a timetable write. Approving records the decision; applying the move still happens in <a href="{% url 'ui:reschedule_page' %}">Reschedule</a> as a new draft.</p>
+      {% if proposals %}
+      <ul class="proposal-list">
+        {% for row in proposals %}
+        <li class="proposal-item">
+          <div class="proposal-head">
+            <strong>{{ row.session_id }}</strong>
+            {% if row.status == 'approved' %}<span class="badge badge-ok">Approved</span>
+            {% elif row.status == 'rejected' %}<span class="badge">Rejected</span>
+            {% elif row.status == 'pending_review' %}<span class="badge badge-mock">Waiting review</span>
+            {% else %}<span class="badge">{{ row.status }}</span>{% endif %}
+          </div>
+          {% if row.change %}
+          <div class="proposal-change">{{ row.day_name }} {{ row.change.proposed_start }} · {{ row.change.proposed_duration }} min · room {{ row.change.proposed_room }}</div>
+          {% endif %}
+          {% if row.notes %}<div class="proposal-notes">{{ row.notes }}</div>{% endif %}
+          {% if row.can_review %}
+          <div class="proposal-actions">
+            <form method="post" action="{% if conversation %}{% url 'ui:assistant_thread' conversation.pk %}{% else %}{% url 'ui:assistant' %}{% endif %}">
+              {% csrf_token %}<input type="hidden" name="action" value="decide"><input type="hidden" name="proposal_id" value="{{ row.id }}"><input type="hidden" name="decision" value="approve">
+              <button class="btn" type="submit">Approve</button>
+            </form>
+            <form method="post" action="{% if conversation %}{% url 'ui:assistant_thread' conversation.pk %}{% else %}{% url 'ui:assistant' %}{% endif %}">
+              {% csrf_token %}<input type="hidden" name="action" value="decide"><input type="hidden" name="proposal_id" value="{{ row.id }}"><input type="hidden" name="decision" value="reject">
+              <button class="btn" type="submit">Reject</button>
+            </form>
+          </div>
+          {% elif row.status == 'approved' %}
+          <a class="btn" href="{% url 'ui:reschedule_page' %}">Apply in Reschedule →</a>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty-hint">No proposals yet. Pick a session below to check its same-day alternatives.</p>
+      {% endif %}
+      <form method="post" action="{% if conversation %}{% url 'ui:assistant_thread' conversation.pk %}{% else %}{% url 'ui:assistant' %}{% endif %}" class="proposal-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="propose_move">
+        <label class="form-label" for="proposal-session">Session</label>
+        <select class="form-input" id="proposal-session" name="session_id" required>
+          <option value="">Choose a session…</option>
+          {% for session in proposal_sessions %}<option value="{{ session.code }}">{{ session.code }} — {{ session.course }}</option>{% endfor %}
+        </select>
+        <label class="form-label" for="proposal-reason">Reason (optional)</label>
+        <input class="form-input" id="proposal-reason" name="reason" maxlength="500" placeholder="e.g. room clash reported by the teacher">
+        <label class="inline-check"><input type="checkbox" name="allow_day_move" value="1"> Allow a day move if no same-day slot exists</label>
+        <button class="btn btn-primary" type="submit">Create proposal</button>
+      </form>
+    </div>
+  </details>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+  form.addEventListener('submit', function (event) {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+});
+document.querySelectorAll('[data-prompt]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var field = document.getElementById('assistant-question');
+    field.value = button.dataset.prompt; field.focus();
+  });
+});
+document.getElementById('assistant-form').addEventListener('submit', function () {
+  this.querySelector('button[type="submit"]').disabled = true;
+  this.setAttribute('aria-busy', 'true');
+  document.getElementById('assistant-status').hidden = false;
+});
+document.getElementById('assistant-question').addEventListener('keydown', function (event) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    var form = document.getElementById('assistant-form');
+    if (!form.querySelector('button[type="submit"]').disabled) form.requestSubmit();
+  }
+});
+window.addEventListener('pageshow', function () {
+  var form = document.getElementById('assistant-form');
+  form.removeAttribute('aria-busy');
+  form.querySelector('button[type="submit"]').disabled = {% if credential %}false{% else %}true{% endif %};
+  document.getElementById('assistant-status').hidden = true;
+});
+</script>
+{% endblock %}

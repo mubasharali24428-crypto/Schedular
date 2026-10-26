@@ -1,8 +1,19 @@
-# Postgres trigger (P65, A1+A5 — 2026-10-02)
+# Postgres trigger (P65, A1+A5 — 2026-10-02; readiness closed by Phase 7 — 2026-10-25)
 
-> Status: **UNFIRED** — production stays SQLite. The `DATABASE_URL` override exists in
-> `config/settings.py` (CI exercises it) but no migration work is approved; `scripts/backup.sh`
-> exits 3 when `DATABASE_URL` is set until a `pg_dump` path exists.
+> Status: **UNFIRED** — production stays SQLite until a trigger below fires.
+> What changed in Phase 7: every *readiness* blocker the old note listed is
+> gone. The engine choice is now purely operational — flip `DATABASE_URL` when
+> a trigger fires; nothing needs building first:
+>
+> - `DATABASE_URL` override is live in `config/settings.py` (real row locks,
+>   publish race guarded by `pg_advisory_xact_lock` — prove with
+>   `manage.py pg_race_check` on Postgres);
+> - backups: `scripts/backup_pg.sh` (pg_dump -Fc + restore-verify, same
+>   retention/off-box/manifest contract) — `docs/backups.md`;
+> - the full test suite passes on Postgres (2026-10-25: 1781 passed / 14
+>   skipped — skips are SQLite-only drills); `docs/dr_runbook.md` §4a;
+> - `scripts/deploy.sh` picks the right backup script per engine.
+>
 > Mirrors the ISSUE-9 pattern (`s11_upgrade_spec` §7): trigger doc FIRST,
 > rehearsal on a copy ONLY after it fires. No pilot running, no scale pain today.
 

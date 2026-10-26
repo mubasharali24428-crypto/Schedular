@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}People &amp; roles — Scheduler{% endblock %}
+{% block content %}
+<header class="workspace-heading">
+  <div><span class="eyebrow">SETTINGS · ACCESS</span><h1>People &amp; roles</h1></div>
+  <a class="btn" href="{% url 'ui:settings' %}">← Settings</a>
+</header>
+
+<div class="card">
+  <div class="flex items-center justify-between gap-4 flex-wrap mb-4">
+    <p class="settings-hint" style="margin:0">
+      {{ total }} account{{ total|pluralize }} shown. Roles resolve from Django groups; department drives every scoped read.
+      {% if not can_manage %}<strong>Read-only: only a superuser can change accounts.</strong>{% endif %}
+    </p>
+    <form method="get" class="people-search" role="search">
+      <label class="sr-only" for="people-q">Search accounts</label>
+      <input class="form-input" id="people-q" type="search" name="q" value="{{ query }}" placeholder="Search username or name…">
+      <button class="btn" type="submit">Search</button>
+    </form>
+  </div>
+
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col">Account</th><th scope="col">Name</th><th scope="col">Role</th>
+          <th scope="col">Department</th><th scope="col">Active</th><th scope="col">Last login</th>
+          <th scope="col"><span class="sr-only">Save</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.username }}</strong>{% if row.is_superuser %} <span class="badge">superuser</span>{% endif %}</td>
+          {% if row.editable %}
+          <td><label class="sr-only" for="name-{{ row.id }}">Display name for {{ row.username }}</label><input class="form-input people-field" form="person-{{ row.id }}" id="name-{{ row.id }}" name="name" value="{{ row.name }}" maxlength="128" required></td>
+          <td><label class="sr-only" for="role-{{ row.id }}">Role for {{ row.username }}</label><select class="form-input people-field" form="person-{{ row.id }}" id="role-{{ row.id }}" name="role">{% for option in role_options %}<option value="{{ option }}"{% if row.role == option %} selected{% endif %}>{{ option|upper }}</option>{% endfor %}</select></td>
+          <td><label class="sr-only" for="dept-{{ row.id }}">Department for {{ row.username }}</label><select class="form-input people-field" form="person-{{ row.id }}" id="dept-{{ row.id }}" name="department"><option value="">Not assigned</option>{% for code in departments %}<option value="{{ code }}"{% if row.department == code %} selected{% endif %}>{{ code }}</option>{% endfor %}</select></td>
+          <td><label class="inline-check"><input type="checkbox" form="person-{{ row.id }}" name="is_active" value="1"{% if row.is_active %} checked{% endif %}> Active</label></td>
+          <td class="text-sm">{% if row.last_login %}{{ row.last_login|date:"Y-m-d H:i" }}{% else %}Never{% endif %}</td>
+          <td><form method="post" id="person-{{ row.id }}" action="{% url 'ui:settings_person_update' row.id %}">{% csrf_token %}<button class="btn" type="submit">Save</button></form></td>
+          {% else %}
+          <td>{{ row.name }}</td>
+          <td>{{ row.role|upper }}</td>
+          <td>{% if row.department %}{{ row.department }}{% else %}<span class="text-gray-500">Not assigned</span>{% endif %}</td>
+          <td>{% if row.is_active %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge">Inactive</span>{% endif %}</td>
+          <td class="text-sm">{% if row.last_login %}{{ row.last_login|date:"Y-m-d H:i" }}{% else %}Never{% endif %}</td>
+          <td></td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-gray-500">No accounts match this search.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not can_manage %}<p class="settings-hint">Ask a superuser to change roles, departments or active state.</p>{% endif %}
+</div>
+
+{% if can_manage %}
+<div class="card">
+  <h2 class="section-title">Add a person</h2>
+  <p class="settings-hint">Set an initial password and hand it over out-of-band; the person can change it from Settings. Role is written to both the roster and the authorization group.</p>
+  <form method="post" action="{% url 'ui:settings_person_create' %}" class="person-create">
+    {% csrf_token %}
+    <div><label class="form-label" for="new-username">Username</label><input class="form-input" id="new-username" name="username" maxlength="150" required autocomplete="off"></div>
+    <div><label class="form-label" for="new-name">Display name</label><input class="form-input" id="new-name" name="name" maxlength="128" required></div>
+    <div><label class="form-label" for="new-email">Email</label><input class="form-input" id="new-email" name="email" type="email" maxlength="254"></div>
+    <div><label class="form-label" for="new-role">Role</label><select class="form-input" id="new-role" name="role">{% for option in role_options %}<option value="{{ option }}"{% if option == 'teacher' %} selected{% endif %}>{{ option|upper }}</option>{% endfor %}</select></div>
+    <div><label class="form-label" for="new-dept">Department</label><select class="form-input" id="new-dept" name="department"><option value="">Not assigned</option>{% for code in departments %}<option value="{{ code }}">{{ code }}</option>{% endfor %}</select></div>
+    <div><label class="form-label" for="new-password">Initial password</label><input class="form-input" id="new-password" name="password" type="password" required autocomplete="new-password"></div>
+    <div class="settings-actions" style="grid-column:1/-1"><button class="btn btn-primary" type="submit">Create account</button></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

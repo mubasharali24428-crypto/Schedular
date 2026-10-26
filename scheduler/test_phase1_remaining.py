@@ -124,7 +124,7 @@ def test_live_draft_fallback_only_solves_own_sessions(export_world, path):
     own.save(update_fields=["state"])
     seen = []
 
-    def solve(request):
+    def solve(request, engine=None):
         seen.extend(s["id"] for s in request["sessions"])
         return {"assignments": [], "conflicts": []}
 
@@ -269,7 +269,7 @@ def test_snapshot_replacement_invalidates_the_previous_review():
 def test_fresh_empty_draft_can_publish_its_own_solve(monkeypatch):
     version = make_version(rows=False)
     reviewed = version.updated_at.isoformat()
-    monkeypatch.setattr("solver.engine.solve_current", lambda request: {
+    monkeypatch.setattr("solver.engine.solve_current", lambda request, engine=None: {
         "assignments": [{"session_id": "FIX-OWN", "room_id": "FIX-ROOM", "day": 0,
                          "start": "09:00", "end": "10:00"}], "conflicts": []})
     published, placed, _, _ = services.publish_version(version.pk, expected_updated_at=reviewed)
@@ -280,7 +280,7 @@ def test_fresh_empty_draft_can_publish_its_own_solve(monkeypatch):
 def test_concurrent_snapshot_edit_is_not_overwritten_by_a_solve(monkeypatch):
     version = make_version(rows=False)
 
-    def solve(request):
+    def solve(request, engine=None):
         Assignment.objects.create(version=version, session_id="FIX-OWN", room_id="FIX-ROOM",
                                   day=2, start="11:00", end="12:00")
         return {"assignments": [], "conflicts": []}
@@ -294,7 +294,7 @@ def test_concurrent_snapshot_edit_is_not_overwritten_by_a_solve(monkeypatch):
 def test_same_empty_draft_published_during_solve_replays_the_winner(monkeypatch):
     version = make_version(rows=False)
 
-    def solve(request):
+    def solve(request, engine=None):
         Assignment.objects.create(version=version, session_id="FIX-OWN", room_id="FIX-ROOM",
                                   day=2, start="11:00", end="12:00")
         services.publish_version(version.pk, idempotency_key="winner")

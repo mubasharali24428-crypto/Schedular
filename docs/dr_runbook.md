@@ -1,9 +1,11 @@
-# DR runbook (P72 — 2026-10-03, RPO/RTO restated against reality)
+# DR runbook (P72 — 2026-10-03, RPO/RTO restated against reality; Phase 7 addendum 2026-10-25)
 
-> Single-box SQLite deployment. Recovery assets: verified online-API backups in
-> `backups/` (`scripts/backup.sh`, keep 7 daily + 4 weekly, called by
-> `scripts/deploy.sh` before any change), `scripts/rollback.sh`, and the P64
-> single-box rebuild recipe (`docs/deploy_staging.md`).
+> Single-box deployment — SQLite by default, Postgres once `DATABASE_URL` is set
+> (Phase 7 made both first-class). Recovery assets: verified backups in
+> `backups/` (`scripts/backup.sh` on SQLite, `scripts/backup_pg.sh` on Postgres —
+> keep 7 daily + 4 weekly, called by `scripts/deploy.sh` before any change),
+> `scripts/rollback.sh` (SQLite), and the P64 single-box rebuild recipe
+> (`docs/deploy_staging.md`).
 > **Off-box copies are still not automatic.** Until `BACKUP_REMOTE` is set the
 > lost-box RPO is *unbounded*, and this document says so instead of claiming
 > otherwise (fix #58; `docs/backups.md`).
@@ -48,6 +50,25 @@ otherwise is what left this system with a single point of failure.
 | date | scenario | result |
 |------|----------|--------|
 | 2026-10-14 | bad deploy / data loss, local only (scratch copy of the repo scripts, seeded dev data) | `backup.sh` took a verified 0600 backup; rooms/sessions/assignments were deleted; `rollback.sh` preserved the broken state, restored, probes 200, row counts back to 4/3/3. Restore time under 1 s at this size. **Not covered:** lost box and off-box restore (step 6, `BACKUP_REMOTE` unset), real data volumes. |
+| 2026-10-25 | Postgres drill (Phase 7): `backup_pg.sh` against a live local Postgres 18.4 | pg_dump -Fc + `verify_backup` restore-verify into a scratch DB (createdb → pg_restore exit-on-error → migration-parity → probes → dropdb) passed end-to-end; retention pruned the stale fixture; manifest written. Test: `tests_e2e/test_backup_pg_script.py`. Publish-race proof on the same engine: `manage.py pg_race_check` (one recorder, one idempotent replay, no escaping IntegrityError). **Not covered:** off-box restore on PG, real data volumes, PITR (point-in-time recovery is NOT provided by this path — pg_dump is snapshot-only). |
+
+## 4a. Postgres-specific notes (Phase 7)
+
+- **Rollback differs by engine.** `scripts/rollback.sh` restores a SQLite file
+  and is SQLite-only by construction. On Postgres, recovery = create a fresh DB
+  (or drop/recreate the target) and `pg_restore -d <db> --clean --if-exists
+  <dump>` from the newest verified `backups/db.<STAMP>.pgdump`, then
+  `python manage.py migrate` + probes + server restart. The dump itself is
+  already proven to restore — that is what `verify_backup` did when it was
+  taken.
+- **The publish race is guarded, not hoped away**: `pg_advisory_xact_lock`
+  (taken first in the publish transaction) + `select_for_update` + the
+  conditional unique index. Re-prove after any publish-flow change with
+  `DATABASE_URL=postgres://… python manage.py pg_race_check` (SQLite: exits 0
+  with a skip note — the lock is a no-op there).
+- **The full test suite runs on Postgres** (`DATABASE_URL=… python -m pytest -q`,
+  2026-10-25: 1781 passed / 14 skipped — skips are the SQLite-only backup
+  drills). Run it on Postgres before any engine-dependent deploy decision.
 
 ## 4. Escalation
 

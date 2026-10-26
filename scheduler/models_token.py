@@ -107,6 +107,9 @@ class ApiToken(models.Model):
     revoked_at = models.DateTimeField(null=True, blank=True)
     #: Throttled stamp — see `LAST_USED_REFRESH_SECONDS`.
     last_used_at = models.DateTimeField(null=True, blank=True)
+    #: 5.2: lifetime authenticated-request counter (rate limiting lives in the
+    #: sliding window; this is the attributable total an operator reads).
+    request_count = models.BigIntegerField(default=0)
 
     class Meta:
         indexes = [

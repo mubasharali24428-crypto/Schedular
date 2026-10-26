@@ -9,28 +9,35 @@
     // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
     try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=6">
-  <script src="https://unpkg.com/htmx.org@2.0.0" defer></script>
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
+  <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=1">
+  <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="min-h-screen" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
     <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span>Working…</div>
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+      <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">×</button>
       <div class="sidebar-brand">
-        <div class="brand-name">Faculty Scheduler</div>
-        <div class="brand-sub">Weekly Timetable — Pilot</div>
+        <div class="brand-name"><span class="brand-symbol" aria-hidden="true">✳</span> Scheduler</div>
+        <div class="brand-sub">Your scheduling workspace</div>
         <span class="badge badge-mock" title="Seed rows and lab windows are mock until official timings arrive">MOCK DATA</span>
       </div>
 
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        {% if can_write %}<a class="nav-link new-chat{% if request.resolver_match.url_name == 'assistant' or request.resolver_match.url_name == 'assistant_thread' %} active{% endif %}" href="{% url 'ui:assistant' %}"><span aria-hidden="true">＋</span> Ask assistant</a>{% endif %}
+        <label class="nav-search"><span class="sr-only">Find a page</span><input type="search" id="nav-search" placeholder="Find a page…" autocomplete="off"></label>
+        <div class="nav-group-label">Overview</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="nav-ico">{% include "partials/icon.html" with name="dashboard" %}</span>Dashboard</a>
+        <div class="nav-group-label">Resources</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:sections' %} active{% endif %}" href="{% url 'ui:sections' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sections" %}</span>Sections</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:rooms' %} active{% endif %}" href="{% url 'ui:rooms' %}"><span class="nav-ico">{% include "partials/icon.html" with name="rooms" %}</span>Rooms</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sessions" %}</span>Sessions</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:teachers' %} active{% endif %}" href="{% url 'ui:teachers' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>Teachers</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:windows' %} active{% endif %}" href="{% url 'ui:windows' %}"><span class="nav-ico">{% include "partials/icon.html" with name="windows" %}</span>Windows</a>
+        <div class="nav-group-label">Timetable</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">{% include "partials/icon.html" with name="requests" %}</span>Requests</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>My timetable</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:timetable_grid' %} active{% endif %}" href="{% url 'ui:timetable_grid' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Week grid</a>
@@ -40,14 +47,28 @@
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:skills_page' %} active{% endif %}" href="{% url 'ui:skills_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>Skills</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:availability_page' %} active{% endif %}" href="{% url 'ui:availability_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Availability</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Compare</a>
+        <div class="nav-group-label">Operations</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Audit log</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:erp_drift_page' %} active{% endif %}" href="{% url 'ui:erp_drift_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>ERP drift</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:analytics_page' %} active{% endif %}" href="{% url 'ui:analytics_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Analytics</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:advanced_ai_scheduling' %} active{% endif %}" href="{% url 'ui:advanced_ai_scheduling' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Advanced tools</a>
+        {% if current_role == 'admin' %}
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:shadow_page' %} active{% endif %}" href="{% url 'ui:shadow_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Solver comparison</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:errors_page' %} active{% endif %}" href="{% url 'ui:errors_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Error log</a>
+        {% endif %}
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:exams_page' %} active{% endif %}" href="{% url 'ui:exams_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sessions" %}</span>Exams</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:bookings_page' %} active{% endif %}" href="{% url 'ui:bookings_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="rooms" %}</span>Bookings</a>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:blackouts_page' %} active{% endif %}" href="{% url 'ui:blackouts_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="windows" %}</span>Blackouts</a>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
         {% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>
-        <a class="nav-link{% if request.resolver_match.view_name == 'ui:llm_keys' %} active{% endif %}" href="{% url 'ui:llm_keys' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>AI keys</a>
+        <div class="nav-group-label">Settings</div>
+        <a class="nav-link{% if request.resolver_match.view_name == 'ui:settings' or request.resolver_match.view_name == 'ui:settings_people' or request.resolver_match.view_name == 'settings_password' %} active{% endif %}" href="{% url 'ui:settings' %}"><span class="nav-ico">{% include "partials/icon.html" with name="settings" %}</span>Settings</a>
+        {% if current_role == 'admin' %}<a class="nav-link{% if request.resolver_match.view_name == 'ui:settings_people' %} active{% endif %}" href="{% url 'ui:settings_people' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>People &amp; roles</a>{% endif %}
+        {% if can_write %}<a class="nav-link{% if request.resolver_match.view_name == 'ui:llm_keys' %} active{% endif %}" href="{% url 'ui:llm_keys' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>AI keys</a>{% endif %}
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:notifications' %} active{% endif %}" href="{% url 'ui:notifications' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Notifications</a>
+        <p id="nav-empty" class="text-sm text-gray-500" hidden>No matching pages.</p>
       </nav>
 
       <div class="sidebar-footer">
@@ -87,11 +108,11 @@
           </a>
           {% endif %}
           <button type="button" class="icon-btn js-theme-toggle" title="Toggle theme"><span class="icon-moon">{% include "partials/icon.html" with name="moon" %}</span><span class="icon-sun">{% include "partials/icon.html" with name="sun" %}</span></button>
-          <button class="hamburger" id="sidebar-open" aria-label="Open menu">☰</button>
+          <button class="hamburger" id="sidebar-open" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">☰</button>
         </div>
       </header>
 
-      <main class="main-content" id="main-content">
+      <main class="main-content" id="main-content" tabindex="-1">
         {% comment %}
           Always rendered (even empty) so an out-of-band message from an HTMX POST has
           somewhere to land: the old `{% if messages %}` guard left the first fragment
@@ -124,10 +145,41 @@
       var sidebar = document.getElementById('sidebar');
       var overlay = document.getElementById('sidebar-overlay');
       var openBtn = document.getElementById('sidebar-open');
+      var closeBtn = document.getElementById('sidebar-close');
       function setOpen(open) {
         sidebar.classList.toggle('is-open', open);
         overlay.hidden = !open;
+        openBtn.setAttribute('aria-expanded', String(open));
+        document.body.classList.toggle('menu-open', open);
+        document.querySelector('.main-col').inert = open;
+        document.querySelector('.mobile-bottom-nav').inert = open;
+        if (open) closeBtn.focus(); else openBtn.focus();
       }
+      closeBtn.addEventListener('click', function () { setOpen(false); });
+      document.addEventListener('keydown', function (event) {
+        if (!sidebar.classList.contains('is-open')) return;
+        if (event.key === 'Escape') { setOpen(false); return; }
+        if (event.key !== 'Tab') return;
+        var nodes = Array.from(sidebar.querySelectorAll('a, button, input')).filter(function (el) { return el.getClientRects().length && !el.disabled; });
+        var first = nodes[0], last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      });
+      window.matchMedia('(min-width: 1024px)').addEventListener('change', function (event) {
+        if (event.matches && sidebar.classList.contains('is-open')) {
+          setOpen(false); document.getElementById('main-content').focus();
+        }
+      });
+      document.querySelectorAll('.sidebar-nav a.active, .mobile-bottom-nav a.active').forEach(function (link) { link.setAttribute('aria-current', 'page'); });
+      document.getElementById('nav-search').addEventListener('input', function () {
+        var query = this.value.trim().toLowerCase(), found = 0;
+        document.querySelectorAll('.sidebar-nav a').forEach(function (link) {
+          link.hidden = !link.textContent.toLowerCase().includes(query);
+          if (!link.hidden) found++;
+        });
+        document.querySelectorAll('.nav-group-label').forEach(function (label) { label.hidden = !!query; });
+        document.getElementById('nav-empty').hidden = found > 0;
+      });
       if (openBtn) openBtn.addEventListener('click', function () { setOpen(true); });
       if (overlay) overlay.addEventListener('click', function () { setOpen(false); });
 
@@ -135,6 +187,7 @@
         var dark = document.documentElement.classList.contains('dark');
         document.querySelectorAll('.js-theme-toggle').forEach(function (btn) {
           btn.title = dark ? 'Switch to light' : 'Switch to dark';
+          btn.setAttribute('aria-label', btn.title);
         });
       }
       document.querySelectorAll('.js-theme-toggle').forEach(function (btn) {

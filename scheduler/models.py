@@ -76,6 +76,15 @@ class ChangeRequest(models.Model):
     # the cooldown marker so a daily cron that double-fires cannot double-nag.
     created_at = models.DateTimeField(null=True, blank=True)
     reminded_at = models.DateTimeField(null=True, blank=True)
+    # 5.5 analytics: when the decision landed (null while pending; null on
+    # legacy rows decided before this column — they report as unknown age).
+    decided_at = models.DateTimeField(null=True, blank=True)
+    # 6.5 swap requests: a two-party change. kind "swap" rows stay OUT of the
+    # admin queue until the named counterpart consents (consent stamped by
+    # services.consent_swap); counterpart_consent_at is that stamp.
+    kind = models.CharField(max_length=10, default="change")
+    counterpart_teacher = models.CharField(max_length=128, blank=True, default="")
+    counterpart_consent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -111,8 +120,19 @@ from .models_notify import (  # noqa: E402,F401
     WebhookEndpoint,
 )
 from .models_erp import ErpDrift  # noqa: E402,F401
+from .models_errors import ErrorEvent  # noqa: E402,F401
+from .models_identity import StudentIdentityLink  # noqa: E402,F401
 from .models_import import ImportBatch, ImportTemplate  # noqa: E402,F401
 from .models_power import TeacherAvailability, TeacherSkill  # noqa: E402,F401
+from .models_surface import Blackout, ExamSitting  # noqa: E402,F401
+from .models_token import ApiToken  # noqa: E402,F401
+
+# Proposal is declared app_label="scheduler" but lives in the ai package (its
+# tool-proposal lane). Without this import it registers only when ai code is
+# first imported, so on Postgres the test-runner flush's single TRUNCATE
+# statement misses scheduler_proposal and fails its FK check — the same
+# lazy-registration trap models_token fell into.
+from ai.proposal_manager import Proposal  # noqa: E402,F401
 
 # =============================================================================
 # STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)

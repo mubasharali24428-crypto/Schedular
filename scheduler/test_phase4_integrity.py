@@ -8,6 +8,7 @@ import io
 import sqlite3
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.core.management import CommandError, call_command
 from django.db import connection
@@ -321,28 +322,61 @@ def test_verify_backup_snapshot_contains_uncommitted_in_memory_state(tmp_path):
 
 
 @sqlite_only
-def test_verify_backup_accepts_a_real_sqlite_file_and_runs_migrations(tmp_path):
+def test_verify_backup_applies_pending_migrations_to_a_stale_backup(tmp_path):
+    from django.db.backends.sqlite3.base import DatabaseWrapper
+    from django.db.migrations.executor import MigrationExecutor
+
+    from scheduler.management.commands.verify_backup import Command, _bind_as_default
+
+    backup = tmp_path / "backup.sqlite3"
+    Command()._snapshot(backup)
+    # Roll the copy one migration back — the shape of a real backup taken one
+    # deploy behind the code that restores it. The leaf is read from the
+    # migration graph, so this stays valid as new phases add migrations.
+    wrapper = DatabaseWrapper({**settings.DATABASES["default"], "NAME": str(backup)})
+    wrapper.ensure_connection()
+    try:
+        with _bind_as_default(wrapper):
+            executor = MigrationExecutor(wrapper)
+            (leaf,) = executor.loader.graph.leaf_nodes("scheduler")
+            parent = next(p for p in executor.loader.graph.node_map[leaf].parents
+                          if p[0] == "scheduler")
+            executor.migrate([parent])
+    finally:
+        wrapper.close()
+    with sqlite3.connect(backup) as db:
+        assert db.execute("SELECT 1 FROM django_migrations WHERE app='scheduler' "
+                          "AND name=?", (leaf[1],)).fetchone() is None
+    result = Command()._verify_sqlite(backup)
+    assert result["probes"] == 5
+    out = io.StringIO()
+    call_command("verify_backup", "--backup", str(backup), stdout=out)
+    assert "RESTORE OK" in out.getvalue()
+    with sqlite3.connect(backup) as db:
+        assert db.execute("SELECT 1 FROM django_migrations WHERE app='scheduler' "
+                          "AND name=?", (leaf[1],)).fetchone() == (1,)
+
+
+@sqlite_only
+def test_verify_backup_rejects_a_hole_in_migration_history(tmp_path):
     from scheduler.management.commands.verify_backup import Command
 
     backup = tmp_path / "backup.sqlite3"
     Command()._snapshot(backup)
-    # Rewind only Phase 4's additive schema to reproduce a valid 0029 backup.
+    # Claim everything after 0030 is applied while 0030 itself is missing: no
+    # honest deploy produces this, but a crashed or hand-repaired one can. The
+    # real `manage.py migrate` refuses it (InconsistentMigrationHistory), and
+    # the forwards plan alone would be silently empty — verification must
+    # fail the backup instead of reporting migrate-ok.
     with sqlite3.connect(backup) as db:
         for table in ("scheduler_importbatch", "scheduler_importtemplate", "scheduler_erpdrift"):
             db.execute(f"DROP TABLE {table}")
         db.execute("DELETE FROM django_migrations WHERE app='scheduler' "
                    "AND name='0030_phase4_integrity'")
         db.commit()
-    result = Command()._verify(backup)
-    assert result["probes"] == 5
-    out = io.StringIO()
-    call_command("verify_backup", "--backup", str(backup), stdout=out)
-    assert "RESTORE OK" in out.getvalue()
-    with sqlite3.connect(backup) as db:
-        applied = db.execute(
-            "SELECT 1 FROM django_migrations WHERE app='scheduler' AND name='0030_phase4_integrity'"
-        ).fetchone()
-    assert applied == (1,)
+    with pytest.raises(CommandError, match="is applied before its dependency"):
+        call_command("verify_backup", "--backup", str(backup))
+    assert AuditLog.objects.filter(action="backup_verify_failed").exists()
 
 
 @sqlite_only

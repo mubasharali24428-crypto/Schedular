@@ -67,3 +67,19 @@ objective still applies only its historical home preference. Hard room features
 and fixed reservations apply to both engines. Draft weight changes and moves
 advance the publication revision and serialize with publication under the same
 parent row lock.
+
+## Phase 5/6 additive surfaces (owner-requested verification, 2026-10-25)
+
+The v2 version/assignment reads return the same row fields as v1 in a
+paginated `{items, count}` envelope. The new write-scoped entity routes are
+`POST/PATCH /api/v2/sessions[/{code}]`,
+`POST/PATCH /api/v2/rooms[/{code}]`, `POST /api/v2/requests`, and
+`POST /api/v2/requests/{pk}/decide?action=approved|rejected`. Creation/update
+uses domain validation and audit; published metadata edits refuse until archived.
+Entity read/delete routes are not part of this implementation.
+
+The signed widget route `/widget/<token>.json` uses salt `widget-feed`, independent
+of teacher/room ICS salts, with the configured ICS token TTL. It returns
+`{kind, key, version, next, count}`; each next row carries an ISO date, weekday,
+start/end, course, room/type, and minutes until the slot. The signed URL is a
+bearer credential and works without a browser session.

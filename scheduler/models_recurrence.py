@@ -53,7 +53,8 @@ class Term(models.Model):
 
 
 class TermEvent(models.Model):
-    KINDS = (("event", "One-time event"), ("closure", "Closure"))
+    KINDS = (("event", "One-time event"), ("closure", "Closure"),
+            ("booking", "Room booking"))  # 6.3: ad-hoc non-teaching room use
 
     term = models.ForeignKey(Term, on_delete=models.CASCADE, related_name="events")
     code = models.CharField(max_length=64, unique=True)  # stable fixture id

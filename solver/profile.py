@@ -143,14 +143,74 @@ def run_benchmark_suite() -> Dict:
 
 
 def get_constraint_analysis(solver_state) -> Dict:
-    """Analyze solver state for constraint-level statistics."""
+    """Per-constraint diagnostics for one solve result.
+
+    ``solver_state`` accepts either ``{"request": <request>, "result": <result>}``
+    or a bare result dict. The counts are derived from the PUBLIC result and the
+    same ``solver.score`` weights publication uses, so a number reported here can
+    always be re-derived from what was stored — no hidden solver internals.
+
+    Returns ``available: False`` with a note when no solve result was supplied;
+    it never fabricates empty-but-authoritative diagnostics.
+    """
+    from solver.score import WEIGHTS, breakdown
 
     analysis = {
-        "hard_violations_by_type": defaultdict(int),
-        "soft_cost_by_type": defaultdict(float),
-        "constraint_evaluation_counts": defaultdict(int),
+        "available": False,
+        "hard_violations_by_type": {},
+        "soft_cost_by_type": {},
+        "constraint_evaluation_counts": {},
+        "notes": [],
+    }
+    state = solver_state if isinstance(solver_state, dict) else {}
+    result = state.get("result") if isinstance(state.get("result"), dict) else None
+    request = state.get("request") if isinstance(state.get("request"), dict) else None
+    if result is None and isinstance(state.get("conflicts"), list):
+        result = state  # bare result
+    if result is None:
+        analysis["notes"].append("no solve result supplied; diagnostics unavailable")
+        return analysis
+
+    hard = defaultdict(int)
+    for conflict in result.get("conflicts") or []:
+        code = str(conflict.get("code") or "unknown")
+        hard[code] += 1
+    analysis["hard_violations_by_type"] = dict(sorted(hard.items()))
+
+    assignments = result.get("assignments") or []
+    counts = {
+        "assignments": len(assignments),
+        "conflicts": sum(hard.values()),
+        "sessions": len(request.get("sessions", [])) if request else None,
+        "rooms": len(request.get("rooms", [])) if request else None,
+    }
+    analysis["constraint_evaluation_counts"] = {
+        key: value for key, value in counts.items() if value is not None
     }
 
-    # This is a placeholder for deeper integration
-    # In a full implementation, this would wrap the solver's constraint evaluators
-    return dict(analysis)
+    if request is None:
+        analysis["notes"].append(
+            "no request supplied; soft costs cannot be derived from the result alone"
+        )
+        analysis["available"] = True
+        return analysis
+
+    try:
+        components = breakdown(request, result)
+    except Exception as exc:  # noqa: BLE001 — diagnostics must not fail the solve
+        analysis["notes"].append(f"soft cost unavailable: {type(exc).__name__}")
+        analysis["available"] = True
+        return analysis
+
+    analysis["soft_cost_by_type"] = {
+        name: components.get(name, 0) * weight
+        for name, weight in WEIGHTS.items()
+        if name != "unplaced_session"
+    }
+    analysis["hard_cost_by_type"] = {
+        "unplaced_session": components.get("unplaced_session", 0)
+        * WEIGHTS["unplaced_session"],
+    }
+    analysis["score"] = components.get("penalty", 0)
+    analysis["available"] = True
+    return analysis

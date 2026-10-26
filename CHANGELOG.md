@@ -3,6 +3,79 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-25 — AI scope enforcement, review dispatcher, vendored HTMX, settings completion
+
+- **Advanced-AI scope is now enforced server-side** (`scheduler/ai_scope.py`). Both
+  `/ai/advanced/execute/`, `/ai/advanced/api/tools/` and the legacy `/ai/ai/` action route the
+  arguments through a caller-derived scope: admin unrestricted; HOD/teacher pinned to their own
+  department (missing department refuses). `plan_semester` cannot request another department,
+  `detect_scheduling_patterns` only accepts department scope, `predict_resource_usage` is filtered,
+  and any referenced session id must be visible. The pattern/usage functions gained an explicit
+  `department` filter; the room list stays shared by design. The UI selectors are no longer
+  described as access control.
+- **AI review dispatcher fixed**: `review_proposal` now reads a separate `decision` field
+  (`approve`/`reject`) instead of reusing the `action` the dispatcher matched on (the old branch was
+  unreachable). Review is owner-scoped (a superuser may review anyone's), unknown ids are 404,
+  invalid transitions are 400, and a complete authenticated HTTP request is tested.
+- **Legacy tool context is real**: the executor no longer invents `Unknown` department or
+  `Fall 2024` semester; it uses the caller's profile department, explicit semester or the scoped
+  published semester, plus the resolved role. Session ids in legacy tool args are visibility-checked.
+- **Constraint diagnostics are real**: `solver/profile.py::get_constraint_analysis` derives hard
+  counts by conflict code, soft costs from the same `solver.score` weights publication uses, and
+  `available: false` with a note when no result was supplied — no empty-but-authoritative dicts.
+- **HTMX is vendored** (`static/vendor/htmx.min.js`, 2.0.0, sha256 pinned in
+  `htmx-2.0.0.sha256`); `base.html` loads it locally. `tests_e2e/test_vendored_assets.py` pins the
+  hash and fails if any template loads a remote script/stylesheet again.
+- **Settings completion**: in-app webhook CRUD (`/settings/webhooks/`) with the same public-HTTPS
+  outbound policy as BYOK endpoints, encrypted write-only secrets and superuser-only writes;
+  superuser account creation on `/settings/people/` (validated username/password, role written to
+  both places, department checked against real codes); and a read-only backup/audit status block
+  (manifest age, integrity, off-box copy, audit row count) that warns when the last verified backup
+  is older than 7 days — it never runs a backup.
+- **Assistant proposals**: a deterministic, validated “create proposal” form targets one visible
+  session and stores a `pending_review` Proposal with same-day-first alternatives; owner-scoped
+  approve/reject records the decision and links to Reschedule. It never writes the timetable and
+  creates no Assignment rows. Streaming and true cancellation remain open (provider layer has no
+  streaming yet).
+- Named verification: new focused suites 54 passed (scope/dispatcher, constraint diagnostics,
+  assistant proposals, settings, vendored assets); broad `-m "not slow"` **1763 passed, 14 skipped,
+  100 deselected in 151.71s**; full suite including the 100 slow solver tests **1862 passed,
+  15 skipped in 496.27s**; Django check, migration drift, `ruff check .` and `git diff --check` clean.
+- Added `scripts/test_fast.sh` (2.5-min fast gate, hard 300 s watchdog) and corrected the README
+  test section, which previously documented the 8-minute full suite as the everyday command.
+
+## 2026-10-25 — settings/admin console, dashboard overview, assistant context
+
+- **Settings hub (`/settings/`)**: one in-app surface for what was previously split across Django admin
+  and CLI-only tooling. Self-service profile (display name + notification email; department and role stay
+  administrator-set because they are authorization boundaries), a real password-change page (mounted
+  under `/accounts/` so a teacher is not blocked by the roster write gate), and cards for AI keys,
+  notification preferences, access, integrations, workspace health and feature flags. Admin cards are
+  hidden for non-admins. No new model or migration.
+- **People & roles (`/settings/people/`)**: searchable account roster with effective role, department,
+  active state and last login. Superusers can write role to BOTH `AppUser.role` (roster) and the Django
+  group `role_of()` resolves (authorization) — writing one only is how a person is shown as HOD but
+  refused as a teacher. Non-superuser admins see their department read-only; self-edits and superuser
+  demotion/deactivation are refused; unknown department codes are rejected.
+- **API tokens (`/settings/tokens/`)**: list/mint/revoke integration tokens in-app instead of only
+  `manage.py api_token`. Plaintext is returned once and never stored (hash only, as before); minting and
+  revoking are superuser-only and audited; read-only admins can inspect. Revoking keeps the row so the
+  caller stays attributable.
+- **Dashboard**: a “Today” panel from the same department-scoped snapshot the grid uses (course, section,
+  room, substitute, next-up marker), a workspace-status card (published label, last update, pending
+  requests, needs-attention list for no department / nothing published / waiting requests / newer draft /
+  MOCK lab windows / missing AI key), and quick actions. `_export_saved_assignments` remains the single
+  scoping predicate, so an institution-wide publication cannot leak another department's placements.
+- **Assistant**: an explicit **Attach snapshot** toggle sends a bounded, read-only, department-scoped
+  snapshot (published label, today's placements for visible sessions, pending request count — never
+  student names). It is stored as a visible `system` message so the transcript records what the model was
+  shown; with the toggle off no timetable data is sent, and the page still says chat does not read live
+  data. Added a per-message model picker (a foreign/unknown key id is refused, never silently substituted)
+  and owner-scoped thread rename/archive/delete.
+- Named verification: focused new tests **43 passed** (17 settings/tokens, 8 assistant extras, 5 dashboard,
+  13 existing assistant/route); broad `-m "not slow"` **1726 passed, 14 skipped, 100 deselected**; Django
+  check, migration drift, `ruff check .` and `git diff --check` clean. No push or deployment.
+
 ## 2026-10-23 — ops: bench gate judged against the median case; publish gets a real drain window
 
 - **Bench gate** (`scripts/bench_alert.py`, CI `--threshold=50`, was 100): the CI runner is 1.25–1.76x the

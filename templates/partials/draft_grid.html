@@ -45,6 +45,12 @@
       <form method="post" action="{% url 'ui:draft_weights' version.pk %}" hx-post="{% url 'ui:draft_weights' version.pk %}" hx-target="#draft-grid-root" hx-swap="outerHTML" class="space-y-2">
         {% csrf_token %}
         <input type="hidden" name="expected_updated_at" value="{{ version.updated_at.isoformat }}">
+        <label class="text-sm block">Solver
+          <select name="engine" class="form-input">
+            <option value="heuristic" {% if version.engine == 'heuristic' %}selected{% endif %}>Heuristic</option>
+            <option value="cpsat" {% if version.engine == 'cpsat' %}selected{% endif %}>CP-SAT (feasibility)</option>
+          </select>
+        </label>
         <div class="flex flex-wrap gap-2 mb-2">
           {% for name, preset in profiles.items %}
           <button class="btn btn-outline text-xs" type="submit" name="profile" value="{{ name }}">{{ name }}</button>

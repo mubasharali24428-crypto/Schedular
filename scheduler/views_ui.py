@@ -32,7 +32,8 @@ from django.contrib import messages
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed
+from django.db.models import Count, Q
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -183,11 +184,17 @@ def sections_context(semester: str | None = None) -> list:
 
 
 def dashboard(request):
+    from scheduler.models_llm import LLMCredential
     from solver.util import summary as util_summary
     from solver.util import utilization
-    label, saved = _saved_assignments()
+    label, saved = _export_saved_assignments(request)
+    scope = _department_scope(getattr(request, "user", None))
+    version = (_published_version(department=scope) if scope != "" else None)
     rooms = list(Room.objects.prefetch_related("window_rows").all())
-    sessions = list(Session.objects.all())
+    sessions = list(_visible_sessions(request))
+    sections = Section.objects.all()
+    if scope is not None:
+        sections = sections.filter(department=scope) if scope else sections.none()
     heatmap, util_note = [], ""
     if saved:
         try:
@@ -211,21 +218,109 @@ def dashboard(request):
             saved,
             {s.code: s.course for s in sessions},
             {r.code: r.type for r in rooms})
+
+    # "Today" is computed once from the SAME scoped snapshot the panels above
+    # use: a department can never see another department's placements here even
+    # when the published row is institution-wide (`_export_saved_assignments`
+    # already filters those rows to visible sessions).
+    weekday = timezone.localdate().weekday()
+    now_hm = timezone.localtime().strftime("%H:%M")
+    today_rows = []
+    if saved:
+        by_code = {s.code: s for s in sessions}
+        for row in sorted((r for r in saved if r["day"] == weekday), key=lambda r: r["start"]):
+            session = by_code.get(row["session_id"])
+            if session is None:
+                continue
+            today_rows.append({
+                "start": row["start"], "end": row["end"], "room_id": row["room_id"],
+                "session_id": row["session_id"],
+                "course": session.course,
+                "sections": ", ".join(session.section_ids or []),
+                "substitute": row.get("substitute_teacher") or "",
+                "is_next": False,
+            })
+        next_marked = False
+        for row in today_rows:
+            if not next_marked and row["start"] >= now_hm:
+                row["is_next"] = True
+                next_marked = True
+
+    pending = sum(row.status == "pending" for row in _visible_requests(request))
+    can_write = _can_write(request)
+    is_admin = role_of(getattr(request, "user", None)) == "admin"
+    publication = None
+    if version is not None:
+        publication = {
+            "label": f"{version.semester}/{version.department}",
+            "updated": timezone.localtime(version.updated_at),
+            "engine": version.engine,
+        }
+
+    attention = []
+    if scope == "" and not is_admin:
+        attention.append({
+            "tone": "warn", "title": "No department assigned",
+            "detail": "Scoped reads and the request queue stay empty until an administrator assigns one.",
+            "url": reverse("ui:settings"),
+        })
+    if version is None:
+        attention.append({
+            "tone": "info", "title": "Nothing published yet",
+            "detail": "Publish a draft to fill this week, the exports and teacher views.",
+            "url": reverse("ui:publish_page") if can_write else reverse("ui:my_timetable"),
+        })
+    if pending:
+        attention.append({
+            "tone": "warn", "title": f"{pending} request{'s' if pending != 1 else ''} waiting",
+            "detail": "Approve, reject or open the thread before publishing again.",
+            "url": reverse("ui:requests"),
+        })
+    if version is not None:
+        drafts = TimetableVersion.objects.filter(state="draft")
+        if scope is not None:
+            drafts = drafts.filter(department=scope) if scope else drafts.none()
+        if drafts.filter(updated_at__gt=version.updated_at).exists():
+            attention.append({
+                "tone": "info", "title": "A draft is newer than the published week",
+                "detail": "Publish the draft when the edits are reviewed.",
+                "url": reverse("ui:publish_page"),
+            })
+    mock_windows = RoomWindow.objects.filter(is_official=False).count()
+    if mock_windows:
+        attention.append({
+            "tone": "info", "title": "Lab timings are still MOCK",
+            "detail": f"{mock_windows} window{'s' if mock_windows != 1 else ''} carry a MOCK label; verify before a real publish.",
+            "url": reverse("ui:windows"),
+        })
+    if can_write and not LLMCredential.objects.filter(user=request.user).exists():
+        attention.append({
+            "tone": "info", "title": "AI assistant not connected",
+            "detail": "Add a provider key to chat about clashes and drafts.",
+            "url": reverse("ui:llm_keys"),
+        })
+
     return render(request, "dashboard.html", {
-        "can_write": _can_write(request),
+        "can_write": can_write,
         "kpi": {
-            "sections": Section.objects.count(),
+            "sections": sections.count(),
             "rooms": len(rooms),
             "sessions": len(sessions),
             "windows": RoomWindow.objects.count(),
-            "requests": ChangeRequest.objects.filter(status="pending").count(),
+            "requests": pending,
         },
         "sessions": sessions[:5],
         "label": label or "draft",
         "grid": grid,
         "heatmap": heatmap,
         "util_note": util_note,
-        "waste": services.capacity_waste_report(),
+        "waste": (services.capacity_waste_report(
+            version, session_codes={s.code for s in sessions}) if version else {}),
+        "today_rows": today_rows,
+        "today_label": f"{DAY_NAMES[weekday]} {timezone.localdate():%d %b}",
+        "publication": publication,
+        "attention": attention[:4],
+        "is_admin": is_admin,
     })
 
 
@@ -602,7 +697,20 @@ def _visible_change_request(request, pk):
 
 
 def requests_page(request):
+    from scheduler.models import ChangeRequest
+    user = getattr(request, "user", None)
+    names = services.teacher_names(user) if user and user.is_authenticated else []
+    # 6.5: a caller's own swaps (either side), including unconsented ones —
+    # they are private to the two teachers, so they never appear in the queue.
+    my_swaps = []
+    if names:
+        my_swaps = list(ChangeRequest.objects.filter(
+            kind="swap", teacher__in=names) | ChangeRequest.objects.filter(
+            kind="swap", counterpart_teacher__in=names))[:10]
+        for swap in my_swaps:
+            swap.can_consent = swap.status == "pending" and swap.counterpart_teacher in names
     return render(request, "requests.html", {"requests": _visible_requests(request),
+                                             "my_swaps": my_swaps,
                                              "can_write": _can_write(request)})
 
 
@@ -932,6 +1040,16 @@ def timetable_grid(request):
                                              "grid": None, "label": "draft"})
     courses = {s.code: s.course for s in Session.objects.all()}
     room_types = {r.code: r.type for r in Room.objects.all()}
+    from scheduler.models_recurrence import TermEvent
+    from datetime import timedelta
+    today = timezone.localdate()
+    monday = today - timedelta(days=today.weekday())
+    saved = list(saved)
+    for event in TermEvent.objects.filter(kind="booking", start_date__range=(monday, monday + timedelta(days=6))).select_related("room"):
+        courses[event.code] = event.title
+        saved.append({"session_id": event.code, "day": event.start_date.weekday(),
+                      "start": event.start, "end": event.end,
+                      "room_id": event.room.code if event.room else ""})
     return render(request, "grid.html", {"can_write": _can_write(request),
                                          "grid": build_weekgrid(saved, courses, room_types),
                                          "label": label})
@@ -2308,6 +2426,333 @@ def notifications_page(request):
     })
 
 
+# --- Settings hub, profile, and account administration ------------------------
+# One in-app surface for the things an admin otherwise had to find in Django
+# admin, plus a self-service profile and password path. Every mutation delegates
+# to services; this module only parses, gates, and renders.
+
+def _backup_status() -> dict:
+    """Read-only view of `backups/LAST_BACKUP.txt` (never runs a backup)."""
+    from datetime import datetime, timezone as dt_timezone
+    from pathlib import Path
+
+    base = Path(dj_settings.BASE_DIR) / "backups"
+    manifest = base / "LAST_BACKUP.txt"
+    status = {
+        "manifest": manifest.exists(), "last": None, "age_days": None, "stale": True,
+        "files": 0, "total_bytes": 0, "integrity": "", "off_box": "", "remote_unset": False,
+    }
+    try:
+        if base.is_dir():
+            files = [row for row in base.iterdir() if row.is_file()]
+            status["files"] = len(files)
+            status["total_bytes"] = sum(row.stat().st_size for row in files)
+        if manifest.exists():
+            status["last"] = datetime.fromtimestamp(manifest.stat().st_mtime, tz=dt_timezone.utc)
+            age_seconds = (timezone.now() - status["last"]).total_seconds()
+            status["age_days"] = max(0, int(age_seconds // 86400))
+            status["stale"] = age_seconds > 7 * 86400
+            for line in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
+                key, _, value = line.partition(":")
+                key, value = key.strip(), value.strip()
+                if key == "integrity":
+                    status["integrity"] = value
+                elif key == "off_box_copy":
+                    status["off_box"] = value
+                    status["remote_unset"] = "BACKUP_REMOTE is unset" in value
+    except OSError:
+        return status
+    return status
+
+
+def settings_hub(request):
+    """The workspace settings overview.
+
+    Read access needs a login (a teacher still owns their profile and password);
+    the admin-only cards are omitted for non-admins rather than shown disabled.
+    """
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    from scheduler import flags, health
+    from scheduler.models_audit import AuditLog
+    from scheduler.models_identity import StudentIdentityLink
+    from scheduler.models_llm import LLMCredential
+    from scheduler.models_notify import WebhookEndpoint
+    from scheduler.models_token import ApiToken
+
+    role = role_of(request.user)
+    is_admin = role == "admin"
+    profile = AppUser.objects.filter(user=request.user).first()
+    credentials = LLMCredential.objects.filter(user=request.user)
+    default_credential = (credentials.filter(is_default=True).first()
+                          or credentials.order_by("pk").first())
+    prefs = NotificationPreference.objects.filter(user=request.user)
+
+    published = None
+    version_counts = {"published": 0, "draft": 0, "archived": 0}
+    if is_admin:
+        scope = _department_scope(request.user)
+        versions = TimetableVersion.objects.all()
+        if scope is not None:
+            versions = versions.filter(department=scope) if scope else versions.none()
+        for state, count in versions.order_by().values_list("state").annotate(total=Count("id")):
+            version_counts[state] = count
+        published = versions.filter(state="published").order_by("-id").first()
+
+    counts = {}
+    if is_admin:
+        counts = {
+            "accounts": User.objects.count(),
+            "student_links": StudentIdentityLink.objects.filter(status="pending").count(),
+            "webhooks": WebhookEndpoint.objects.filter(active=True).count(),
+            "api_tokens": ApiToken.objects.filter(revoked_at__isnull=True).count(),
+            "audit_rows": AuditLog.objects.count(),
+        }
+    system = {
+        "commit": health.COMMIT,
+        "debug": bool(dj_settings.DEBUG),
+        "database": dj_settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1],
+        "login_required": bool(getattr(dj_settings, "SCHED_REQUIRE_LOGIN", False)),
+        "read_only": bool(getattr(dj_settings, "SCHED_READ_ONLY", False)),
+        "smtp": _smtp_configured(),
+        "email_host": getattr(dj_settings, "EMAIL_HOST", "") or "not configured",
+    }
+    return render(request, "settings.html", {
+        "can_write": _can_write(request),
+        "is_admin": is_admin,
+        "is_superuser": bool(request.user.is_superuser),
+        "profile": profile,
+        "profile_name": (profile.name if profile else request.user.username),
+        "department": (profile.department if profile else ""),
+        "credentials": credentials.order_by("-is_default", "label"),
+        "credential_count": credentials.count(),
+        "default_credential": default_credential,
+        "prefs_count": prefs.count(),
+        "event_types": len(NOTIFY_EVENTS),
+        "pending_links": (StudentIdentityLink.objects.filter(status="pending").count()
+                          if is_admin else 0),
+        "counts": counts,
+        "published": published,
+        "version_counts": version_counts,
+        "flags": flags.list_flags() if is_admin else {},
+        "system": system,
+        "smtp_configured": _smtp_configured(),
+        "backup": _backup_status() if is_admin else None,
+    })
+
+
+def settings_profile(request):
+    """Self-service display name + notification email (POST only)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if request.method not in ("POST",):
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        services.update_own_profile(
+            request.user,
+            name=request.POST.get("name", ""),
+            email=request.POST.get("email", ""),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, error)
+    else:
+        messages.success(request, "Profile saved.")
+    return redirect("ui:settings")
+
+
+def settings_people(request):
+    """Admin roster: accounts, effective role, department, and active state.
+
+    A non-superuser admin sees only their own department and gets a read-only
+    view; only a superuser may change a role (privilege escalation) or
+    deactivate an account.
+    """
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if role_of(request.user) != "admin":
+        return _forbidden_response(request)
+    scope = _department_scope(request.user)
+    query = (request.GET.get("q") or "").strip()
+    accounts = (User.objects.select_related("app_profile").prefetch_related("groups")
+                .order_by("username"))
+    if scope is not None:
+        accounts = (accounts.filter(app_profile__department=scope) if scope
+                    else accounts.none())
+    if query:
+        accounts = accounts.filter(Q(username__icontains=query)
+                                   | Q(app_profile__name__icontains=query))
+    can_manage = bool(request.user.is_superuser)
+    rows = []
+    for account in accounts[:300]:
+        profile = getattr(account, "app_profile", None)
+        rows.append({
+            "id": account.pk,
+            "username": account.username,
+            "name": profile.name if profile else account.username,
+            "role": role_of(account),
+            "department": profile.department if profile else "",
+            "is_active": account.is_active,
+            "is_superuser": account.is_superuser,
+            "last_login": account.last_login,
+            "editable": (can_manage and account.pk != request.user.pk
+                         and not account.is_superuser),
+        })
+    return render(request, "settings_people.html", {
+        "can_write": _can_write(request),
+        "can_manage": can_manage,
+        "rows": rows,
+        "query": query,
+        "role_options": services.PERSON_ROLES,
+        "departments": sorted(services.known_department_codes()),
+        "total": len(rows),
+    })
+
+
+def settings_person_update(request, pk: int):
+    """Superuser-only account update (role, department, name, active)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        services.update_person(
+            request.user, pk,
+            name=request.POST.get("name", ""),
+            department=request.POST.get("department", ""),
+            role=request.POST.get("role", ""),
+            is_active=bool(request.POST.get("is_active")),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, error)
+    else:
+        messages.success(request, "Account updated.")
+    return redirect("ui:settings_people")
+
+
+def settings_person_create(request):
+    """Superuser-only account creation (no email dependency; password set once)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        account = services.create_account(
+            request.user,
+            username=request.POST.get("username", ""),
+            name=request.POST.get("name", ""),
+            email=request.POST.get("email", ""),
+            department=request.POST.get("department", ""),
+            role=request.POST.get("role", "teacher"),
+            password=request.POST.get("password", ""),
+        )
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, error)
+    else:
+        messages.success(request, f"Account {account.username!r} created.")
+    return redirect("ui:settings_people")
+
+
+def settings_webhooks(request):
+    """Webhook subscriber registry: list, create/update, delete (superuser writes)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if role_of(request.user) != "admin":
+        return _forbidden_response(request)
+    from scheduler.models_notify import WebhookEndpoint
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "delete":
+                services.delete_webhook_endpoint(request.user, int(request.POST.get("pk", "")))
+                messages.success(request, "Webhook endpoint deleted.")
+                return redirect("ui:settings_webhooks")
+            pk = request.POST.get("pk") or None
+            services.save_webhook_endpoint(
+                request.user,
+                pk=int(pk) if pk else None,
+                label=request.POST.get("label", ""),
+                url=request.POST.get("url", ""),
+                secret=request.POST.get("secret", ""),
+                active=bool(request.POST.get("active")),
+            )
+            messages.success(request, "Webhook endpoint saved.")
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, error)
+        except (TypeError, ValueError):
+            messages.error(request, "Choose a valid webhook endpoint.")
+        return redirect("ui:settings_webhooks")
+
+    rows = [{
+        "id": row.pk, "label": row.label, "url": row.url, "active": row.active,
+        "created": row.created_at, "has_secret": bool(row._secret_encrypted),
+    } for row in WebhookEndpoint.objects.order_by("id")]
+    return render(request, "settings_webhooks.html", {
+        "can_write": _can_write(request),
+        "can_manage": bool(request.user.is_superuser),
+        "rows": rows,
+    })
+
+
+def settings_tokens(request):
+    """API token registry: list, mint (shown once), revoke. Superuser writes."""
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if role_of(request.user) != "admin":
+        return _forbidden_response(request)
+    from scheduler.models_token import ALL_SCOPES, ApiToken
+
+    new_token = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "mint":
+            scopes = [name for name in request.POST.getlist("scopes") if name]
+            raw_days = (request.POST.get("expires_days") or "").strip()
+            try:
+                expires_days = int(raw_days) if raw_days else 0
+            except ValueError:
+                messages.error(request, "Expiry must be a whole number of days.")
+                return redirect("ui:settings_tokens")
+            try:
+                row, new_token = services.mint_api_token(
+                    request.user, label=request.POST.get("label", ""),
+                    scopes=scopes, expires_days=expires_days)
+                messages.success(request, f"Token {row.label!r} created. Copy it now — it is not shown again.")
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, error)
+        elif action == "revoke":
+            try:
+                row = services.revoke_api_token(request.user, int(request.POST.get("pk", "")))
+                messages.success(request, f"Token {row.label!r} revoked.")
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, error)
+            except (TypeError, ValueError):
+                messages.error(request, "Choose a token to revoke.")
+            return redirect("ui:settings_tokens")
+        else:
+            messages.error(request, "Unknown action.")
+            return redirect("ui:settings_tokens")
+    rows = [{
+        "id": row.pk, "label": row.label, "scopes": row.scopes,
+        "created": row.created_at, "last_used": row.last_used_at,
+        "expires": row.expires_at, "revoked": row.revoked_at,
+        "valid": row.is_valid(),
+    } for row in ApiToken.objects.all()[:200]]
+    return render(request, "settings_tokens.html", {
+        "can_write": _can_write(request),
+        "can_manage": bool(request.user.is_superuser),
+        "rows": rows,
+        "scopes": ALL_SCOPES,
+        "new_token": new_token,
+    })
+
+
 # --- Phase 2 (2.1): the in-app inbox -----------------------------------------
 
 def inbox(request):
@@ -2588,10 +3033,14 @@ def draft_weights(request, pk: int):
             error = f"unknown profile {profile!r}"
     else:
         weights, error = _weights_from_form(request.POST)
+    engine = (request.POST.get("engine") or "").strip()
+    if error is None and engine and engine not in ("heuristic", "cpsat"):
+        error = f"unknown engine {engine!r} (heuristic/cpsat)"
     if error is None:
         try:
             services.set_version_weights(getattr(request, "user", None), version, weights,
-                                         expected_updated_at=request.POST.get("expected_updated_at"))
+                                         expected_updated_at=request.POST.get("expected_updated_at"),
+                                         engine=engine or None)
             notice = "Weights saved — the next solve/re-solve uses them."
         except services.DomainError as exc:
             error = "; ".join(exc.errors)
@@ -2782,3 +3231,335 @@ def room_features(request, pk: int):
         messages.error(request, "No such room.")
     return render(request, "partials/rooms_grid.html",
                   {"rooms": Room.objects.all(), "can_write": _can_write(request)})
+
+
+# --- Phase 5: analytics (5.4/5.5), captured errors (5.3), shadow compare (5.6)
+
+def analytics_page(request):
+    """5.4/5.5: utilization + request analytics for the latest published term
+    (or ?department=CODE). ?format=csv returns the flat utilization export."""
+    from scheduler import analytics
+    if not _can_write(request):
+        return _forbidden_response(request)
+    department = (request.GET.get("department") or "").strip() or None
+    scope = _department_scope(request.user)
+    if scope is not None:
+        if not scope or (department is not None and department != scope):
+            raise Http404
+        department = scope
+    report = analytics.utilization_report(department)
+    if request.GET.get("format") == "csv":
+        audit("export", "TimetableVersion", report["label"] if report["version"] else "none",
+              "utilization analytics CSV")
+        response = HttpResponse(analytics.utilization_csv(report),
+                                content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="utilization.csv"'
+        return response
+    return render(request, "analytics.html", {
+        "report": report, "requests": analytics.request_analytics(department),
+        "department": department or "",
+        "depts": sorted({*Room.objects.values_list("home_dept", flat=True).distinct(),
+                         *Section.objects.values_list("department", flat=True).distinct()} - {""}),
+        "can_write": _can_write(request)})
+
+
+def errors_page(request):
+    """5.3: captured ErrorEvent rows, newest first — the in-app Sentry view."""
+    from scheduler.error_report import recent_errors
+    if role_of(getattr(request, "user", None)) != "admin":
+        return _forbidden_response(request)
+    return render(request, "errors.html", {"errors": recent_errors(100),
+                                           "can_write": _can_write(request)})
+
+
+def shadow_page(request):
+    """5.6: heuristic-vs-cpsat comparison. GET shows the last SolveRun bench
+    rows; POST (write role) runs both engines on the current data now — the
+    shadow compare is read-only for snapshots, it records no SolveRun."""
+    if role_of(getattr(request, "user", None)) != "admin":
+        return _forbidden_response(request)
+    from scheduler.analytics import avg_solve_score
+    from scheduler.models_publish import SolveRun
+    from solver.cpsat_engine import solve_feasibility
+    from solver.solver import solve as heuristic_solve
+    from export.shadow import compare
+
+    context = {"runs": SolveRun.objects.all()[:25], "avg_scores": avg_solve_score(),
+               "result": None, "can_write": _can_write(request)}
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        import time as _time
+
+        request_payload = solver_request_from_db()
+        started = _time.perf_counter()
+        heur = heuristic_solve(request_payload)
+        heur_ms = round((_time.perf_counter() - started) * 1000)
+        started = _time.perf_counter()
+        cpsat = solve_feasibility(request_payload)
+        cpsat_ms = round((_time.perf_counter() - started) * 1000)
+        delta = compare(heur["assignments"], cpsat["assignments"], cpsat["conflicts"])
+        green = (len(cpsat["assignments"]) >= len(heur["assignments"])
+                 and len(cpsat["conflicts"]) <= len(heur["conflicts"]))
+        context["result"] = {"heuristic": {"placed": len(heur["assignments"]),
+                                           "conflicts": len(heur["conflicts"]),
+                                           "score": heur.get("score"), "ms": heur_ms},
+                             "cpsat": {"placed": len(cpsat["assignments"]),
+                                       "conflicts": len(cpsat["conflicts"]),
+                                       "score": cpsat.get("score"), "ms": cpsat_ms},
+                             "delta": delta, "green": green}
+        audit("shadow_compare", "Timetable", "current",
+              f"heuristic {len(heur['assignments'])}p vs cpsat {len(cpsat['assignments'])}p"
+              f" ({'green' if green else 'not green'})")
+    return render(request, "shadow.html", context)
+
+
+# --- Phase 6 surface: rollover (6.1), exams (6.2), bookings (6.3),
+# blackouts (6.4), swaps (6.5), student calendar (6.6), print cards (6.7),
+# widget feed (6.8).
+
+def rollover_page(request):
+    """6.1: copy last term's published layout into a new-term draft."""
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        try:
+            draft = services.rollover_term(
+                getattr(request, "user", None),
+                semester=(request.POST.get("semester") or "").strip(),
+                department=(request.POST.get("department") or "").strip(),
+                new_semester=(request.POST.get("new_semester") or "").strip(),
+                new_department=(request.POST.get("new_department") or "").strip() or None)
+        except services.DomainError as exc:
+            messages.error(request, f"Rollover refused: {exc.errors[0]}")
+            return redirect("ui:publish_page")
+        messages.success(request, f"Rolled into {draft.semester}/{draft.department} draft "
+                                  f"#{draft.pk} — review, re-solve, publish.")
+        return redirect("ui:draft_grid", pk=draft.pk)
+    return redirect("ui:publish_page")
+
+
+def exams_page(request):
+    """6.2: exam sittings list + create form."""
+    from scheduler.models_surface import ExamSitting
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        try:
+            day = int(request.POST.get("day", ""))
+            sitting = services.create_exam_sitting(
+                getattr(request, "user", None),
+                code=(request.POST.get("code") or "").strip(),
+                title=(request.POST.get("title") or "").strip(),
+                session_code=(request.POST.get("session") or "").strip(),
+                day=day,
+                start=(request.POST.get("start") or "").strip(),
+                end=(request.POST.get("end") or "").strip(),
+                room_code=(request.POST.get("room") or "").strip(),
+                invigilator=(request.POST.get("invigilator") or "").strip())
+        except (services.DomainError, ValueError) as exc:
+            messages.error(request, f"Exam refused: {exc.errors[0] if isinstance(exc, services.DomainError) else exc}")
+            return redirect("ui:exams_page")
+        messages.success(request, f"Exam {sitting.code} seated at {sitting.start}.")
+        return redirect("ui:exams_page")
+    sessions = Session.objects.order_by("code")
+    return render(request, "exams.html", {
+        "exams": ExamSitting.objects.select_related("room", "session"),
+        "sessions": sessions, "rooms": Room.objects.order_by("code"),
+        "can_write": _can_write(request)})
+
+
+def bookings_page(request):
+    """6.3: ad-hoc TermEvent-based room bookings + this-week list."""
+    from datetime import date as _date, timedelta as _td
+
+    from scheduler.models_recurrence import Term, TermEvent
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        term = Term.objects.filter(
+            pk=request.POST.get("term", "")).first() or Term.objects.order_by("pk").first()
+        if term is None:
+            messages.error(request, "No term exists — create one on the term editor first.")
+            return redirect("ui:bookings_page")
+        try:
+            raw = (request.POST.get("date") or "").strip()
+            event = services.create_booking(
+                getattr(request, "user", None), term=term,
+                title=(request.POST.get("title") or "").strip(),
+                room_code=(request.POST.get("room") or "").strip(),
+                date=_date.fromisoformat(raw),
+                start=(request.POST.get("start") or "").strip(),
+                end=(request.POST.get("end") or "").strip(),
+                reason=(request.POST.get("reason") or "").strip())
+        except (services.DomainError, ValueError) as exc:
+            messages.error(request, f"Booking refused: {exc.errors[0] if isinstance(exc, services.DomainError) else exc}")
+            return redirect("ui:bookings_page")
+        messages.success(request, f"Booked {event.room.code} on {event.start_date} "
+                                  f"{event.start}-{event.end}.")
+        return redirect("ui:bookings_page")
+    today = timezone.localdate()
+    week_end = today + _td(days=6)
+    return render(request, "bookings.html", {
+        "bookings": TermEvent.objects.filter(kind="booking",
+                                             start_date__gte=today).order_by("start_date", "start"),
+        "week_count": TermEvent.objects.filter(kind="booking", start_date__range=(today, week_end)).count(),
+        "terms": Term.objects.order_by("-start_date"), "rooms": Room.objects.order_by("code"),
+        "today": today.isoformat(), "can_write": _can_write(request)})
+
+
+def blackouts_page(request):
+    """6.4: scoped closures list + create form."""
+    from scheduler.models_surface import BLACKOUT_SCOPES, Blackout
+    if request.method == "POST":
+        if not _can_write(request):
+            return _forbidden_response(request)
+        from datetime import date as _date
+        try:
+            first = _date.fromisoformat((request.POST.get("first_date") or "").strip())
+            last = _date.fromisoformat((request.POST.get("last_date") or "").strip())
+            blackout = services.create_blackout(
+                getattr(request, "user", None),
+                scope_kind=(request.POST.get("scope_kind") or "").strip(),
+                scope_value=(request.POST.get("scope_value") or "").strip(),
+                first_date=first, last_date=last,
+                reason=(request.POST.get("reason") or "").strip())
+        except (services.DomainError, ValueError) as exc:
+            messages.error(request, f"Blackout refused: {exc.errors[0] if isinstance(exc, services.DomainError) else exc}")
+            return redirect("ui:blackouts_page")
+        messages.success(request, f"Blackout #{blackout.pk} recorded ({blackout}).")
+        return redirect("ui:blackouts_page")
+    return render(request, "blackouts.html", {
+        "blackouts": Blackout.objects.all(), "scopes": dict(BLACKOUT_SCOPES),
+        "room_types": ["theory", "lab"],
+        "depts": sorted({*Room.objects.values_list("home_dept", flat=True).distinct()} - {""}),
+        "rooms": Room.objects.order_by("code"), "today": timezone.now().date().isoformat(),
+        "can_write": _can_write(request)})
+
+
+def swap_request_view(request):
+    """6.5: a teacher files a two-party swap proposal (consent comes next)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    teacher = (request.POST.get("teacher") or "").strip()
+    counterpart = (request.POST.get("counterpart") or "").strip()
+    user = getattr(request, "user", None)
+    if role_of(user) not in WRITE_ROLES and teacher and teacher != getattr(user, "username", ""):
+        # a teacher may only propose their own side of a swap (same rule as
+        # the flag form's resolve_request_teacher)
+        from scheduler.services import resolve_request_teacher
+        try:
+            teacher = resolve_request_teacher(user, teacher, _can_write(request))
+        except services.DomainError as exc:
+            messages.error(request, f"Swap refused: {exc.errors[0]}")
+            return redirect("ui:requests")
+    try:
+        day = (request.POST.get("day") or "").strip()
+        duration = (request.POST.get("duration") or "").strip()
+        change = services.request_swap(
+            user, teacher=teacher, counterpart=counterpart,
+            note=(request.POST.get("note") or "").strip(),
+            day=int(day) if day else None,
+            start=(request.POST.get("start") or "").strip() or None,
+            duration=int(duration) if duration else None,
+            room=(request.POST.get("room") or "").strip() or None)
+    except (services.DomainError, ValueError) as exc:
+        messages.error(request, f"Swap refused: {exc.errors[0] if isinstance(exc, services.DomainError) else 'invalid day or duration'}")
+        return redirect("ui:requests")
+    messages.success(request, f"Swap #{change.pk} proposed — {counterpart} must consent "
+                              "before it reaches the admin queue.")
+    return redirect("ui:requests")
+
+
+def swap_consent_view(request, pk: int):
+    """6.5: the counterpart teacher consents (identity-checked in the service)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        change = services.consent_swap(getattr(request, "user", None), pk)
+    except services.NotFound:
+        raise Http404(f"no swap #{pk}") from None
+    except services.DomainError as exc:
+        messages.error(request, f"Consent refused: {exc.errors[0]}")
+        return redirect("ui:requests")
+    messages.success(request, f"Swap #{change.pk} consented — it is in the admin queue now.")
+    return redirect("ui:requests")
+
+
+def student_calendar(request, student_id: int):
+    """6.6: one student's combined week — the pattern grid plus this week's
+    dated occurrences, merged across every enrolled section."""
+    from datetime import timedelta as _td
+
+    from scheduler.models import Student
+    from scheduler.student_timetable import DAY_NAMES as FULL_DAYS, student_timetable_data
+
+    student = get_object_or_404(Student, id=student_id)
+    if not AppUser.can_view_student(request.user, student):
+        raise Http404  # a hidden row looks exactly like a missing one
+    version, courses, timetable = student_timetable_data(student)
+    # Apply the term's dated meeting moves/cancellations and scoped closures.
+    today = timezone.localdate()
+    monday = today - _td(days=today.weekday())
+    from scheduler.calendars import student_calendar_rows
+    dated = student_calendar_rows(student, today, monday + _td(days=6))
+    return render(request, "student_calendar.html", {
+        "student": student, "version": version, "rows": timetable,
+        "dated": dated, "full_days": FULL_DAYS,
+        "courses": {c["course"] for c in courses}})
+
+
+def _card_rows(rows) -> list:
+    """Normalize solver-shaped (teacher) and student-timetable rows into one
+    card shape: {day_name, start, end, course, room}."""
+    from scheduler.models import Session
+    from scheduler.timeslots import DAY_NAMES
+
+    courses = {s.code: s.course for s in Session.objects.all()}
+    out = []
+    for r in rows:
+        day = r.get("day_name") or (DAY_NAMES[r["day"]] if isinstance(r.get("day"), int) else r.get("day", ""))
+        out.append({"day_name": day, "start": r["start"], "end": r["end"],
+                    "course": r.get("course") or courses.get(r.get("session_id", ""), r.get("session_id", "")),
+                    "room": r.get("room") or r.get("room_id", "")})
+    out.sort(key=lambda r: (str(r["day_name"]), r["start"]))
+    return out
+
+
+def print_card(request):
+    """6.7: one-click printable personal timetable (?teacher=NAME | ?student=ID)."""
+    from scheduler.models import Student
+    title, rows, sub = "", [], ""
+    teacher = (request.GET.get("teacher") or "").strip()
+    student_id = (request.GET.get("student") or "").strip()
+    label, saved = _saved_assignments()
+    if teacher and label is not None:
+        if (role_of(getattr(request, "user", None)) != "admin"
+                and teacher not in services.teacher_names(getattr(request, "user", None))):
+            raise Http404
+        rows = _card_rows(_only_teacher(saved, teacher))
+        title, sub = f"Teaching timetable — {teacher}", ""
+    elif student_id.isdigit():
+        from scheduler.student_timetable import student_timetable_data
+        student = Student.objects.filter(pk=int(student_id)).first()
+        if student is None:
+            raise Http404("no such student")
+        if not AppUser.can_view_student(request.user, student):
+            raise Http404  # a hidden row looks exactly like a missing one
+        _version, _courses, raw_rows = student_timetable_data(student)
+        rows = _card_rows(raw_rows)
+        title = f"Timetable — {student.roll_number} ({student.name})"
+        sub = f"{student.department}/{student.semester}"
+    if not title:
+        return HttpResponse("specify ?teacher=NAME or ?student=ID", status=400)
+    audit("export", "TimetableVersion", label or "none", f"print card: {title}")
+    return render(request, "print_card.html", {"title": title, "sub": sub, "rows": rows})
+
+
+def widget_feed(request, token: str):
+    """6.8: tiny signed JSON feed for lock-screen widgets (no session)."""
+    from scheduler.widget_tokens import feed_for
+    payload = feed_for(token)
+    if payload is None:
+        return JsonResponse({"error": "invalid or expired feed token"}, status=404)
+    return JsonResponse(payload)

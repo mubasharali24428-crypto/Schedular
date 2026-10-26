@@ -337,10 +337,19 @@ def _build_logging(log_path, level, max_bytes, backup_count,
             "formatter": "mail",
             "filters": ["request_id", "require_debug_false"],
         }
+    # 5.3: ERROR+ records on the app's loggers become ErrorEvent rows,
+    # correlated by the same request_id filter every other handler runs.
+    # Never fatal by construction (error_report.ErrorReportHandler swallows).
+    handlers["error_report"] = {
+        "class": "scheduler.error_report.ErrorReportHandler",
+        "level": "ERROR",
+        "filters": ["request_id"],
+    }
     # django.request and django.security are NOT on by default in Django, so
     # they are pinned here; propagate=False stops one record being emitted
     # twice on its way up to root.
     base = ["console"] + (["file"] if file_ok else [])
+    captured = ["error_report"]
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -350,9 +359,9 @@ def _build_logging(log_path, level, max_bytes, backup_count,
         "loggers": {
             "django": {"level": "INFO", "propagate": True},  # no handlers -> root
             "django.server": {"handlers": base, "level": "INFO", "propagate": False},
-            "django.request": {"handlers": base + mail, "level": "ERROR", "propagate": False},
+            "django.request": {"handlers": base + mail + captured, "level": "ERROR", "propagate": False},
             "django.security": {"handlers": base + mail, "level": "WARNING", "propagate": False},
-            "scheduler": {"level": level, "propagate": True},
+            "scheduler": {"level": level, "handlers": captured, "propagate": True},
         },
         "root": {"handlers": base, "level": level},
     }
@@ -415,6 +424,8 @@ SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
 # Read-only maintenance mode (4.10): unsafe methods get 503, health/exports/
 # login stay up. Read per-request so flipping the env + restart takes effect.
 SCHED_READ_ONLY = _env_bool("SCHED_READ_ONLY", False)
+SCHED_API_RATE_LIMIT = int(_env("SCHED_API_RATE_LIMIT", "120"))
+SCHED_API_RATE_WINDOW = int(_env("SCHED_API_RATE_WINDOW", "60"))
 # External audit anchor file (4.8): where anchor_audit appends the chain head.
 # Empty = <BASE_DIR>/var/audit_anchor.jsonl.
 SCHED_AUDIT_ANCHOR_PATH = _env("SCHED_AUDIT_ANCHOR_PATH", "")

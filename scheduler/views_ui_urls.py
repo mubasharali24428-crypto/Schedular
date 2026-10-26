@@ -8,10 +8,20 @@ from django.urls import path
 from scheduler import views_ui as views
 from scheduler import views_student as student_views
 from scheduler import views_advanced_ai as advanced_ai_views
+from scheduler.views_ui_assistant import assistant
 
 app_name = "ui"
 
 urlpatterns = [
+    path("assistant/", assistant, name="assistant"),
+    path("assistant/<int:pk>/", assistant, name="assistant_thread"),
+    path("settings/", views.settings_hub, name="settings"),
+    path("settings/profile/", views.settings_profile, name="settings_profile"),
+    path("settings/people/", views.settings_people, name="settings_people"),
+    path("settings/people/<int:pk>/", views.settings_person_update, name="settings_person_update"),
+    path("settings/people/new/", views.settings_person_create, name="settings_person_create"),
+    path("settings/tokens/", views.settings_tokens, name="settings_tokens"),
+    path("settings/webhooks/", views.settings_webhooks, name="settings_webhooks"),
     path("", views.dashboard, name="dashboard"),
     path("sections/", views.sections, name="sections"),
     path("sections/<int:pk>/delete/", views.section_delete, name="section_delete"),
@@ -89,6 +99,26 @@ urlpatterns = [
     path("erp-drift/", views.erp_drift_page, name="erp_drift_page"),
     path("erp-drift/<int:pk>/resolve/", views.erp_drift_resolve, name="erp_drift_resolve"),
     path("room/ics/<str:token>/", views.export_ics_room_subscribed, name="room_ics_subscribed"),
+    # Phase 5: utilization + request analytics (5.4/5.5), captured errors
+    # (5.3), shadow engine comparison (5.6).
+    path("analytics/", views.analytics_page, name="analytics_page"),
+    path("errors/", views.errors_page, name="errors_page"),
+    path("shadow/", views.shadow_page, name="shadow_page"),
+    # Phase 5.8: explicit student identity links.
+    path("students/link/request/", student_views.student_link_request, name="student_link_request"),
+    path("students/link/<int:pk>/decide/", student_views.student_link_decide, name="student_link_decide"),
+    # Phase 6 surface: rollover (6.1), exams (6.2), bookings (6.3), blackouts
+    # (6.4), swaps (6.5), student calendar (6.6), print cards (6.7), widget
+    # feed (6.8).
+    path("rollover/", views.rollover_page, name="rollover_page"),
+    path("exams/", views.exams_page, name="exams_page"),
+    path("bookings/", views.bookings_page, name="bookings_page"),
+    path("blackouts/", views.blackouts_page, name="blackouts_page"),
+    path("requests/swap/", views.swap_request_view, name="swap_request"),
+    path("requests/<int:pk>/consent/", views.swap_consent_view, name="swap_consent"),
+    path("students/<int:student_id>/calendar/", views.student_calendar, name="student_calendar"),
+    path("print/card/", views.print_card, name="print_card"),
+    path("widget/<str:token>.json", views.widget_feed, name="widget_feed"),
     path("disruptions/", views.disruptions_page, name="disruptions_page"),
     path("notifications/", views.notifications_page, name="notifications"),
     # Phase 2: the in-app inbox (2.1) and the per-request negotiation thread (2.4).
@@ -98,6 +128,7 @@ urlpatterns = [
     path("llm-keys/", views.llm_keys, name="llm_keys"),
     # Student ERP Integration (Phase 2)
     path("students/", student_views.student_list, name="student_list"),
+    path("students/me/", student_views.student_timetable, name="student_own"),
     path("students/<int:student_id>/", student_views.student_timetable, name="student_timetable"),
     path("students/<int:student_id>/courses/", student_views.student_courses, name="student_courses"),
     path("students/<int:student_id>/share/", student_views.student_schedule_share, name="student_share"),

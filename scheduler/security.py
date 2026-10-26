@@ -301,7 +301,8 @@ def _forbidden_response(request) -> HttpResponse:
 
 
 def _lockout_key(username: str) -> str:
-    return f"login-lockout:{(username or '')[:150]}"
+    import hashlib
+    return "login-lockout:" + hashlib.sha256((username or "").encode()).hexdigest()
 
 
 def _lockout_failures(username: str) -> int:
@@ -365,7 +366,7 @@ class SecurityMiddleware:
     # failure (healthy pods get restarted/delisted). Bodies carry only
     # ok/degraded + service name, no sensitive data. Everything else falls
     # under SCHED_REQUIRE_LOGIN.
-    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/",
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/", "/widget/",
                        "/healthz/", "/readyz/")
 
     # 4.10 read-only mode: these stay writable so ops can log in and probes keep
@@ -502,7 +503,9 @@ class SecurityMiddleware:
                 match = resolve(request.path_info)
             except Resolver404:
                 match = None
-            if match and match.view_name in ("ui:notifications", "ui:inbox", "ui:request_thread"):
+            if match and match.view_name in ("ui:notifications", "ui:inbox", "ui:request_thread",
+                                            "ui:swap_request", "ui:swap_consent",
+                                            "ui:student_link_request", "ui:settings_profile"):
                 return None
         if role_of(request.user) not in WRITE_ROLES:
             return _forbidden_response(request)

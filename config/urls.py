@@ -6,7 +6,7 @@ probes modelled on FaceScope's `/api/health`+`/api/ready`.
 """
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
-from django.urls import include, path
+from django.urls import include, path, reverse_lazy
 
 from scheduler import health
 from scheduler.api import api
@@ -24,6 +24,16 @@ urlpatterns = [
         name="login",
     ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    # Self-service password change. Mounted under /accounts/ so the middleware's
+    # write-role gate does not require a roster role to change one's own password.
+    path(
+        "accounts/password/",
+        auth_views.PasswordChangeView.as_view(
+            template_name="password_change.html",
+            success_url=reverse_lazy("ui:settings"),
+        ),
+        name="settings_password",
+    ),
     # Health probes: liveness vs readiness (FaceScope pattern).
     path("healthz/", health.healthz, name="healthz"),
     path("readyz/", health.readyz, name="readyz"),

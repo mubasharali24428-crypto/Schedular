@@ -105,8 +105,44 @@ pytest tests_e2e/test_rollback_drill.py -q        # rollback.sh against a scratc
 
 Quarterly procedure + the numbers it must reproduce: `docs/dr_runbook.md`.
 
-## pg_dump path (post-trigger only)
+## Postgres (Phase 7 — the trigger has fired)
 
-Only after the postgres trigger fires (`docs/postgres_trigger.md`):
-`pg_dump -Fc sched > ~/sched-backups/sched.<DATE>.dump`, restore with
-`pg_restore -d sched`. Do NOT install postgres before the trigger.
+When `DATABASE_URL` points at Postgres, deploy runs the same stages via the
+Postgres counterpart:
+
+```
+scripts/backup_pg.sh          # called for you by scripts/deploy.sh
+```
+
+- **Dump**: `pg_dump --format=custom` — one MVCC snapshot, consistent with
+  concurrent writers by construction, read-only against the server. Credentials
+  are parsed out of `DATABASE_URL` into `PG*` env vars so the password is never
+  in `argv` (`ps`). The file lands as `backups/db.<STAMP>.pgdump`.
+- **Verification is stronger than SQLite's**: the dump is `pg_restore`d
+  (exit-on-error) into a throwaway **scratch database** on the same server by
+  `manage.py verify_backup --backup <file>` — migration history must be
+  consistent and at head, and the five probe tables must answer a COUNT — then
+  the scratch is dropped. A dump that does not restore is deleted, never kept.
+  Exit codes, retention, off-box handling and the manifest format are identical
+  to `backup.sh` (the dump suffix is `.pgdump`).
+- Scratch databases are named `sched_verify_<random>` and dropped in every exit
+  path; two concurrent drills never collide.
+- Standalone verification (no new dump taken) works the same way:
+  `python manage.py verify_backup --backup backups/db.<STAMP>.pgdump`.
+
+Audit trail: every verification writes `backup_verify` (or `backup_verify_failed`
+with the reason) to the audit chain, so the drill is visible in the admin audit
+page whether it runs from cron, a deploy, or a hand.
+
+Drill:
+
+```
+pytest tests_e2e/test_backup_pg_script.py -q   # usage refusals + full round-trip (needs DATABASE_URL)
+```
+
+## pg_dump path (manual, pre-Phase-7 fallback)
+
+Before `scripts/backup_pg.sh` existed the documented path was a manual
+`pg_dump -Fc sched > ~/sched-backups/sched.<DATE>.dump` — keep it as the
+fallback if the script refuses on an exotic connection string, and verify the
+dump with `python manage.py verify_backup --backup <file>`.

@@ -1,0 +1,47 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Scheduler</title>
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=6">
+  <style>
+    /* 6.7: print card — one page, zero chrome, browser print does the rest. */
+    body { background: #fff; margin: 2rem; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+    .card-head { border-bottom: 3px solid #111; padding-bottom: .5rem; margin-bottom: 1rem; }
+    .card-head h1 { font-size: 20px; margin: 0; }
+    .card-head p { margin: .25rem 0 0; color: #555; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #999; padding: 6px 10px; text-align: left; }
+    th { background: #f3f4f6; }
+    .print-hint { color: #777; font-size: 12px; margin-top: 1.5rem; }
+    @media print {
+      body { margin: 12mm; }
+      .print-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="card-head">
+  <h1>{{ title }}</h1>
+  {% if sub %}<p>{{ sub }}</p>{% endif %}
+</div>
+{% if rows %}
+<table>
+  <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Course</th><th>Room</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.day_name }}</td>
+      <td>{{ r.start }}</td><td>{{ r.end }}</td>
+      <td>{{ r.course }}</td><td>{{ r.room }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No blocks to print.</p>
+{% endif %}
+<p class="print-hint">Print-friendly card (6.7) — use your browser's print dialog for one clean page.</p>
+</body>
+</html>

@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}API tokens — Scheduler{% endblock %}
+{% block content %}
+<header class="workspace-heading">
+  <div><span class="eyebrow">SETTINGS · INTEGRATIONS</span><h1>API tokens</h1></div>
+  <a class="btn" href="{% url 'ui:settings' %}">← Settings</a>
+</header>
+
+{% if new_token %}
+<section class="card token-reveal" aria-labelledby="token-reveal-heading">
+  <h2 id="token-reveal-heading" class="section-title">Copy this token now</h2>
+  <p class="settings-hint">It is shown once and cannot be recovered. Store it in the integration's secret manager.</p>
+  <div class="token-box"><code id="new-token">{{ new_token }}</code><button type="button" class="btn" id="copy-token">Copy</button></div>
+</section>
+{% endif %}
+
+<div class="card">
+  <h2 class="section-title">Existing tokens</h2>
+  <p class="settings-hint">Tokens are stored hashed. Revoking keeps the row so the caller stays attributable in the audit log.</p>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">Label</th><th scope="col">Scopes</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Expires</th><th scope="col">State</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.label }}</strong></td>
+          <td>{{ row.scopes|join:", " }}</td>
+          <td class="text-sm">{{ row.created|date:"Y-m-d" }}</td>
+          <td class="text-sm">{% if row.last_used %}{{ row.last_used|date:"Y-m-d H:i" }}{% else %}Never{% endif %}</td>
+          <td class="text-sm">{% if row.expires %}{{ row.expires|date:"Y-m-d" }}{% else %}Never{% endif %}</td>
+          <td>{% if row.revoked %}<span class="badge">Revoked</span>{% elif row.valid %}<span class="badge badge-ok">Active</span>{% else %}<span class="badge badge-mock">Expired</span>{% endif %}</td>
+          <td>
+            {% if can_manage and row.valid %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="pk" value="{{ row.id }}"><button class="btn" type="submit">Revoke</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-gray-500">No API tokens yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_manage %}
+<div class="card">
+  <h2 class="section-title">Mint a token</h2>
+  <form method="post" class="token-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="mint">
+    <label class="form-label" for="token-label">Label</label>
+    <input class="form-input" id="token-label" name="label" maxlength="64" required placeholder="erp-sync">
+    <fieldset class="token-scopes">
+      <legend class="form-label">Scopes</legend>
+      {% for scope in scopes %}
+      <label class="inline-check"><input type="checkbox" name="scopes" value="{{ scope }}"{% if scope == 'read' %} checked{% endif %}> {{ scope }}</label>
+      {% endfor %}
+    </fieldset>
+    <label class="form-label" for="token-expiry">Expires in days (0 = never)</label>
+    <input class="form-input" id="token-expiry" name="expires_days" type="number" min="0" max="3650" value="0">
+    <div class="settings-actions"><button class="btn btn-primary" type="submit">Mint token</button></div>
+  </form>
+</div>
+{% else %}
+<p class="settings-hint">Only a superuser can mint or revoke tokens.</p>
+{% endif %}
+{% endblock %}
+{% block extra_scripts %}
+<script>
+(function () {
+  var button = document.getElementById('copy-token');
+  if (!button) return;
+  button.addEventListener('click', function () {
+    var text = document.getElementById('new-token').textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { button.textContent = 'Copied'; });
+  });
+})();
+</script>
+{% endblock %}

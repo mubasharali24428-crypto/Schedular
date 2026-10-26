@@ -4,12 +4,66 @@
 {% block title %}Dashboard — Scheduler{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-6">
-  <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
-  <span class="badge badge-mock">MOCK DATA</span>
+<section class="dashboard-welcome">
+  <div class="eyebrow">YOUR WEEK, IN ORDER</div>
+  <h1>A little clarity.<br>A better timetable.</h1>
+  <p>Bring rooms, people, and plans together in one workspace.</p>
+  <div class="welcome-actions">
+    {% if can_write %}<a class="btn btn-primary" href="{% url 'ui:assistant' %}">✳ Ask the assistant</a>{% endif %}
+    <a class="btn" href="{% url 'ui:timetable_grid' %}">View week grid ↗</a>
+  </div>
+  <div class="workspace-notice"><span class="badge badge-mock">MOCK DATA</span> Pilot workspace · Verify lab timings before publishing.</div>
+</section>
+
+<div class="grid dashboard-panels">
+  <section class="card" aria-labelledby="today-heading">
+    <div class="panel-head">
+      <h2 id="today-heading">Today · {{ today_label }}</h2>
+      <span class="panel-note">{% if publication %}{{ publication.label }}{% else %}No published week{% endif %}</span>
+    </div>
+    {% if today_rows %}
+    <ol class="today-list">
+      {% for row in today_rows %}
+      <li class="today-row{% if row.is_next %} is-next{% endif %}">
+        <span class="today-time">{{ row.start }}–{{ row.end }}</span>
+        <span>
+          <span class="today-title">{{ row.course }}{% if row.is_next %} <span class="badge badge-ok">Next</span>{% endif %}</span>
+          <span class="today-meta">{{ row.session_id }}{% if row.sections %} · {{ row.sections }}{% endif %}{% if row.substitute %} · substitute {{ row.substitute }}{% endif %}</span>
+        </span>
+        <span class="today-room">{{ row.room_id }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% elif publication %}
+    <p class="empty-hint">No sessions are placed today. The published week has {{ grid.blocks|length }} block{{ grid.blocks|length|pluralize }} — <a href="{% url 'ui:timetable_grid' %}">open the full grid</a>.</p>
+    {% else %}
+    <p class="empty-hint">Nothing is published yet, so there is no “today” to show. {% if can_write %}<a href="{% url 'ui:publish_page' %}">Review drafts →</a>{% else %}Your published timetable will appear here.{% endif %}</p>
+    {% endif %}
+    <div class="quick-actions">
+      {% if can_write %}<a class="btn" href="{% url 'ui:reschedule_page' %}">Reschedule</a><a class="btn" href="{% url 'ui:import_page' %}">Import</a>{% endif %}
+      <a class="btn" href="{% url 'ui:timetable_grid' %}">Week grid</a>
+      <a class="btn" href="{% url 'ui:my_timetable' %}">My timetable</a>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="status-heading">
+    <div class="panel-head"><h2 id="status-heading">Workspace status</h2><a class="panel-note" href="{% url 'ui:settings' %}">Settings →</a></div>
+    <div class="status-line"><span>Published</span><span>{% if publication %}{{ publication.label }}{% else %}—{% endif %}</span></div>
+    <div class="status-line"><span>Last update</span><span>{% if publication %}{{ publication.updated|date:"d M Y H:i" }}{% else %}Never{% endif %}</span></div>
+    <div class="status-line"><span>Pending requests</span><span>{{ kpi.requests }}</span></div>
+    <div class="status-line"><span>AI assistant</span><span>{% if can_write %}<a href="{% url 'ui:settings' %}">Manage</a>{% else %}Admins only{% endif %}</span></div>
+    {% if attention %}
+    <ul class="attention-list" aria-label="Needs attention">
+      {% for item in attention %}
+      <li><a class="attention-item tone-{{ item.tone }}" href="{{ item.url }}"><strong>{{ item.title }}</strong><span>{{ item.detail }}</span></a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
 </div>
 
-<div class="grid grid-cols-3 gap-4 mb-6">
+<div class="workspace-heading"><div><span class="eyebrow">AT A GLANCE</span><h2>Workspace overview</h2></div><a href="{% url 'ui:requests' %}" class="link-btn">Review requests →</a></div>
+<div class="grid grid-cols-5 gap-4 mb-6 overview-stats">
   <div class="card">
     <div class="text-sm text-gray-500">Sections</div>
     <div class="text-3xl font-semibold" id="kpi-sections">{{ kpi.sections }}</div>
@@ -40,12 +94,14 @@
   </div>
   {% include "partials/weekgrid.html" with grid=grid %}
 </div>
+{% else %}
+<div class="card schedule-empty"><h3>Your week starts here</h3><p>There is no saved timetable to show yet.</p><a class="btn" href="{% if can_write %}{% url 'ui:publish_page' %}{% else %}{% url 'ui:my_timetable' %}{% endif %}">{% if can_write %}Review timetable versions{% else %}Open my timetable{% endif %} →</a></div>
 {% endif %}
 
 <div class="card">
   <h3 class="text-lg font-medium mb-4">Sessions at a glance</h3>
-  <div id="sessions-list" hx-get="{% url 'ui:sessions_partial' %}" hx-trigger="load" hx-swap="innerHTML">
-    <p class="text-gray-500 text-sm">Loading…</p>
+  <div id="sessions-list">
+    {% include "partials/sessions_table.html" with can_write=False %}
   </div>
 </div>
 
@@ -70,19 +126,19 @@
 {% if waste.version and waste.rows %}
 <div class="card">
   <div class="flex items-center justify-between mb-4">
-    <h3 class="text-lg font-medium">Capacity waste (3.8)</h3>
-    <span class="text-sm text-gray-500">{{ waste.total }} empty seats across the published snapshot</span>
+    <h3 class="text-lg font-medium">Room capacity balance</h3>
+    <span class="text-sm text-gray-500">Capacity waste: {{ waste.total }} empty seats across the published snapshot</span>
   </div>
   <div class="heat-rows">
     {% for row in waste.rows %}
     <div class="heat-row">
       <span class="heat-room">{{ row.session_id }} @ {{ row.room_id }}</span>
-      <span class="heat-track"><span class="heat-fill heat-fill-waste" style="width: {{ row.capacity }}%;"></span></span>
+      <span class="heat-track"><span class="heat-fill heat-fill-waste" style="width: {% widthratio row.waste row.capacity 100 %}%;"></span></span>
       <span class="heat-pct">{{ row.strength }}/{{ row.capacity }}</span>
     </div>
     {% endfor %}
   </div>
-  <p class="text-sm mt-2" style="color: var(--text-muted)">Turn this into a solve objective with the waste_strength weight on a draft's grid editor.</p>
+  <p class="text-sm mt-2" style="color: var(--text-muted)">The bar shows the share of empty seats. Adjust room choices in a draft to improve the fit.</p>
 </div>
 {% endif %}
 {% endblock %}

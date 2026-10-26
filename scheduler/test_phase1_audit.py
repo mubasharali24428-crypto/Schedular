@@ -241,7 +241,7 @@ def test_solver_crash_records_error_telemetry_and_reraises(monkeypatch):
     version = _seed()
     version.assignments.all().delete()
 
-    def boom(request):
+    def boom(request, engine=None):
         raise RuntimeError("CP-SAT exploded")
 
     monkeypatch.setattr("solver.engine.solve_current", boom)

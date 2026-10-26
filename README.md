@@ -59,10 +59,21 @@ hot-copies the database any more. Runbook and honest RPO/RTO:
 
 ## Tests
 
+Fast gate (~2.5 min, 100 slow solver-matrix tests deselected — this is the
+push/PR gate). `scripts/test_fast.sh` also enforces a 300 s watchdog:
+
 ```
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py
+scripts/test_fast.sh
+# equivalent: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q -m "not slow"
+```
+
+Full suite including the slow solver matrices/determinism tests (~8 min, CPU
+bound; nightly CI only):
+
+```
+python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q
 ```
 
 ## AI keys (BYOK)

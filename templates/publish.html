@@ -52,6 +52,19 @@
 
 <div id="validate-output" class="mb-4"></div>
 
+{% if can_write %}
+<div class="card mt-4">
+  <h3 class="font-medium mb-3">Start a new term from a publication</h3>
+  <form method="post" action="{% url 'ui:rollover_page' %}" class="grid grid-cols-3 gap-3">
+    {% csrf_token %}
+    <label>Source semester <input class="form-input" name="semester" required maxlength="16"></label>
+    <label>Department <input class="form-input" name="department" required maxlength="32"></label>
+    <label>New semester <input class="form-input" name="new_semester" required maxlength="16"></label>
+    <button class="btn btn-primary" type="submit">Create rollover draft</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="card mt-4">
   <h3 class="font-medium mb-2">Workflow Rules</h3>
   <ul class="text-sm text-gray-600 space-y-1">

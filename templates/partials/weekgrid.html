@@ -2,13 +2,22 @@
 {# days: [{index, name}], slots: ["08:00", ...], blocks: [{day, row, span, #}
 {#   title, subtitle, kind(theory|lab), merged, substitute, url}] #}
 {# row/span are 1-based CSS grid lines over the slot rows (30-min each). #}
+{# 6.9: role=grid semantics + arrow-key focus navigation (script at foot). #}
+{% load timetable %}
 <div class="weekgrid-scroll">
-<div class="weekgrid" style="--wg-rows: {{ grid.slots|length }};">
-  <div class="wg-corner"></div>
-  {% for day in grid.days %}<div class="wg-dayhead">{{ day.name }}</div>{% endfor %}
-  {% for slot in grid.slots %}<div class="wg-slot">{{ slot }}</div>{% endfor %}
-  {% for block in grid.blocks %}
+<div class="weekgrid" role="grid" aria-label="Weekly timetable grid" tabindex="0"
+     style="--wg-rows: {{ grid.slots|length }};">
+  <div role="row" style="display: contents;">
+  <div class="wg-corner" role="columnheader">Time</div>
+  {% for day in grid.days %}<div class="wg-dayhead" role="columnheader">{{ day.name }}</div>{% endfor %}
+  </div>
+  {% for r in grid|grid_rows %}
+  <div role="row" aria-rowindex="{{ r.row }}" style="display: contents;">
+  <div class="wg-slot" role="rowheader" style="grid-row: {{ r.row }};">{{ r.slot }}</div>
+  {% for block in r.blocks %}
   <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}{% if block.changed %} wg-changed{% endif %}"
+     role="gridcell" aria-label="{{ block.title }} — {{ block.subtitle }}"
+     data-wg-col="{{ block.day }}" data-wg-row="{{ block.row }}"
      style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
      {% if block.url %}href="{{ block.url }}"{% else %}href="#" onclick="return false"{% endif %}
      title="{{ block.title }} — {{ block.subtitle }}">
@@ -17,5 +26,50 @@
     {% if block.substitute %}<span class="wg-sub-badge">sub: {{ block.substitute }}</span>{% endif %}
   </a>
   {% endfor %}
+  </div>
+  {% endfor %}
 </div>
 </div>
+<script>
+(function () {
+  var host = document.currentScript.previousElementSibling;
+  var grid = host && host.querySelector ? host.querySelector(".weekgrid") : null;
+  if (!grid || grid.dataset.wgNav) return;
+  grid.dataset.wgNav = "1";
+  var all = function () { return Array.prototype.slice.call(grid.querySelectorAll(".wg-block")); };
+  all().forEach(function (b, i) { b.tabIndex = i === 0 ? 0 : -1; });
+  var sameDay = function (b, col, cmp) { return +b.dataset.wgCol === col && cmp(+b.dataset.wgRow); };
+  grid.addEventListener("keydown", function (event) {
+    if (["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].indexOf(event.key) < 0) return;
+    var blocks = all();
+    if (!blocks.length) return;
+    var active = document.activeElement;
+    var index = active && active.classList && active.classList.contains("wg-block")
+      ? blocks.indexOf(active) : -1;
+    if (index < 0) { event.preventDefault(); blocks[0].focus(); return; }
+    var col = +blocks[index].dataset.wgCol, row = +blocks[index].dataset.wgRow;
+    var pick = null;
+    if (event.key === "ArrowRight") {
+      pick = blocks.filter(function (b) { return +b.dataset.wgCol > col; }).sort(function (a, b) {
+        return (+a.dataset.wgCol - +b.dataset.wgCol) || Math.abs(+a.dataset.wgRow-row)-Math.abs(+b.dataset.wgRow-row);
+      })[0];
+    } else if (event.key === "ArrowLeft") {
+      pick = blocks.filter(function (b) { return +b.dataset.wgCol < col; }).sort(function (a, b) {
+        return (+b.dataset.wgCol - +a.dataset.wgCol) || Math.abs(+a.dataset.wgRow-row)-Math.abs(+b.dataset.wgRow-row);
+      })[0];
+    } else if (event.key === "ArrowDown") {
+      pick = blocks.find(function (b) { return sameDay(b, col, function (r) { return r > row; }); });
+    } else if (event.key === "ArrowUp") {
+      var up = blocks.filter(function (b) { return sameDay(b, col, function (r) { return r < row; }); });
+      pick = up[up.length - 1];
+    } else if (event.key === "Home") {
+      pick = blocks.find(function (b) { return sameDay(b, col, function () { return true; }); });
+    } else if (event.key === "End") {
+      var day = blocks.filter(function (b) { return sameDay(b, col, function () { return true; }); });
+      pick = day[day.length - 1];
+    }
+    event.preventDefault();
+    if (pick) { blocks.forEach(function (b) { b.tabIndex = b === pick ? 0 : -1; }); pick.focus(); }
+  });
+})();
+</script>

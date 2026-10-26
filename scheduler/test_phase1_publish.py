@@ -307,7 +307,7 @@ def test_solve_and_store_records_solve_run(monkeypatch):
     rows = [{"session_id": PREFIX + "S1", "day": 0, "start": "09:00",
              "end": "10:00", "room_id": PREFIX + "R1"}]
     monkeypatch.setattr("solver.engine.solve_current",
-                        lambda request: {"assignments": rows, "conflicts": []})
+                        lambda request, engine=None: {"assignments": rows, "conflicts": []})
     placed, conflicts = solve_and_store(version)
     assert placed == 1 and conflicts == 0
     run = SolveRun.objects.get(version=version)
@@ -321,7 +321,7 @@ def test_solve_and_store_records_solve_run(monkeypatch):
 def test_solve_run_infeasible_status_recorded(monkeypatch):
     version = _seed()
     monkeypatch.setattr("solver.engine.solve_current",
-                        lambda request: {"assignments": [], "conflicts": ["over-constrained"]})
+                        lambda request, engine=None: {"assignments": [], "conflicts": ["over-constrained"]})
     placed, conflicts = solve_and_store(version)
     assert (placed, conflicts) == (0, 1)
     assert SolveRun.objects.get(version=version).status == "infeasible"
@@ -332,7 +332,7 @@ def test_telemetry_failure_never_breaks_the_solve(monkeypatch):
     rows = [{"session_id": PREFIX + "S1", "day": 0, "start": "09:00",
              "end": "10:00", "room_id": PREFIX + "R1"}]
     monkeypatch.setattr("solver.engine.solve_current",
-                        lambda request: {"assignments": rows, "conflicts": []})
+                        lambda request, engine=None: {"assignments": rows, "conflicts": []})
     monkeypatch.setattr(SolveRun.objects, "create", lambda **kw: 1 / 0)
     placed, _ = solve_and_store(version)
     assert placed == 1 and version.assignments.count() == 1

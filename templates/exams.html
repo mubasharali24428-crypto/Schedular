@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}Exams — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Exam sittings</h1>
+  <span class="badge badge-mock">{{ exams|length }} planned</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Exam sittings share the rooms grid (6.2). Creation refuses a room already
+    hosting an overlapping sitting and any overlap for a shared student — a
+    student can never be seated in two exams at once.
+  </p>
+</div>
+
+{% if can_write %}
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Seat an exam</h3>
+  <form method="post" action="{% url 'ui:exams_page' %}" class="grid grid-cols-4 gap-3 mb-3">
+    {% csrf_token %}
+    <div><label class="form-label" for="ex-code">Code</label>
+      <input id="ex-code" class="form-input" name="code" required placeholder="MID-ALG"></div>
+    <div><label class="form-label" for="ex-title">Title</label>
+      <input id="ex-title" class="form-input" name="title" placeholder="Algebra midterm"></div>
+    <div><label class="form-label" for="ex-session">Session</label>
+      <select id="ex-session" class="form-input" name="session" required>
+        {% for s in sessions %}<option value="{{ s.code }}">{{ s.code }} — {{ s.course }}</option>{% endfor %}
+      </select></div>
+    <div><label class="form-label" for="ex-room">Room</label>
+      <select id="ex-room" class="form-input" name="room" required>
+        {% for r in rooms %}<option value="{{ r.code }}">{{ r.code }} ({{ r.capacity }})</option>{% endfor %}
+      </select></div>
+    <div><label class="form-label" for="ex-day">Day</label>
+      <select id="ex-day" class="form-input" name="day" required>
+        <option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option>
+        <option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option>
+      </select></div>
+    <div><label class="form-label" for="ex-start">Start</label>
+      <input id="ex-start" class="form-input" name="start" required placeholder="09:00"></div>
+    <div><label class="form-label" for="ex-end">End</label>
+      <input id="ex-end" class="form-input" name="end" required placeholder="11:00"></div>
+    <div><label class="form-label" for="ex-inv">Invigilator</label>
+      <input id="ex-inv" class="form-input" name="invigilator" placeholder="(defaults to the teacher)"></div>
+    <button class="btn btn-primary" type="submit">Seat exam</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  {% if exams %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Code</th><th>Title</th><th>Session</th><th>Day</th><th>Slot</th><th>Room</th><th>Invigilator</th><th>Strength</th></tr></thead>
+    <tbody>{% for e in exams %}
+      <tr><td>{{ e.code }}</td><td>{{ e.title }}</td><td>{{ e.session.code }}</td>
+          <td>{{ e.day }}</td><td>{{ e.start }}–{{ e.end }}</td><td>{{ e.room.code }}</td>
+          <td>{{ e.invigilator|default:"—" }}</td><td>{{ e.expected_strength }}</td></tr>
+      {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="text-sm" style="color: var(--text-muted)">No sittings yet.</p>{% endif %}
+</div>
+{% endblock %}

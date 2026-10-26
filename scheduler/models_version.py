@@ -28,6 +28,13 @@ class TimetableVersion(models.Model):
     semester = models.CharField(max_length=16)
     department = models.CharField(max_length=32)
     state = models.CharField(max_length=10, choices=VERSION_STATES, default="draft")
+    # 5.6: per-version solver choice. Default "heuristic" = the historical
+    # engine; "cpsat" is the explicit per-version opt-in (the p11_cpsat flag /
+    # SCHED_SOLVER_ENGINE env stay as the global default). Recorded on every
+    # SolveRun at solve time.
+    engine = models.CharField(max_length=16,
+                              choices=(("heuristic", "heuristic"), ("cpsat", "cpsat")),
+                              default="heuristic")
     weights = models.JSONField(null=True, blank=True, default=None,
                                help_text="Optional soft-weight profile, e.g. {\"home_strength\": 1.0}; null = pinned default.")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -266,7 +273,14 @@ class AppUser(models.Model):
             if viewer_dept and viewer_dept == student.department:
                 return True
         own = cls.objects.filter(user=user).values_list("erp_id", flat=True).first() or ""
-        return bool(own) and own == student.erp_id
+        if own and own == student.erp_id:
+            return True
+        # 5.8: an approved explicit link is as binding as the operator-set
+        # ERP id — the name fallback that used to live in the views is gone.
+        from scheduler.models_identity import StudentIdentityLink
+
+        return StudentIdentityLink.objects.filter(
+            user=user, student=student, status="approved").exists()
 
     def __str__(self) -> str:
         return f"{self.name}:{self.role}"

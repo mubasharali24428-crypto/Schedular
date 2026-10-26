@@ -16,7 +16,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {% for name, spec in tools.items %}
             <div class="bg-white rounded-lg shadow-md p-6 cursor-pointer hover:shadow-xl transition-shadow"
-                 onclick="selectTool('{{ name }}')">
+                 role="button" tabindex="0" onkeydown="if(event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.click();}" onclick="selectTool('{{ name }}')">
                 <div class="flex items-center justify-between mb-3">
                     <h3 class="text-lg font-semibold text-gray-900">{{ name }}</h3>
                     <span class="px-2 py-1 text-xs font-semibold rounded-full {% if spec.writes_timetable %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">
@@ -165,36 +165,36 @@ function generateArgumentsForm(args) {
         const label = document.createElement('label');
         label.className = 'block text-sm font-medium text-gray-700 mb-1';
         label.textContent = `${key} ${spec.required ? '*' : ''}`;
+        label.htmlFor = `tool-arg-${key}`;
         
         let input;
         const type = spec.type;
         
-        if (type === 'list') {
-            input = document.createElement('textarea');
-            input.placeholder = '["item1", "item2", ...] (JSON array)';
-            input.className = 'form-input';
-            input.rows = 3;
-        } else if (type === 'dict') {
-            input = document.createElement('textarea');
-            input.placeholder = '{"key": "value"} (JSON object)';
-            input.className = 'form-input';
-            input.rows = 4;
-        } else if (type === 'list' && spec.choices) {
+        if (spec.choices) {
             input = document.createElement('select');
-            input.className = 'form-input';
             for (const choice of spec.choices) {
                 const option = document.createElement('option');
-                option.value = choice;
-                option.textContent = choice;
+                option.value = choice; option.textContent = choice;
                 input.appendChild(option);
             }
+        } else if (type === 'list' || type === 'dict') {
+            input = document.createElement('textarea');
+            input.placeholder = type === 'list' ? '["item1", "item2"]' : '{"key": "value"}';
+            input.rows = 3;
         } else {
             input = document.createElement('input');
-            input.type = type === 'int' ? 'number' : 'text';
-            input.className = 'form-input';
-            input.placeholder = type === 'int' ? 'Enter number' : `Enter ${type}`;
+            input.type = type === 'int' ? 'number' : type === 'bool' ? 'checkbox' : 'text';
+            if (type === 'int') input.step = '1';
         }
-        
+        input.className = 'form-input';
+        input.id = `tool-arg-${key}`;
+        input.dataset.key = key;
+        input.required = !!spec.required;
+        if (spec.default !== undefined) {
+            if (type === 'bool') input.checked = spec.default;
+            else input.value = typeof spec.default === 'object' ? JSON.stringify(spec.default) : spec.default;
+        }
+
         if (spec.description) {
             const desc = document.createElement('p');
             desc.className = 'text-xs text-gray-500 mt-1';
@@ -207,16 +207,7 @@ function generateArgumentsForm(args) {
         container.appendChild(argDiv);
     }
     
-    // Add required field marker for required fields
-    for (const [key, spec] of Object.entries(args)) {
-        if (spec.required) {
-            const inputDiv = container.querySelector(`[for="${key}"]`)?.parentNode;
-            if (inputDiv) {
-                const input = inputDiv.querySelector('input, textarea, select');
-                input.required = true;
-            }
-        }
-    }
+
 }
 
 // Execute the selected tool
@@ -243,27 +234,21 @@ document.getElementById('execute-tool-btn').addEventListener('click', async () =
     const args = {};
     const inputs = document.querySelectorAll('#tool-args-form input, #tool-args-form textarea, #tool-args-form select');
     for (const input of inputs) {
-        const label = input.labels[0];
-        if (label) {
-            const key = label.textContent.split(' ')[0].replace('*', '');
-            let value = input.value;
-            
-            // Try to parse JSON
-            if (input.type === 'textarea' || input.tagName === 'SELECT') {
-                try {
-                    value = JSON.parse(value);
-                } catch (e) {
-                    // Keep as string if not valid JSON
-                }
-            }
-            args[key] = value;
-        }
+        const key = input.dataset.key;
+        const spec = window.toolSpecs[selectedTool].args[key];
+        if (input.type !== 'checkbox' && !input.value.trim()) continue;
+        let value = input.type === 'checkbox' ? input.checked : input.value;
+        if (spec.type === 'list' || spec.type === 'dict') {
+            try { value = JSON.parse(value); }
+            catch (error) { showError(`${key} must be valid JSON.`); loadingDiv.classList.add('hidden'); return; }
+        } else if (spec.type === 'int') value = Number(value);
+        args[key] = value;
     }
-    
+
     // Validate required arguments
     const missingRequired = [];
     for (const [key, spec] of Object.entries(window.toolSpecs[selectedTool].args)) {
-        if (spec.required && !args[key]) {
+        if (spec.required && args[key] === undefined) {
             missingRequired.push(key);
         }
     }
@@ -275,8 +260,9 @@ document.getElementById('execute-tool-btn').addEventListener('click', async () =
     }
     
     // Send request
+    executeBtn.disabled = true;
     try {
-        const response = await fetch('/ai/advanced/api/tools/', {
+        const response = await fetch("{% url 'api_execute_advanced_tool' %}", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -301,7 +287,7 @@ document.getElementById('execute-tool-btn').addEventListener('click', async () =
     } catch (error) {
         loadingDiv.classList.add('hidden');
         showError(`Request failed: ${error.message}`);
-    }
+    } finally { executeBtn.disabled = false; }
 });
 
 // Show execution result
@@ -309,7 +295,12 @@ function showResult(result) {
     const resultsDiv = document.getElementById('execution-results');
     const resultContent = document.getElementById('result-content');
     
-    resultContent.innerHTML = `<pre class="text-sm">${JSON.stringify(result, null, 2)}</pre>`;
+    const pre = document.createElement('pre');
+    pre.className = 'text-sm';
+    pre.style.whiteSpace = 'pre-wrap';
+    pre.style.overflowWrap = 'anywhere';
+    pre.textContent = JSON.stringify(result, null, 2);
+    resultContent.replaceChildren(pre);
     resultsDiv.classList.remove('hidden');
 }
 
@@ -325,7 +316,7 @@ function showError(message) {
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
     // Load tool specs from server
-    fetch('/ai/advanced/api/list/')
+    fetch("{% url 'list_advanced_tools' %}")
         .then(response => response.json())
         .then(data => {
             window.toolSpecs = data.tools;
