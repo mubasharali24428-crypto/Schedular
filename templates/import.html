@@ -31,10 +31,16 @@
   {% if can_write %}
   {% for kind in kinds %}
   <div class="card">
-    <h3 class="font-medium mb-4">{{ kind|title }} CSV</h3>
-    <form hx-post="{% url 'ui:import_preview' kind %}" hx-target="#import-{{ kind }}-result" hx-swap="innerHTML" hx-encoding="multipart/form-data">
+    <h3 class="font-medium mb-4">{{ kind|title }} import</h3>
+    <form id="import-form-{{ kind }}" hx-post="{% url 'ui:import_preview' kind %}" hx-target="#import-{{ kind }}-result" hx-swap="innerHTML" hx-encoding="multipart/form-data">
       {% csrf_token %}
-      <input aria-label="CSV file to import" type="file" name="csv" accept=".csv" class="form-input mb-4">
+      <label class="dropzone" for="import-file-{{ kind }}" data-dropzone>
+        <input id="import-file-{{ kind }}" class="dropzone-input" aria-label="File to import" type="file" name="csv"
+               accept=".csv,.tsv,.txt,.json,.xlsx,.pdf,.doc,.docx,.rtf,.odt,.png,.jpg,.jpeg,.gif,.webp">
+        <span class="dropzone-prompt"><strong>Drag &amp; drop</strong> a file here, or <span class="link-btn">choose from your machine</span></span>
+        <span class="dropzone-file" data-file-name hidden></span>
+      </label>
+      <p class="text-sm mb-4" style="color: var(--text-muted)">CSV · TSV · JSON · XLSX import automatically. PDF / Word / images are accepted but need an approved parser.</p>
       <button class="btn btn-primary" type="submit">Preview {{ kind }}</button>
     </form>
     <div id="import-{{ kind }}-result"></div>
@@ -42,8 +48,39 @@
   {% endfor %}
   {% else %}
   <div class="card">
-    <p class="text-sm" style="color: var(--text-muted)">Read-only for your role — an admin uploads CSVs from this page.</p>
+    <p class="text-sm" style="color: var(--text-muted)">Read-only for your role — an admin uploads files from this page.</p>
   </div>
   {% endif %}
 </div>
+<script>
+  (function () {
+    document.querySelectorAll('[data-dropzone]').forEach(function (zone) {
+      var input = zone.querySelector('input[type=file]');
+      var nameEl = zone.querySelector('[data-file-name]');
+      var form = zone.closest('form');
+      function show(file) {
+        if (!file) return;
+        if (nameEl) { nameEl.textContent = file.name; nameEl.hidden = false; }
+        if (window.htmx) { window.htmx.trigger(form, 'submit'); }
+        else { form.requestSubmit(); }
+      }
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('is-dragover'); });
+      });
+      ['dragleave', 'dragend'].forEach(function (ev) {
+        zone.addEventListener(ev, function () { zone.classList.remove('is-dragover'); });
+      });
+      zone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        zone.classList.remove('is-dragover');
+        var dt = e.dataTransfer;
+        if (dt && dt.files && dt.files.length) {
+          input.files = dt.files;      // hand the dropped file to the form
+          show(dt.files[0]);
+        }
+      });
+      input.addEventListener('change', function () { show(input.files[0]); });
+    });
+  })();
+</script>
 {% endblock %}

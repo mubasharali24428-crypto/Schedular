@@ -1675,8 +1675,12 @@ def import_preview(request, kind):
         return render(request, "partials/import_result.html", {"kind": kind, "error": str(exc)})
     upload = request.FILES.get("csv")
     if upload is None:
-        return render(request, "partials/import_result.html", {"kind": kind, "error": "choose a CSV file first"})
-    raw = upload.read()
+        return render(request, "partials/import_result.html", {"kind": kind, "error": "choose a file first"})
+    from scheduler import file_ingest
+    try:
+        raw = file_ingest.to_csv_bytes(upload.name, upload.read())
+    except file_ingest.IngestError as exc:
+        return render(request, "partials/import_result.html", {"kind": kind, "error": str(exc)})
     ok, bad, teachers, error = services.validate_import(kind, raw)
     context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
                "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None,

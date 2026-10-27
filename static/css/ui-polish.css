@@ -470,3 +470,11 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .assistant-chart-stat dd { font-size: 1.25rem; font-weight: 600; margin: 0; }
 .assistant-chart-more { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem; }
 .assistant-chart-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+
+/* --- Import dropzone: drag a file or pick one from the machine ------------- */
+.dropzone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.5rem 1rem; border: 1.5px dashed var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); text-align: center; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
+.dropzone:hover, .dropzone.is-dragover { border-color: var(--primary-500); background: var(--primary-50); }
+.dropzone-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; overflow: hidden; }
+.dropzone-input:focus-visible ~ .dropzone-prompt { outline: 2px solid var(--primary-500); outline-offset: 2px; border-radius: var(--radius-sm); }
+.dropzone-prompt { font-size: 0.9rem; color: var(--text-secondary); }
+.dropzone-file { font-size: 0.85rem; font-weight: 600; color: var(--primary-700); }
