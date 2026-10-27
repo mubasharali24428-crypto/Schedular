@@ -20,7 +20,7 @@ from scheduler import services
 
 log = logging.getLogger(__name__)
 
-KINDS = ("utilisation", "capacity", "clashes", "grid", "solve")
+KINDS = ("utilisation", "capacity", "clashes", "grid", "solve", "availability")
 
 _CLASHES = re.compile(r"\b(clash|conflict|double[-\s]?book|overlap)", re.I)
 _UTILISATION = re.compile(r"\b(utilis|utiliz|occupan|busy|usage|load factor)", re.I)
@@ -29,8 +29,68 @@ _GRID = re.compile(r"\b(week grid|grid view|timetable grid)\b", re.I)
 _SOLVE = re.compile(
     r"\b(generate|regenerate|build|rebuild|re-?run|re-?solve|solve|redraft|produce)\b"
     r".{0,60}\b(timetable|schedule|week|plan)\b", re.I)
+_SLOT_WORDS = re.compile(
+    r"\b(room|rooms|teacher|teachers|slot|slots|available|availability|free|busy|"
+    r"class|classes|lecture|lectures|teach|teaches|teaching|book|booked)\b", re.I)
+
+_DAY_WORDS = {
+    "monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "tues": 1,
+    "wednesday": 2, "wed": 2, "weds": 2, "thursday": 3, "thu": 3,
+    "thur": 3, "thurs": 3, "friday": 4, "fri": 4, "saturday": 5,
+    "sat": 5, "sunday": 6, "sun": 6,
+}
+_DAY_RE = re.compile(r"\b(" + "|".join(sorted(_DAY_WORDS, key=len, reverse=True)) + r")\b", re.I)
+_TIME_12 = re.compile(r"\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s*m\b", re.I)
+_TIME_24 = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_DURATION = re.compile(r"\bfor\s+(\d{1,3})\s*(?:min|minutes|hours?)\b", re.I)
+_STOPWORDS = {
+    "the", "and", "any", "are", "can", "could", "would", "please", "there",
+    "which", "what", "when", "where", "who", "whom", "why", "how", "have",
+    "has", "does", "did", "this", "that", "these", "those", "with", "from",
+    "for", "how", "need", "want", "find", "show", "give", "tell", "about",
+    "available", "availability", "free", "busy", "slot", "slots", "room",
+    "rooms", "teacher", "teachers", "teach", "teaches", "teaching", "class",
+    "classes", "lecture", "lectures", "book", "booked", "language", "course",
+    "courses", "session", "sessions", "time", "day", "monday", "tuesday",
+    "wednesday", "thursday", "friday", "saturday", "sunday", "morning",
+    "afternoon", "evening", "am", "pm", "yes", "not", "but", "get", "make",
+}
 
 _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_DAY_START_MIN = 8 * 60
+_DAY_END_MIN = 18 * 60
+_SCHEDULABLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def parse_slot(text: str):
+    """(day, 'HH:MM', duration_min, assumed_duration) from a question, or None.
+
+    Needs a weekday AND a clock time; a bare time is not enough to talk about
+    a recurring week, and guessing "today" would make the answer look certain
+    about the wrong day.
+    """
+    day_match = _DAY_RE.search(text or "")
+    if not day_match:
+        return None
+    day = _DAY_WORDS[day_match.group(1).lower()]
+    time_match = _TIME_12.search(text)
+    if time_match:
+        hour = int(time_match.group(1)) % 12
+        if time_match.group(3).lower() == "p":
+            hour += 12
+        minute = int(time_match.group(2) or 0)
+    else:
+        time_match = _TIME_24.search(text)
+        if not time_match:
+            return None
+        hour, minute = int(time_match.group(1)), int(time_match.group(2))
+    duration, assumed = 60, True
+    duration_match = _DURATION.search(text)
+    if duration_match:
+        value = int(duration_match.group(1))
+        duration = value * 60 if "hour" in duration_match.group(0).lower() else value
+        assumed = False
+    return day, f"{hour:02d}:{minute:02d}", duration, assumed
 
 
 def detect(question: str) -> str | None:
@@ -51,6 +111,8 @@ def detect(question: str) -> str | None:
         return "grid"
     if _SOLVE.search(text):
         return "solve"
+    if parse_slot(text) and _SLOT_WORDS.search(text):
+        return "availability"
     return None
 
 
@@ -214,6 +276,210 @@ def _solve_answer(user, scope):
     }
 
 
+# --- slot availability --------------------------------------------------------
+
+
+def _minutes(hhmm: str) -> int:
+    hours, _, minutes = (hhmm or "0:0").partition(":")
+    return int(hours) * 60 + int(minutes or 0)
+
+
+def _overlaps(a_start, a_end, b_start, b_end) -> bool:
+    return _minutes(a_start) < _minutes(b_end) and _minutes(b_start) < _minutes(a_end)
+
+
+def _add_minutes(hhmm: str, delta: int) -> str:
+    total = min(_minutes(hhmm) + delta, 23 * 60 + 59)
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _window_covers(room, day: int, start: str, end: str) -> bool:
+    """Room windows say when it may be used; no windows = Mon-Fri 08:00-18:00
+    (the solver's own fallback), so the answer matches what a solve would accept."""
+    windows = list(room.window_rows.all())
+    if not windows:
+        return (day in _SCHEDULABLE_DAYS
+                and _minutes(start) >= _DAY_START_MIN and _minutes(end) <= _DAY_END_MIN)
+    return any(day in (w.days or [])
+               and _minutes(w.start) <= _minutes(start) and _minutes(w.end) >= _minutes(end)
+               for w in windows)
+
+
+def _keywords(question: str) -> list[str]:
+    tokens = re.findall(r"[A-Za-z][A-Za-z0-9+#-]{2,}", question or "")
+    return [token.lower() for token in tokens if token.lower() not in _STOPWORDS]
+
+
+def _availability_answer(user, scope, question):
+    from scheduler.models import Room
+
+    parsed = parse_slot(question)
+    if parsed is None:
+        return None
+    day, start, duration, assumed = parsed
+    end = _add_minutes(start, duration)
+    label, rows = _snapshot(user)
+    if not rows:
+        return {
+            "kind": "availability", "label": None, "spec": None,
+            "summary": ("Nothing is published yet, so there is no timetable to check "
+                        "availability against. Publish a draft first and ask again."),
+            "facts": {"published": False, "slot": {"day": _DAY_NAMES[day], "start": start, "end": end}},
+        }
+
+    rooms = list(Room.objects.exclude(type="meeting").prefetch_related("window_rows").order_by("code"))
+    busy_rooms = {row["room_id"] for row in rows
+                  if row["day"] == day and _overlaps(start, end, row["start"], row["end"])}
+    free_rooms = [room for room in rooms
+                  if room.code not in busy_rooms
+                  and _window_covers(room, day, start, end)]
+
+    sessions = list(services.visible_sessions(user).exclude(teacher=""))
+    teacher_by_session = {s.code: s.teacher for s in sessions}
+    busy_teachers = {teacher_by_session[row["session_id"]] for row in rows
+                     if row["day"] == day and _overlaps(start, end, row["start"], row["end"])
+                     and row["session_id"] in teacher_by_session}
+    every_teacher = sorted({s.teacher for s in sessions if s.teacher})
+    free_teachers = [name for name in every_teacher if name not in busy_teachers]
+
+    placement = {}
+    for row in rows:
+        placement.setdefault(row["session_id"], row)
+    keywords = _keywords(question)
+    matches = []
+    for session in sessions:
+        haystack = f"{session.code} {session.course}".lower()
+        if keywords and any(word in haystack for word in keywords):
+            placed = placement.get(session.code)
+            matches.append({
+                "code": session.code, "course": session.course,
+                "teacher": session.teacher or "unassigned",
+                "placed": (f"{_DAY_NAMES[placed['day']]} {placed['start']}–{placed['end']} "
+                           f"in {placed['room_id']}" if placed else "not placed"),
+            })
+        if len(matches) >= 8:
+            break
+
+    slot = {"day": _DAY_NAMES[day], "start": start, "end": end,
+            "duration_min": duration, "assumed_duration": assumed}
+    facts = {
+        "published_snapshot": label,
+        "slot": slot,
+        "published_placements": len(rows),
+        "visible_sessions": len(sessions),
+        "rooms_total": len(rooms),
+        "rooms_free": len(free_rooms),
+        "free_rooms": [room.code for room in free_rooms[:12]],
+        "teachers_total": len(every_teacher),
+        "teachers_free": len(free_teachers),
+        "free_teachers": free_teachers[:12],
+        "busy_teachers": sorted(busy_teachers)[:12],
+        "keywords": keywords,
+        "course_matches": matches,
+        "saved": True,
+    }
+    summary = (
+        f"{_DAY_NAMES[day]} {start}–{end}"
+        + (" (60 minutes assumed)" if assumed else "")
+        + f", published snapshot {label}: {len(free_rooms)} of {len(rooms)} rooms free "
+          f"and {len(free_teachers)} of {len(every_teacher)} teachers free. "
+        + (f"Free rooms include {', '.join(room.code for room in free_rooms[:8])}. "
+           if free_rooms else "No room is free in that slot. ")
+        + ("No teacher is free in that slot. " if not free_teachers else "")
+    )
+    if len(rows) < len(sessions) / 2:
+        summary += (f"The published snapshot holds only {len(rows)} placed blocks for "
+                    f"{len(sessions)} visible sessions, so this reflects the published "
+                    "week — a newer draft may already differ. ")
+    if keywords:
+        if matches:
+            summary += ("Matching courses: "
+                        + "; ".join(f"{m['code']} {m['course']} ({m['teacher']}, {m['placed']})"
+                                    for m in matches[:4]) + ".")
+        else:
+            summary += (f"No stored course matches {' / '.join(keywords)}; "
+                        "the catalogue is in the data digest.")
+    spec = {
+        "kind": "stat",
+        "title": f"Availability · {_DAY_NAMES[day]} {start}",
+        "subtitle": f"{label} · {duration} min" + (" assumed" if assumed else ""),
+        "stats": [
+            {"label": "Rooms free", "value": f"{len(free_rooms)} of {len(rooms)}"},
+            {"label": "Teachers free", "value": f"{len(free_teachers)} of {len(every_teacher)}"},
+            # The snapshot may be sparse; keep that visible in the chart itself
+            # instead of trusting the model to repeat the caveat.
+            {"label": "Published placements", "value": f"{len(rows)} of {len(sessions)} sessions"},
+        ],
+        "rows": [], "total": 0, "shown": 0,
+    }
+    return {"kind": "availability", "label": label, "spec": spec,
+            "summary": summary, "facts": facts}
+
+
+# --- catalogue digest ---------------------------------------------------------
+
+DIGEST_MAX_CHARS = 12000
+
+
+def data_digest(user) -> str:
+    """A bounded catalogue of what this workspace actually contains.
+
+    Attached to every turn (not just engine-topic ones): the model previously
+    answered "I have no access to rooms or teachers" because its prompt held
+    only an optional snapshot. This is read-only text, department-scoped for
+    HODs, and capped so a large faculty cannot inflate a request.
+    """
+    from scheduler.models import Room
+
+    scope = services.department_scope(user)
+    if scope == "":
+        return ""
+    sessions = services.visible_sessions(user)
+    rooms = list(Room.objects.exclude(type="meeting").order_by("code"))
+    teacher_names = sorted({name for name in sessions.values_list("teacher", flat=True) if name})
+    courses = sorted({(s.code, s.course, s.teacher or "unassigned")
+                      for s in sessions.only("code", "course", "teacher")})
+    lines = [
+        "DATA DIGEST (real rows from this database, generated this turn; read-only):",
+        f"counts: rooms {len(rooms)}, teachers {len(teacher_names)}, sessions {sessions.count()}, "
+        f"course entries {len(courses)}.",
+    ]
+    label, _rows = _snapshot(user)
+    from scheduler.models_version import TimetableVersion
+
+    versions = TimetableVersion.objects.all()
+    if scope is not None:
+        versions = versions.filter(department=scope)
+    published = versions.filter(state="published").order_by("-id").first()
+    draft = versions.filter(state="draft").order_by("-id").first()
+    if published is None:
+        lines.append("published snapshot: none.")
+    else:
+        lines.append(f"published snapshot: {label} "
+                     f"({published.assignments.count()} placement rows, "
+                     f"updated {published.updated_at:%Y-%m-%d %H:%M}).")
+    if draft is not None:
+        newer = (published is not None and draft.updated_at > published.updated_at)
+        lines.append(f"newest draft: {draft.semester}/{draft.department} "
+                     f"({draft.assignments.count()} placement rows, "
+                     f"updated {draft.updated_at:%Y-%m-%d %H:%M})"
+                     + (" — newer than the published snapshot." if newer else "."))
+    if rooms:
+        lines.append("rooms (code · name · type · capacity · home dept):")
+        lines.extend(f"- {room.code} · {room.name or room.code} · {room.type} · "
+                     f"{room.capacity} · {room.home_dept or 'shared'}"
+                     for room in rooms[:120])
+    if teacher_names:
+        lines.append("teachers: " + ", ".join(teacher_names[:120]) + ".")
+    if courses:
+        lines.append("courses (code · title · teacher):")
+        lines.extend(f"- {code} · {title} · {teacher}" for code, title, teacher in courses[:200])
+    text = "\n".join(lines)
+    if len(text) > DIGEST_MAX_CHARS:
+        text = text[:DIGEST_MAX_CHARS] + "\n… (digest truncated)"
+    return text
+
+
 # --- public entry point -------------------------------------------------------
 
 
@@ -228,6 +494,8 @@ def answer(user, question: str):
     try:
         if kind == "solve":
             return _solve_answer(user, scope)
+        if kind == "availability":
+            return _availability_answer(user, scope, question)
         label, rows = _snapshot(user)
         if not rows:
             return {
@@ -303,5 +571,7 @@ def context(result) -> str:
           "Reschedule / Publish. Do not claim anything was saved, applied or published. "
           "Do not refuse with 'I cannot generate or change a timetable': the engine has "
           "already produced this result for the turn. Open with one sentence naming what "
-          "the engine found (snapshot or dry run), then summarise the facts."
+          "the engine found (snapshot or dry run), then summarise the facts. If the summary "
+          "says the published snapshot is sparse (fewer placed blocks than visible sessions) "
+          "or that a newer draft exists, repeat that caveat so the reader is not misled."
     )

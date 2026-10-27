@@ -25,7 +25,9 @@ COOLDOWN_SECONDS = 5
 BUSY_SECONDS = 180
 DAILY_CALLS_DEFAULT = 200
 ADVISORY_RULES = (
-    "This is advisory chat. A SCHEDULE SNAPSHOT, when present, is read-only "
+    "This is advisory chat. A DATA DIGEST, when present, is a read-only catalogue "
+    "of this database; answer inventory questions (rooms, teachers, courses) from "
+    "it and never invent rows. A SCHEDULE SNAPSHOT, when present, is read-only "
     "reference supplied by the user. An ENGINE RESULT, when present, was computed "
     "by the scheduler engine for this turn: quote its numbers, describe it as a "
     "read-only dry run when it says saved=false, and never recompute or invent a "
@@ -134,9 +136,11 @@ def history_text(conversation, limit: int = 12) -> str:
 
 
 def build_prompt(conversation, question: str, snapshot: str = "",
-                 engine_context: str = "") -> tuple[str, str]:
+                 engine_context: str = "", data_digest: str = "") -> tuple[str, str]:
     """(system, user turn) shared by one-shot and streamed calls."""
     context = history_text(conversation)
+    if data_digest:
+        context = data_digest + "\n\n" + context
     if snapshot:
         context = ("SCHEDULE SNAPSHOT (read-only, attached by the user):\n"
                    + snapshot + "\n\n" + context)
@@ -161,7 +165,7 @@ def _provider_config(credential):
 
 def ask(user, question: str, credential, *, reasoning: bool = False,
         conversation=None, snapshot: str = "", complete_fn=None, persist: bool = True,
-        engine=None):
+        engine=None, data_digest: str = ""):
     """One-shot answer; persists only after a successful provider reply.
 
     ``persist=False`` keeps the same limits, prompt and provider policy but
@@ -176,7 +180,8 @@ def ask(user, question: str, credential, *, reasoning: bool = False,
     if engine:
         from scheduler import engine_bridge
         engine_context = engine_bridge.context(engine)
-    system, user_turn = build_prompt(conversation, question, snapshot, engine_context)
+    system, user_turn = build_prompt(conversation, question, snapshot, engine_context,
+                                     data_digest)
     complete_fn = complete_fn or providers.complete
     try:
         answer = complete_fn(
@@ -195,14 +200,15 @@ def ask(user, question: str, credential, *, reasoning: bool = False,
 
 def stream(user, question: str, credential, *, reasoning: bool = False,
            conversation=None, snapshot: str = "", cancel=None, stream_fn=None,
-           engine=None):
+           engine=None, data_digest: str = ""):
     """Yield text deltas. Persistence is the caller's job after the loop."""
     question = validate_question(question)
     engine_context = ""
     if engine:
         from scheduler import engine_bridge
         engine_context = engine_bridge.context(engine)
-    system, user_turn = build_prompt(conversation, question, snapshot, engine_context)
+    system, user_turn = build_prompt(conversation, question, snapshot, engine_context,
+                                     data_digest)
     stream_fn = stream_fn or providers.stream_complete
     config = _provider_config(credential)
     for chunk in stream_fn(

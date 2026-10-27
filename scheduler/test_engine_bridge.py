@@ -108,3 +108,79 @@ def test_context_states_the_no_write_rule(admin):
 
 def test_unknown_question_returns_none(admin):
     assert engine_bridge.answer(admin, "Hello, how are you?") is None
+
+
+# --- slot availability + catalogue digest -------------------------------------
+
+
+def _availability_world():
+    """A theory and a lab room; Asha teaches Python Wednesday 11:00 in A."""
+    room_a = Room.objects.create(code="AV-A", name="Availability A", capacity=40, type="theory")
+    Room.objects.create(code="AV-B", name="Availability B", capacity=40, type="theory")
+    taught = Session.objects.create(code="AV-PY", course="Python Programming",
+                                    duration_min=60, combined_strength=20,
+                                    section_ids=["S-AV"], dept="CSE", teacher="Asha")
+    Session.objects.create(code="AV-DB", course="Databases", duration_min=60,
+                           combined_strength=20, section_ids=["S-AV"], dept="CSE",
+                           teacher="Bilal")
+    Session.objects.create(code="AV-DS", course="Data Structures", duration_min=60,
+                           combined_strength=20, section_ids=["S-AV"], dept="CSE",
+                           teacher="Asha")
+    version = TimetableVersion.objects.create(semester="F24", department="CSE")
+    Assignment.objects.create(version=version, session_id=taught.code, room_id=room_a.code,
+                              day=2, start="11:00", end="12:00")
+    version.state = "published"
+    version.save(update_fields=["state"])
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Is a room free on Wednesday 11:00 am?", (2, "11:00", 60, True)),
+    ("wed 2:30pm for 90 min", (2, "14:30", 90, False)),
+    ("monday at 9am", (0, "09:00", 60, True)),
+    ("11:00 tomorrow", None),
+    ("on Monday", None),
+    ("What is room utilisation like?", None),
+])
+def test_parse_slot(text, expected):
+    assert engine_bridge.parse_slot(text) == expected
+
+
+def test_availability_question_is_detected(admin):
+    assert engine_bridge.detect(
+        "Is there any slot of room and teacher that can teach python on wednesday 11:00 am?"
+    ) == "availability"
+
+
+def test_availability_answer_separates_free_rooms_and_teachers(admin):
+    _availability_world()
+    result = engine_bridge.answer(
+        admin, "Is there a room and teacher free for python on Wednesday 11:00 am?")
+    assert result["kind"] == "availability"
+    facts = result["facts"]
+    assert facts["slot"]["day"] == "Wed" and facts["slot"]["start"] == "11:00"
+    assert facts["rooms_free"] == 1 and facts["free_rooms"] == ["AV-B"]
+    assert facts["teachers_free"] == 1 and facts["free_teachers"] == ["Bilal"]
+    assert facts["busy_teachers"] == ["Asha"]
+    assert facts["course_matches"][0]["course"] == "Python Programming"
+    assert "Wed 11:00" in facts["course_matches"][0]["placed"]
+    assert "AV-A" in facts["course_matches"][0]["placed"]
+    assert result["spec"]["kind"] == "stat"
+    assert "1 of 2 rooms free" in result["summary"]
+    # The published snapshot is sparse, and the answer must say so instead of
+    # presenting a near-empty week as the whole truth.
+    assert facts["published_placements"] == 1 and facts["visible_sessions"] == 3
+    assert "only 1 placed blocks for 3 visible sessions" in result["summary"]
+
+
+def test_digest_lists_the_real_catalogue(admin):
+    _availability_world()
+    draft = TimetableVersion.objects.create(semester="F24", department="CSE", state="draft")
+    Assignment.objects.create(version=draft, session_id="AV-DB", room_id="AV-B",
+                              day=1, start="09:00", end="10:00")
+    text = engine_bridge.data_digest(admin)
+    assert "DATA DIGEST" in text
+    assert "AV-A · Availability A · theory · 40" in text
+    assert "Python Programming" in text
+    assert "Asha" in text
+    assert "published snapshot: F24/CSE" in text
+    assert "newest draft: F24/CSE (1 placement rows" in text

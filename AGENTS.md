@@ -94,6 +94,28 @@
 
 ## Handoff Notes
 
+- 2026-10-27 (owner-reported "assistant has no access to rooms/teachers") — cross-lane; no
+  model, migration or solver-contract change.
+  - Root cause: the chat prompt carried only an optional snapshot, so any inventory question was
+    answered with "I don't have access". `engine_bridge.data_digest(user)` now attaches a bounded
+    (12,000-char), department-scoped catalogue on **every** turn: counts, room code/name/type/
+    capacity/home dept, teacher names, course code/title/teacher, the published label **with its
+    placement count**, and the newest draft's count/date when it is newer. ADVISORY_RULES says to
+    answer from the digest and never invent rows.
+  - New `availability` engine topic: a weekday + clock time (12h or 24h; duration parsed, 60 min
+    assumed when absent) computes free rooms (assignment overlap + room windows, solver's
+    Mon-Fri 08:00-18:00 fallback) and free teachers, plus course-keyword matches with their placed
+    slot. The stat chart shows rooms/teachers free **and the published placements** so a sparse
+    snapshot is visible even if the model omits the caveat; the summary and facts carry the same.
+  - Live on the dev DB (published `2026-ODD/CSE` holds 19 blocks for 448 sessions): the owner's
+    "python on Wednesday 11:00" question now answers with 90/90 rooms and 73/73 teachers free
+    **and** "19 of 448 sessions placed", and "no stored course matches python"; "who teaches
+    databases" lists the teacher/sessions from the digest; "how many rooms and teachers" answers
+    90/73. No timetable write occurs on any of these paths.
+  - Named verify: new **29 passed** (bridge 24 + assistant wiring 5); fast gate **2,041 passed,
+    14 skipped, 100 deselected in 181.60s**; ruff, `manage.py check`, migration drift and
+    `git diff --check` clean.
+
 - 2026-10-27 (owner-supplied OpenRouter key; engine-backed assistant answers) — cross-lane; no
   model, migration or solver-contract change.
   - `scheduler/engine_bridge.py`: question → real engine call → deterministic summary + `ai.visuals`

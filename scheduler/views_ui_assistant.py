@@ -133,6 +133,7 @@ def assistant(request, pk=None):
                     snapshot=snapshot,
                     complete_fn=providers.complete,
                     engine=engine,
+                    data_digest=engine_bridge.data_digest(request.user),
                 )
             finally:
                 chat_service.release_busy(request.user)
@@ -285,6 +286,7 @@ def assistant_stream(request):
                 reasoning=reasoning, conversation=conversation, snapshot=snapshot,
                 cancel=cancelled, stream_fn=providers.stream_complete,
                 engine=engine,
+                data_digest=engine_bridge.data_digest(request.user),
             ):
                 parts.append(chunk)
                 yield _sse("token", {"text": chunk})

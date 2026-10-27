@@ -146,6 +146,7 @@ def test_thread_page_renders_the_persisted_engine_chart(client, admin):
 
 
 def test_plain_chat_carries_no_engine_context(client, admin, credential):
+    _publish()
     seen = {}
 
     def fake_stream(cfg, system, user_turn, reasoning=False, cancel=None):
@@ -157,3 +158,23 @@ def test_plain_chat_carries_no_engine_context(client, admin, credential):
         _stream(client, {"question": "How do I plan around an absence?"})
 
     assert "ENGINE RESULT" not in seen["prompt"]
+    assert "DATA DIGEST" in seen["prompt"] and "ER1" in seen["prompt"]
+
+
+def test_availability_question_streams_a_stat_chart(client, admin, credential):
+    _publish()
+    seen = {}
+
+    def fake_stream(cfg, system, user_turn, reasoning=False, cancel=None):
+        seen["prompt"] = user_turn
+        yield "Two rooms are free in that slot."
+
+    with patch("scheduler.chat_service.services.decrypt_llm_key", return_value="fake"), \
+         patch("ai.providers.stream_complete", side_effect=fake_stream):
+        _response, events = _stream(
+            client, {"question": "Which rooms are free on Wednesday 11:00 am?"})
+
+    assert "availability" in seen["prompt"] and "ER1" in seen["prompt"]
+    visual = dict(events)["visual"]
+    assert "Availability · Wed 11:00" in visual["html"]
+    assert "Rooms free" in visual["html"]
