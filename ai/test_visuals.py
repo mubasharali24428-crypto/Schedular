@@ -135,4 +135,19 @@ def test_detect_visual_intent_requires_verb_and_topic():
     assert visuals.detect_visual_intent("show me something") is None          # no topic
 
 
+def test_parse_threshold_reads_under_and_over():
+    assert visuals.parse_threshold("show rooms under 50% used") == {"op": "max", "value": 50}
+    assert visuals.parse_threshold("above 80 %") == {"op": "min", "value": 80}
+    assert visuals.parse_threshold("at least 65") == {"op": "min", "value": 65}
+    assert visuals.parse_threshold("show capacity") is None
+
+
+def test_utilisation_chart_applies_a_max_filter():
+    util = {f"R{i}": {"pct": float(i * 20)} for i in range(5)}   # 0,20,40,60,80
+    summary = {"rooms_used": 5, "mean_pct": 40.0, "rooms_empty": 0, "min_room": "R0"}
+    spec = visuals.utilisation_chart(util, summary, max_pct=50)
+    assert all(r["pct"] < 50 for r in spec["rows"]) and spec["rows"]
+    assert "under 50%" in spec["subtitle"]
+
+
 

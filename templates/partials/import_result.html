@@ -8,6 +8,7 @@
     <h3 class="font-medium">{{ kind|title }} import preview</h3>
     <span class="badge {% if rejected %}badge-conflict{% else %}badge-ok{% endif %}">{{ ok }} ok, {{ rejected }} rejected</span>
   </div>
+  {% if diff %}<p class="text-sm mb-4" style="color: var(--text-muted)">Dry-run diff: {{ diff.new }} new · {{ diff.update }} update existing</p>{% endif %}
   {% if bad %}
   <ul class="text-sm space-y-1 mb-4">
     {% for reason in bad %}

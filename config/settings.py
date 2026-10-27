@@ -159,6 +159,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "scheduler.context_processors.breadcrumbs",
                 "scheduler.security.current_role",  # role shown in the sidebar card
                 "scheduler.notify_context.unread_notifications",  # 2.1 bell badge
             ]

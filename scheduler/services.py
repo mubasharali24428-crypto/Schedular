@@ -1623,6 +1623,25 @@ def validate_import(kind: str, raw: bytes) -> tuple[list, list, list, str]:
     return ok, bad, teachers, ""
 
 
+def preview_diff(kind: str, ok_rows: list) -> dict | None:
+    """Dry-run 'new vs update' counts for validated rows: does the target row
+    already exist? None for kinds without a simple unique key (teachers,
+    enrollments). Read-only."""
+    field = {"rooms": "room_id", "sessions": "session_id", "sections": "code"}.get(kind)
+    if field is None:
+        return None
+    from scheduler.models import Room, Session
+    from scheduler.models_section import Section
+
+    codes = [row.get(field) for row in ok_rows if row.get(field)]
+    if not codes:
+        return {"new": 0, "update": 0}
+    model = {"rooms": Room, "sessions": Session, "sections": Section}[kind]
+    existing = set(model.objects.filter(code__in=codes).values_list("code", flat=True))
+    new = sum(1 for code in codes if code not in existing)
+    return {"new": new, "update": len(codes) - new}
+
+
 def apply_import(kind: str, raw: bytes, actor: str = "web") -> tuple[int, int]:
     """Re-validate `raw` and write it via `call_command(..., --confirm)`.
 
@@ -1908,6 +1927,29 @@ def save_assistant_exchange(user, conversation, question, answer, *, context_not
 # --- assistant workspace: thread lifecycle + a read-only schedule snapshot ----
 # Every write is owner-scoped and audited here, so the view stays parse -> call ->
 # redirect and a future plugin gets the same rules without HTTP.
+
+
+def pin_visual(user, conversation, spec: dict):
+    """Persist an engine-derived chart as a tool message on the owner's thread,
+    so it survives reloads in the conversation history. The spec is data the
+    solver already produced; the LLM is not involved."""
+    import json
+
+    from scheduler.models_ai_conversation import Conversation, ConversationMessage
+    from scheduler.security import role_of, WRITE_ROLES
+
+    if not user.is_authenticated or role_of(user) not in WRITE_ROLES:
+        raise DomainError(["Assistant access requires a scheduling administrator."])
+    with transaction.atomic():
+        conversation = Conversation.objects.select_for_update().filter(
+            pk=conversation.pk, user=user, archived=False).first()
+        if conversation is None:
+            raise DomainError(["Conversation is unavailable."])
+        ConversationMessage.objects.create(
+            conversation=conversation, role="tool", tool_name="visual",
+            content=json.dumps(spec)[:20000])
+        conversation.save(update_fields=["updated_at"])
+    return conversation
 
 def _owned_conversation(user, pk, *, archived=False):
     from scheduler.models_ai_conversation import Conversation

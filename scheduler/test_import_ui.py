@@ -108,3 +108,14 @@ def test_executable_upload_is_refused(client):
     body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": upload}).content.decode()
     assert "Executable" in body and 'name="token"' not in body
 
+
+def test_preview_diff_counts_new_rows(client):
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": _file(ROOM_CSV)}).content.decode()
+    assert "Dry-run diff: 1 new · 0 update existing" in body
+
+
+def test_preview_diff_counts_updates_for_existing_codes(client):
+    Room.objects.create(code="IMP-R1", capacity=40, type="theory")
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": _file(ROOM_CSV)}).content.decode()
+    assert "Dry-run diff: 0 new · 1 update existing" in body
+

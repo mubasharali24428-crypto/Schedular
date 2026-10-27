@@ -478,3 +478,9 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .dropzone-input:focus-visible ~ .dropzone-prompt { outline: 2px solid var(--primary-500); outline-offset: 2px; border-radius: var(--radius-sm); }
 .dropzone-prompt { font-size: 0.9rem; color: var(--text-secondary); }
 .dropzone-file { font-size: 0.85rem; font-weight: 600; color: var(--primary-700); }
+
+/* --- Breadcrumbs ---------------------------------------------------------- */
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem; font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+.breadcrumbs a { color: var(--text-secondary); text-decoration: none; }
+.breadcrumbs a:hover { color: var(--primary-700); text-decoration: underline; }
+.breadcrumbs [aria-current] { color: var(--text-primary); font-weight: 500; }

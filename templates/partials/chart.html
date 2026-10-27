@@ -23,4 +23,13 @@ week-grid partial so the chat visual and the timetable look identical.
   {% if spec.total and spec.total > spec.shown %}
   <p class="assistant-chart-more">showing top {{ spec.shown }} of {{ spec.total }}</p>
   {% endif %}
+  {% if pin_conversation and pin_kind %}
+  <form method="post" action="{% url 'ui:assistant_pin' %}" class="assistant-chart-actions">
+    {% csrf_token %}
+    <input type="hidden" name="conversation" value="{{ pin_conversation.pk }}">
+    <input type="hidden" name="kind" value="{{ pin_kind }}">
+    <input type="hidden" name="q" value="{{ pin_query|default:'' }}">
+    <button class="btn btn-sm" type="submit">Pin to conversation</button>
+  </form>
+  {% endif %}
 </figure>

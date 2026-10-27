@@ -1684,6 +1684,7 @@ def import_preview(request, kind):
     ok, bad, teachers, error = services.validate_import(kind, raw)
     context = {"kind": kind, "ok": len(ok), "bad": bad[:50], "rejected": len(bad),
                "more": max(0, len(bad) - 50), "teachers": teachers, "error": error or None,
+               "diff": services.preview_diff(kind, ok),
                "can_write": _can_write(request)}
     if not error:
         context["token"] = secrets.token_hex(16)

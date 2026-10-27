@@ -15,6 +15,8 @@ Spec shapes:
 """
 from __future__ import annotations
 
+import re
+
 DEFAULT_BAR_LIMIT = 15
 
 # In-chat intent: the agent only visualises on an explicit ask, and the DATA
@@ -42,6 +44,22 @@ def detect_visual_intent(text: str) -> str | None:
     return None
 
 
+_THRESHOLD = re.compile(
+    r"(under|below|less than|at most|over|above|more than|at least)\s+(\d{1,3})\s*%?",
+    re.IGNORECASE)
+_MAX_WORDS = {"under", "below", "less than", "at most"}
+
+
+def parse_threshold(text: str):
+    """Extract a utilisation threshold from a request, e.g. 'rooms under 50%'
+    -> {'op': 'max', 'value': 50}. Returns None when there is none."""
+    match = _THRESHOLD.search(text or "")
+    if not match:
+        return None
+    op = "max" if match.group(1).lower() in _MAX_WORDS else "min"
+    return {"op": op, "value": int(match.group(2))}
+
+
 # (kind, label) for the in-chat Visualise toolbar.
 VISUAL_TOPICS_KINDS = [
     ("utilisation", "Utilisation"),
@@ -59,19 +77,28 @@ def _hm(value: str) -> int:
 
 
 def utilisation_chart(util: dict, summary: dict, *, limit: int = DEFAULT_BAR_LIMIT,
-                      names: dict | None = None) -> dict:
+                      names: dict | None = None, max_pct=None, min_pct=None) -> dict:
     """Per-room utilisation % as a descending bar chart, capped to the top
     `limit` rooms so a large faculty stays readable. `util` is
-    solver.util.utilization(); `summary` is solver.util.summary()."""
+    solver.util.utilization(); `summary` is solver.util.summary(). Optional
+    max_pct/min_pct filter rows (from a natural-language request such as
+    "rooms under 50% used")."""
     rows = sorted(({"room": room, "pct": round(v["pct"], 1)} for room, v in util.items()),
                   key=lambda row: (-row["pct"], row["room"]))
+    note = ""
+    if max_pct is not None:
+        rows = [r for r in rows if r["pct"] < max_pct]
+        note = f" · under {max_pct}%"
+    if min_pct is not None:
+        rows = [r for r in rows if r["pct"] >= min_pct]
+        note = f" · at least {min_pct}%"
     total = len(rows)
     shown = rows[:limit] if limit else rows
     return {
         "kind": "bar",
         "title": "Room utilisation",
-        "subtitle": (f"{summary['rooms_used']} of {total} rooms in use · "
-                     f"mean {summary['mean_pct']:.0f}%"),
+        "subtitle": (f"{summary['rooms_used']} of {len(util)} rooms in use · "
+                     f"mean {summary['mean_pct']:.0f}%{note}"),
         "unit": "%",
         "rows": [
             {"label": (names or {}).get(r["room"]) or r["room"],

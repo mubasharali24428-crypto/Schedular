@@ -55,6 +55,12 @@ def test_visual_csv_download(client):
     assert b"label,value,display" in response.content
 
 
+def test_utilisation_threshold_from_query(client):
+    _publish_two_rooms()
+    body = client.get("/assistant/visual/utilisation/?q=rooms+under+50%25").content.decode()
+    assert "under 50%" in body
+
+
 def test_visual_svg_download(client):
     _publish_two_rooms()
     response = client.get("/assistant/visual/clashes/?format=svg")
@@ -114,4 +120,31 @@ def test_export_conversation_as_markdown(client):
     assert "attachment" in response["Content-Disposition"]
     body = response.content.decode()
     assert "# My Thread" in body and "**You:**" in body and "Hello back" in body
+
+
+def test_pin_chart_persists_into_history(client):
+    admin = User.objects.get(username="vis-admin")
+    conv = _conversation(admin, "show me a utilisation chart")
+    _publish_two_rooms()
+    client.post("/assistant/pin/", {"conversation": conv.pk, "kind": "utilisation"})
+    assert ConversationMessage.objects.filter(
+        conversation=conv, role="tool", tool_name="visual").exists()
+    body = client.get(f"/assistant/{conv.pk}/").content.decode()
+    assert "Room utilisation" in body and "<svg" in body
+
+
+def test_pin_button_is_offered_on_an_asked_chart(client):
+    admin = User.objects.get(username="vis-admin")
+    conv = _conversation(admin, "show me a utilisation chart")
+    _publish_two_rooms()
+    assert "Pin to conversation" in client.get(f"/assistant/{conv.pk}/").content.decode()
+
+
+def test_pin_foreign_conversation_is_404(client):
+    other = User.objects.create_superuser("vis-other", password="test")
+    foreign = Conversation.objects.create(user=other, title="Not yours")
+    _publish_two_rooms()
+    response = client.post("/assistant/pin/", {"conversation": foreign.pk, "kind": "utilisation"})
+    assert response.status_code == 404
+    assert not ConversationMessage.objects.filter(conversation=foreign).exists()
 

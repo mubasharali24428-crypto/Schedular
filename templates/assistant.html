@@ -76,8 +76,11 @@
             <button class="btn js-danger" type="submit">Delete</button>
           </form>
         </div>
-        {% for message in chat_messages %}
-        <article class="chat-message message-{{ message.role }}"><span class="message-label">{% if message.role == 'user' %}You{% elif message.role == 'system' %}Context attached{% else %}Scheduler assistant{% endif %}</span><div class="message-content">{{ message.content }}</div></article>
+        {% for message in chat_rows %}
+        <article class="chat-message message-{{ message.role }}">
+          {% if message.visual %}{% include "partials/chart.html" with spec=message.visual.spec svg=message.visual.svg %}
+          {% else %}<span class="message-label">{% if message.role == 'user' %}You{% elif message.role == 'system' %}Context attached{% else %}Scheduler assistant{% endif %}</span><div class="message-content">{{ message.content }}</div>{% endif %}
+        </article>
         {% endfor %}
       </div>
       {% endif %}
@@ -85,12 +88,12 @@
         <span class="assistant-visual-label">Visualise:</span>
         {% for kind, label in visual_kinds %}
         <button type="button" class="btn btn-sm"
-                hx-get="{% url 'ui:assistant_visual' kind %}?partial=1"
+                hx-get="{% url 'ui:assistant_visual' kind %}?partial=1{% if conversation %}&amp;conversation={{ conversation.pk }}{% endif %}"
                 hx-target="#assistant-visual" hx-swap="innerHTML">{{ label }}</button>
         {% endfor %}
       </div>
       <div id="assistant-visual" class="assistant-visual-slot">
-        {% if turn_visual %}{% include "partials/chart.html" with spec=turn_visual.spec svg=turn_visual.svg %}{% endif %}
+        {% if turn_visual %}{% include "partials/chart.html" with spec=turn_visual.spec svg=turn_visual.svg pin_conversation=conversation pin_kind=turn_visual.kind pin_query=turn_visual.query %}{% endif %}
       </div>
       <div class="composer-area">
         {% if not credential %}<p class="connection-notice">Connect your own model to get started. <a href="{% url 'ui:llm_keys' %}">Add an AI key →</a></p>{% endif %}

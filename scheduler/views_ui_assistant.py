@@ -174,19 +174,34 @@ def assistant(request, pk=None):
     # engine-derived visual to this reply. The numbers come from the solver
     # output (_visual_spec), never from the model.
     turn_visual = None
+    chat_rows = []
     if conversation:
         history = list(conversation.messages.order_by("timestamp", "pk"))
         last_user = next((m for m in reversed(history) if m.role == "user"), None)
         kind = visuals.detect_visual_intent(last_user.content if last_user else "")
         if kind:
-            spec = _visual_spec(request, kind)
+            spec = _visual_spec(request, kind, query=last_user.content if last_user else "")
             if spec is not None:
                 svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
-                turn_visual = {"kind": kind, "spec": spec, "svg": svg}
+                turn_visual = {"kind": kind, "spec": spec, "svg": svg,
+                               "query": last_user.content if last_user else ""}
+        for message in history:
+            row = {"role": message.role, "content": message.content, "visual": None}
+            if message.role == "tool" and message.tool_name == "visual":
+                try:
+                    spec = json.loads(message.content)
+                    if isinstance(spec, dict) and spec.get("kind"):
+                        svg = (visuals.spec_to_svg(spec)
+                               if spec["kind"] in ("bar", "stat") else "")
+                        row["visual"] = {"spec": spec, "svg": svg}
+                except (ValueError, TypeError):
+                    row["visual"] = None
+            chat_rows.append(row)
 
     return render(request, "assistant.html", {
         "can_write": True,
         "turn_visual": turn_visual,
+        "chat_rows": chat_rows,
         "visual_kinds": visuals.VISUAL_TOPICS_KINDS,
         "threads": thread_page.object_list,
         "thread_page": thread_page,
@@ -271,7 +286,7 @@ def assistant_stream(request):
             # chart before "done" so it appears mid-stream (not only on reload).
             kind = visuals.detect_visual_intent(question)
             if kind:
-                spec = _visual_spec(request, kind)
+                spec = _visual_spec(request, kind, query=question)
                 if spec is not None:
                     svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
                     yield _sse("visual", {
@@ -318,10 +333,10 @@ def assistant_cancel(request):
 VISUAL_KINDS = ("utilisation", "capacity", "grid", "clashes")
 
 
-def _visual_spec(request, kind):
+def _visual_spec(request, kind, query=""):
     """Build a chart spec for `kind` from the caller's latest published/draft
-    snapshot. Returns None when there is nothing to draw (no scope, nothing
-    published, or the engine refuses the inputs)."""
+    snapshot. `query` may carry a natural-language threshold for utilisation.
+    Returns None when there is nothing to draw."""
     from scheduler import analytics
     from scheduler.models import Room, Session
     from scheduler.views_ui import (_department_scope, _export_saved_assignments,
@@ -344,7 +359,12 @@ def _visual_spec(request, kind):
                          "windows": [w.to_contract() for w in r.window_rows.all()]}
                         for r in rooms]
             util = utilization(saved, payloads)
-            return visuals.utilisation_chart(util, util_summary(util), names=names)
+            threshold = visuals.parse_threshold(query)
+            bounds = {}
+            if threshold:
+                bounds = ({"max_pct": threshold["value"]} if threshold["op"] == "max"
+                          else {"min_pct": threshold["value"]})
+            return visuals.utilisation_chart(util, util_summary(util), names=names, **bounds)
         if kind == "capacity":
             return visuals.capacity_chart(
                 analytics.utilization_report(department=scope or None))
@@ -368,12 +388,19 @@ def assistant_visual(request, kind):
         return _forbidden_response(request)
     if kind not in VISUAL_KINDS:
         raise Http404("Unknown visual.")
-    spec = _visual_spec(request, kind)
+    spec = _visual_spec(request, kind, query=request.GET.get("q", ""))
     if request.GET.get("partial"):
         if spec is None:
             return HttpResponse("")
         svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
-        return render(request, "partials/chart.html", {"spec": spec, "svg": svg})
+        pin_conversation = None
+        raw = request.GET.get("conversation")
+        if raw:
+            pin_conversation = Conversation.objects.filter(
+                user=request.user, pk=raw if str(raw).isdigit() else -1).first()
+        return render(request, "partials/chart.html", {
+            "spec": spec, "svg": svg, "pin_conversation": pin_conversation,
+            "pin_kind": kind, "pin_query": request.GET.get("q", "")})
     if spec is None:
         return render(request, "assistant_visual.html",
                       {"kind": kind, "spec": None, "svg": "",
@@ -391,3 +418,29 @@ def assistant_visual(request, kind):
     svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
     return render(request, "assistant_visual.html",
                   {"kind": kind, "spec": spec, "svg": svg, "empty": ""})
+
+
+def assistant_pin(request):
+    """POST: persist the current engine-derived chart onto the conversation so it
+    stays in the history. Engine data only; ownership checked in the service."""
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    conversation = _conversation_for(request.user, request.POST.get("conversation"))
+    if conversation is None:
+        raise Http404("No conversation to pin to.")
+    kind = request.POST.get("kind", "")
+    if kind not in VISUAL_KINDS:
+        raise Http404("Unknown visual.")
+    spec = _visual_spec(request, kind, query=request.POST.get("q", ""))
+    if spec is not None:
+        try:
+            services.pin_visual(request.user, conversation, spec)
+            messages.success(request, "Chart pinned to this conversation.")
+        except services.DomainError as exc:
+            for error in exc.errors:
+                messages.error(request, error)
+    return redirect("ui:assistant_thread", pk=conversation.pk)
