@@ -520,3 +520,171 @@ button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; fon
   .availability-schedule td:nth-child(n+3) { font-size: 8.5px; }
   .availability-caveat { font-size: 9px; }
 }
+
+/* ==========================================================================
+   Motion & finish — "quiet precision": one orchestrated entrance per page,
+   tactile controls, and motion that never fights the work.
+   Tokens live here so every later rule uses the same timing.
+   ========================================================================== */
+:root {
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-1: 140ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+  --shadow-1: 0 1px 2px rgba(17, 24, 39, 0.06), 0 1px 3px rgba(17, 24, 39, 0.08);
+  --shadow-2: 0 4px 14px rgba(17, 24, 39, 0.09), 0 2px 4px rgba(17, 24, 39, 0.05);
+  --shadow-3: 0 14px 36px rgba(17, 24, 39, 0.16);
+}
+.dark {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 22px rgba(0, 0, 0, 0.48);
+  --shadow-3: 0 18px 44px rgba(0, 0, 0, 0.58);
+}
+
+/* Editorial voice: a serif for the brand and page titles, uppercase labels
+   stay on the sans stack so tables keep their structural rhythm. */
+.brand-name, .brand-name-sm, .assistant-welcome h2, .main-content h1 {
+  font-family: var(--font-display);
+  letter-spacing: -0.012em;
+}
+.stat-value { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bar-grow {
+  from { transform: scaleX(0); opacity: 0.35; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ring-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary-500) 35%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-500) 0%, transparent); }
+}
+
+/* One entrance for the page, staggered by position — not per component. */
+.main-content > * { animation: rise-in var(--dur-3) var(--ease-out) both; }
+.main-content > :nth-child(2) { animation-delay: 40ms; }
+.main-content > :nth-child(3) { animation-delay: 80ms; }
+.main-content > :nth-child(4) { animation-delay: 120ms; }
+.main-content > :nth-child(n+5) { animation-delay: 160ms; }
+
+/* Controls: lift on hover, settle on press. Pointer-only so touch taps do not
+   leave a card floating. */
+.btn {
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease,
+              color var(--dur-1) ease, transform var(--dur-1) var(--ease-out),
+              box-shadow var(--dur-2) var(--ease-out);
+}
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.985); }
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn-primary:hover:not(:disabled) { box-shadow: 0 8px 18px color-mix(in srgb, var(--primary-500) 32%, transparent); }
+  .card {
+    transition: box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out),
+                border-color var(--dur-2) var(--ease-out);
+  }
+  .card:hover {
+    box-shadow: var(--shadow-2);
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--primary-500) 16%, var(--border-color));
+  }
+  .wg-block[draggable="true"]:hover { transform: translateY(-1px); }
+}
+
+/* Sidebar: a growing active rail and a small slide on hover. */
+.sidebar-nav .nav-link {
+  position: relative;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease,
+              transform var(--dur-1) var(--ease-out);
+}
+.sidebar-nav .nav-link::before {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary-600);
+  transform: translateY(-50%);
+  transition: height var(--dur-2) var(--ease-out);
+}
+.sidebar-nav .nav-link:hover { transform: translateX(2px); }
+.sidebar-nav .nav-link.active::before { height: 60%; }
+
+/* Swapped fragments (HTMX) fade in; the spinner itself gets a soft entry. */
+.htmx-added { animation: fade-in var(--dur-2) var(--ease-out) both; }
+.hx-spinner:not([hidden]) { animation: fade-in var(--dur-2) var(--ease-out) both; }
+
+/* Inline messages slide in under the header. */
+.messages li, .flash { animation: slide-down var(--dur-3) var(--ease-out) both; }
+
+/* Command palette: backdrop fades, the dialog settles with a short spring. */
+.cmd-backdrop:not([hidden]) { animation: fade-in var(--dur-2) var(--ease-out) both; }
+.cmd-backdrop:not([hidden]) .cmd-dialog { animation: dialog-in var(--dur-3) var(--ease-spring) both; }
+
+/* Assistant: the newest reply enters; charts draw their bars left-to-right. */
+.chat-transcript .chat-message:last-child { animation: rise-in var(--dur-3) var(--ease-out) both; }
+.assistant-chart { animation: rise-in var(--dur-3) var(--ease-out) both; }
+.assistant-chart svg rect[fill="#4f6ef7"] {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: bar-grow 0.6s var(--ease-out) both;
+}
+.heat-fill { transform-origin: left center; animation: bar-grow 0.6s var(--ease-out) both; }
+.assistant-chart-stats > div { animation: fade-in var(--dur-3) var(--ease-out) both; }
+.assistant-chart-stats > div:nth-child(2) { animation-delay: 60ms; }
+.assistant-chart-stats > div:nth-child(3) { animation-delay: 120ms; }
+
+/* Drag-and-drop target breathes while a file is over it. */
+.dropzone.is-dragover { animation: ring-pulse 1.2s ease-in-out infinite; }
+
+/* Thin, quiet scrollbars where lists scroll inside a card. */
+.table-scroll, .sidebar-nav, .cmd-results { scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+.table-scroll::-webkit-scrollbar, .sidebar-nav::-webkit-scrollbar,
+.cmd-results::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-scroll::-webkit-scrollbar-thumb, .sidebar-nav::-webkit-scrollbar-thumb,
+.cmd-results::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 999px; }
+.table-scroll::-webkit-scrollbar-track, .sidebar-nav::-webkit-scrollbar-track,
+.cmd-results::-webkit-scrollbar-track { background: transparent; }
+
+/* Printing must never inherit an entrance animation's opacity. */
+@media print {
+  .main-content > *, .card, .chat-message, .assistant-chart,
+  .messages li, .flash { animation: none !important; opacity: 1 !important; transform: none !important; }
+}
+
+/* Accessibility: one switch turns the whole layer off. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A whisper of indigo at the top of the canvas so the page is not a flat field.
+   Painted as a body background (not an overlay) so it never sits above content. */
+body {
+  background-image: radial-gradient(1100px 460px at 15% -10%,
+    color-mix(in srgb, var(--primary-500) 7%, transparent) 0%, transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+.dark body {
+  background-image: radial-gradient(900px 420px at 12% -12%,
+    color-mix(in srgb, var(--primary-500) 14%, transparent) 0%, transparent 72%);
+}

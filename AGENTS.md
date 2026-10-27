@@ -94,6 +94,23 @@
 
 ## Handoff Notes
 
+- 2026-10-27 (owner-requested UI polish + motion; frontend-design skill) — frontend/CSS only;
+  no markup contract, model, migration or dependency change.
+  - Motion layer appended to `static/css/ui-polish.css`: timing/elevation tokens, a staggered
+    page entrance, button lift/press, pointer-only card hover elevation, a growing sidebar
+    active rail, message slides, command-palette spring, SVG chart bars that draw in, heat bars,
+    an `htmx-added` fragment fade, a drag-over pulse, thin scrollbars and a print reset that
+    forces full opacity. One `prefers-reduced-motion` block sets every duration to ~0.
+  - Finish: a serif display face (Iowan/Palatino/Georgia, no webfont fetch) for the brand and
+    page titles, a faint indigo canvas wash painted as a body background, tabular figures, and
+    dashboard cards as flex columns with footered quick actions so the empty "today" card reads
+    deliberately. Stylesheet cache keys bumped to `?v=2`.
+  - Verified in Chrome: reduced-motion computed duration 1e-06s with opacity 1, chart bars report
+    `animationName=bar-grow`, body wash present, light/dark/mobile/palette screenshots reviewed;
+    accessibility + DOM-smoke + assistant suites pass.
+  - Named verify: fast gate **2,051 passed, 14 skipped, 100 deselected in 182.84s**; ruff /
+    `manage.py check` / migration drift / `git diff --check` clean.
+
 - 2026-10-27 (owner-reported "cannot generate a schedule to print") — cross-lane; no model,
   migration or solver-contract change.
   - `parse_day_range()` reads "from monday to wednesday" / "mon-wed" (normalised order) and a

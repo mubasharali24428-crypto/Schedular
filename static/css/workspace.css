@@ -110,7 +110,8 @@ body { background:var(--bg-primary); font-size:14px; } button,input,select,texta
 .attention-item span { color:var(--text-muted); }
 .attention-item.tone-warn { border-left:2px solid #d97706; }
 .attention-item.tone-info { border-left:2px solid var(--primary-500); }
-.quick-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.dashboard-panels > .card { display:flex; flex-direction:column; }
+.quick-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; padding-top:16px; border-top:1px solid var(--border-color); }
 .quick-actions .btn { font-size:12px; min-height:36px; padding:7px 12px; }
 .status-line { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--text-secondary); padding:8px 0; border-bottom:1px solid var(--border-color); }
 .status-line:last-of-type { border-bottom:0; }
