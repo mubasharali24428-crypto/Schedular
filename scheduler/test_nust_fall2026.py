@@ -46,7 +46,9 @@ def test_session_fields_satisfy_the_frozen_contract(data):
             assert len(s["section_ids"]) > 1
         else:
             assert len(s["section_ids"]) == 1
-            assert s["combined_strength"] == nx.SECTION_SIZE
+            # A lecture holds its whole section; a lab runs as a batch of it.
+            expected = nx.LAB_BATCH_SIZE if s["required_room_type"] == "lab" else nx.SECTION_SIZE
+            assert s["combined_strength"] == expected
 
 
 def test_merged_lectures_fit_their_room_with_the_ten_percent_buffer(data):
@@ -127,3 +129,25 @@ def test_dataset_is_large_enough_to_be_adversarial(data):
     assert len(data["rooms"]) >= 30
     assert len({s["teacher"] for s in data["sessions"]}) >= 20
     assert len(data["sections"]) >= 20
+
+
+def test_every_session_has_a_room_that_can_actually_hold_it(data):
+    """Sizing invariant the merged-lecture test did not cover.
+
+    The publish of this dataset came back with 36 `unplaced_session` conflicts,
+    every one of them a 45-student lab batch in a room list whose labs seated 30.
+    A dataset the solver cannot finish is not a stress test, it is a false
+    negative: the pages under test never show a completed week.
+    """
+    from solver.solver import capacity_needed
+
+    for session in data["sessions"]:
+        kind = session["required_room_type"] or "theory"
+        need = capacity_needed(session)
+        group = session.get("windows_group")
+        fits = [
+            room for room in data["rooms"]
+            if room["type"] == kind and room["capacity"] >= need
+            and (not group or any(w["applies_to"] == group for w in room["windows"]))
+        ]
+        assert fits, (session["id"], kind, need, group)

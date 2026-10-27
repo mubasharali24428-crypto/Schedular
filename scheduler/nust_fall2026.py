@@ -39,6 +39,11 @@ DAYS = [0, 1, 2, 3, 4]
 
 DEPARTMENTS = ("CSE", "ECE")
 SECTION_SIZE = 45              # a NUST-scale section, not a 200-seat mega-lecture
+# A lab does not take the whole section at once: it runs as a batch. This is the
+# difference between a dataset the solver can finish and 36 sessions that come
+# back `unplaced_session` because no lab holds a 45-student block plus the
+# solver's 10% reservation (found by publishing this dataset, not by reading it).
+LAB_BATCH_SIZE = 30
 SECTIONS_BY_GROUP = {1: 4, 2: 4, 3: 3, 4: 3, 5: 2, 6: 2}
 TEACHERS_PER_DEPT = 12
 
@@ -128,12 +133,12 @@ SCHEME: dict[str, list[tuple[str, str, int, int]]] = {
 # One group per lab is therefore the format-faithful shape.
 DEPT_ROOMS = {
     "CSE": {
-        "theory": [(60, 6), (80, 3), (45, 5)],
-        "lab": {FRESHERS: [(30, 5)], SENIORS: [(30, 6), (45, 2)]},
+        "theory": [(60, 6), (80, 3), (50, 5)],
+        "lab": {FRESHERS: [(36, 5)], SENIORS: [(36, 6), (50, 2)]},
     },
     "ECE": {
-        "theory": [(60, 3), (45, 4)],
-        "lab": {FRESHERS: [(30, 3)], SENIORS: [(30, 3), (45, 1)]},
+        "theory": [(60, 3), (50, 4)],
+        "lab": {FRESHERS: [(36, 3)], SENIORS: [(36, 3), (50, 1)]},
     },
 }
 SHARED_HALLS = [
@@ -246,7 +251,7 @@ def course_sessions(key: str, rooms: list[dict]) -> list[dict]:
             for sec in codes:
                 out.append(_session(
                     f"{dept}{group}{_plain(code)}B{sec}", f"{code} Lab {title}", LAB_BLOCK,
-                    False, [sec], SECTION_SIZE, lab_teacher, "lab", f"MOCK:{group_name}"))
+                    False, [sec], LAB_BATCH_SIZE, lab_teacher, "lab", f"MOCK:{group_name}"))
     return out
 
 
