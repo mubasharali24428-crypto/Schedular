@@ -9,6 +9,7 @@ from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonRespo
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
 
 from ai import providers, visuals
 from ai.proposal_manager import Proposal
@@ -357,6 +358,36 @@ def _visual_spec(request, kind, query=""):
     """Request-shaped adapter over `engine_bridge.visual_spec` (one implementation
     behind the toolbar, the downloads and the in-chat chart)."""
     return engine_bridge.visual_spec(request.user, kind, query=query)
+
+
+def _day_index(raw, default: int) -> int:
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if 0 <= value <= 6 else default
+
+
+def assistant_availability_print(request):
+    """Print-ready room availability for a day range (default Mon-Fri).
+
+    Same engine read as the chat answer (`engine_bridge.range_schedule`), so the
+    sheet a chat link opens cannot disagree with the numbers in the chat.
+    """
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    start = _day_index(request.GET.get("from"), 0)
+    end = _day_index(request.GET.get("to"), 4)
+    if start > end:
+        start, end = end, start
+    day_names = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    return render(request, "availability_print.html", {
+        "schedule": engine_bridge.range_schedule(request.user, start, end),
+        "start": start, "end": end, "generated": timezone.now(),
+        "range_label": f"{day_names[start]}–{day_names[end]}",
+    })
 
 
 def assistant_visual(request, kind):

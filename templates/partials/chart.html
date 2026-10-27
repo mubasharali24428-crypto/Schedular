@@ -23,6 +23,11 @@ week-grid partial so the chat visual and the timetable look identical.
   {% if spec.total and spec.total > spec.shown %}
   <p class="assistant-chart-more">showing top {{ spec.shown }} of {{ spec.total }}</p>
   {% endif %}
+  {% if spec.print_url %}
+  <div class="assistant-chart-actions">
+    <a class="btn btn-sm" href="{{ spec.print_url }}" target="_blank" rel="noopener">Open printable schedule</a>
+  </div>
+  {% endif %}
   {% if pin_conversation and pin_kind %}
   <form method="post" action="{% url 'ui:assistant_pin' %}" class="assistant-chart-actions">
     {% csrf_token %}

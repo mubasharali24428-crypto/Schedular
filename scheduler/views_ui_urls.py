@@ -8,9 +8,10 @@ from django.urls import path
 from scheduler import views_ui as views
 from scheduler import views_student as student_views
 from scheduler import views_advanced_ai as advanced_ai_views
-from scheduler.views_ui_assistant import (assistant, assistant_cancel,
-                                          assistant_export, assistant_pin,
-                                          assistant_stream, assistant_visual)
+from scheduler.views_ui_assistant import (assistant, assistant_availability_print,
+                                          assistant_cancel, assistant_export,
+                                          assistant_pin, assistant_stream,
+                                          assistant_visual)
 
 app_name = "ui"
 
@@ -19,6 +20,8 @@ urlpatterns = [
     path("assistant/stream/", assistant_stream, name="assistant_stream"),
     path("assistant/cancel/", assistant_cancel, name="assistant_cancel"),
     path("assistant/visual/<str:kind>/", assistant_visual, name="assistant_visual"),
+    path("assistant/availability/print/", assistant_availability_print,
+         name="assistant_availability_print"),
     path("assistant/pin/", assistant_pin, name="assistant_pin"),
     path("assistant/<int:pk>/export/", assistant_export, name="assistant_export"),
     path("assistant/<int:pk>/", assistant, name="assistant_thread"),

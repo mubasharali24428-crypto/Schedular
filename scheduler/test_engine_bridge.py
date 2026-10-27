@@ -219,3 +219,42 @@ def test_overlapping_windows_merge_before_reporting_free_time():
                               applies_to="MOCK:seniors")
     room = Room.objects.prefetch_related("window_rows").get(pk=room.pk)
     assert engine_bridge._free_intervals(room, 2, []) == [("11:00", "17:00")]
+
+
+# --- printable range availability ---------------------------------------------
+
+
+def test_parse_day_range():
+    assert engine_bridge.parse_day_range("from monday to wednesday") == (0, 2)
+    assert engine_bridge.parse_day_range("monday through friday") == (0, 4)
+    assert engine_bridge.parse_day_range("wednesday to monday") == (0, 2)
+    assert engine_bridge.parse_day_range("mon-wed") == (0, 2)
+    assert engine_bridge.parse_day_range("monday") is None
+
+
+def test_printable_schedule_question_is_availability(admin):
+    text = ("can you generate a schedule of the available rooms on the week from monday "
+            "to wednesday and gave the schedule so that i can print it out")
+    assert engine_bridge.detect(text) == "availability"
+
+
+def test_range_answer_has_a_print_url_and_per_day_counts(admin):
+    _availability_world()
+    result = engine_bridge.answer(
+        admin, "generate a schedule of the available rooms from monday to wednesday so I can print it")
+    facts = result["facts"]
+    assert facts["days"] == ["Mon", "Tue", "Wed"]
+    assert facts["print_url"].startswith("/assistant/availability/print/?from=0&to=2")
+    assert result["spec"]["print_url"] == facts["print_url"]
+    by_day = {row["day"]: row["rooms_free"] for row in facts["day_stats"]}
+    assert by_day == {"Mon": 2, "Tue": 2, "Wed": 2}
+    assert facts["print_url"] in result["summary"]
+
+
+def test_range_schedule_table_matches_the_print_view_numbers(admin):
+    _availability_world()
+    schedule = engine_bridge.range_schedule(admin, 0, 2)
+    cells = {row["code"]: row["cells"] for row in schedule["rooms"]}
+    assert cells["AV-A"][2] == "08:00–11:00 · 12:00–18:00"
+    assert cells["AV-B"][2] == "08:00–18:00"
+    assert schedule["days"][2] == {"index": 2, "label": "Wed"}

@@ -178,3 +178,45 @@ def test_availability_question_streams_a_stat_chart(client, admin, credential):
     visual = dict(events)["visual"]
     assert "Availability · Wed 11:00" in visual["html"]
     assert "Rooms free" in visual["html"]
+
+
+def test_printable_schedule_view_renders_the_engine_table(client, admin):
+    _publish()
+    response = client.get("/assistant/availability/print/?from=0&to=2")
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert "Room availability" in body and "ER1" in body and "ER2" in body
+    assert 'onclick="window.print()"' in body
+    assert "Mon" in body and "Wed" in body
+    assert "Seats" in body
+
+
+def test_printable_schedule_view_is_writer_only(admin):
+    from django.contrib.auth.models import Group
+
+    teacher = User.objects.create_user("print-teacher", password="x")
+    teacher.groups.add(Group.objects.get_or_create(name="teacher")[0])
+    c = Client()
+    c.force_login(teacher)
+    assert c.get("/assistant/availability/print/").status_code == 403
+
+
+def test_range_question_streams_a_chart_with_the_print_link(client, admin, credential):
+    _publish()
+    seen = {}
+
+    def fake_stream(cfg, system, user_turn, reasoning=False, cancel=None):
+        seen["prompt"] = user_turn
+        yield "The printable schedule is ready."
+
+    with patch("scheduler.chat_service.services.decrypt_llm_key", return_value="fake"), \
+         patch("ai.providers.stream_complete", side_effect=fake_stream):
+        _response, events = _stream(
+            client,
+            {"question": "generate a schedule of available rooms from monday to wednesday "
+                         "so i can print it"})
+
+    assert "print_url" in seen["prompt"]
+    visual = dict(events)["visual"]
+    assert "Open printable schedule" in visual["html"]
+    assert "Availability · Mon–Wed" in visual["html"]

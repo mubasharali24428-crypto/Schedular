@@ -507,3 +507,16 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .cmd-foot kbd { border: 1px solid var(--border-color); border-radius: 4px; padding: 0 0.25rem; font-size: 0.7rem; }
 .dark .cmd-backdrop { background: rgba(2, 6, 23, 0.62); }
 button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; font-family: inherit; text-align: left; }
+
+/* --- Printable room availability ------------------------------------------ */
+.print-toolbar { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.availability-schedule th, .availability-schedule td { font-size: 0.8rem; vertical-align: top; }
+.availability-schedule td:nth-child(n+3) { white-space: nowrap; }
+.availability-caveat { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.75rem; }
+@media print {
+  .print-toolbar { display: none !important; }
+  .availability-schedule { font-size: 9px; }
+  .availability-schedule th, .availability-schedule td { padding: 2px 4px; white-space: nowrap; }
+  .availability-schedule td:nth-child(n+3) { font-size: 8.5px; }
+  .availability-caveat { font-size: 9px; }
+}

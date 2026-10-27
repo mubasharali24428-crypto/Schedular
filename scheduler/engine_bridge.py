@@ -39,7 +39,11 @@ _DAY_WORDS = {
     "thur": 3, "thurs": 3, "friday": 4, "fri": 4, "saturday": 5,
     "sat": 5, "sunday": 6, "sun": 6,
 }
-_DAY_RE = re.compile(r"\b(" + "|".join(sorted(_DAY_WORDS, key=len, reverse=True)) + r")s?\b", re.I)
+_DAY_PATTERN = "|".join(sorted(_DAY_WORDS, key=len, reverse=True))
+_DAY_RE = re.compile(r"\b(" + _DAY_PATTERN + r")s?\b", re.I)
+_DAY_RANGE_RE = re.compile(
+    r"\b(?:from\s+|between\s+)?(" + _DAY_PATTERN + r")s?\s*"
+    r"(?:to|until|till|through|thru|and|[-–])\s*(" + _DAY_PATTERN + r")s?\b", re.I)
 _TIME_12 = re.compile(r"\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s*m\b", re.I)
 _TIME_24 = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
 _DURATION = re.compile(r"\bfor\s+(\d{1,3})\s*(?:min|minutes|hours?)\b", re.I)
@@ -60,6 +64,20 @@ _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _DAY_START_MIN = 8 * 60
 _DAY_END_MIN = 18 * 60
 _SCHEDULABLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def parse_day_range(text: str):
+    """(start_day, end_day) from 'from monday to wednesday', or None.
+
+    Order is normalised (a reversed range is read as written, then swapped) so
+    the printable page always has a column order.
+    """
+    match = _DAY_RANGE_RE.search(text or "")
+    if not match:
+        return None
+    start = _DAY_WORDS[match.group(1).lower()]
+    end = _DAY_WORDS[match.group(2).lower()]
+    return (start, end) if start <= end else (end, start)
 
 
 def parse_day(text: str):
@@ -115,12 +133,10 @@ def detect(question: str) -> str | None:
         return "capacity"
     if _GRID.search(text):
         return "grid"
+    if _SLOT_WORDS.search(text) and (parse_slot(text) or parse_day(text) is not None):
+        return "availability"
     if _SOLVE.search(text):
         return "solve"
-    if _SLOT_WORDS.search(text) and parse_slot(text):
-        return "availability"
-    if _SLOT_WORDS.search(text) and parse_day(text) is not None:
-        return "availability"
     return None
 
 
@@ -526,6 +542,103 @@ def _day_availability_answer(user, scope, question, day):
             "summary": summary, "facts": facts}
 
 
+def range_schedule(user, start: int, end: int):
+    """Per-room, per-day free ranges for a printable schedule, or None.
+
+    One implementation for the chat answer and the print page, so the link in
+    the chat cannot disagree with the sheet it opens.
+    """
+    from scheduler.models import Room
+
+    label, rows = _snapshot(user)
+    if not rows:
+        return None
+    days = list(range(start, end + 1))
+    blocks: dict[tuple, list] = {}
+    for row in rows:
+        if row["day"] in days:
+            blocks.setdefault((row["day"], row["room_id"]), []).append(row)
+    rooms = list(Room.objects.exclude(type="meeting").prefetch_related("window_rows").order_by("code"))
+    table, total_minutes = [], 0
+    for room in rooms:
+        cells = []
+        for day in days:
+            free = _free_intervals(room, day, blocks.get((day, room.code), []))
+            cells.append(" · ".join(f"{a}–{b}" for a, b in free))
+            total_minutes += sum(_minutes(b) - _minutes(a) for a, b in free)
+        if any(cells):
+            table.append({"code": room.code, "name": room.name, "type": room.type,
+                          "capacity": room.capacity, "cells": cells})
+    day_rows = []
+    for index, day in enumerate(days):
+        day_rows.append({"day": _DAY_NAMES[day],
+                         "rooms_free": sum(1 for row in table if row["cells"][index])})
+    return {
+        "label": label,
+        "days": [{"index": day, "label": _DAY_NAMES[day]} for day in days],
+        "rooms": table,
+        "day_rows": day_rows,
+        "rooms_total": len(rooms),
+        "hours": round(total_minutes / 60, 1),
+        "published_placements": len(rows),
+        "sessions_visible": services.visible_sessions(user).exclude(teacher="").count(),
+    }
+
+
+def _range_availability_answer(user, scope, question, start, end):
+    """The chat answer for a printable Monday-to-Wednesday style schedule."""
+    from django.urls import reverse
+
+    schedule = range_schedule(user, start, end)
+    if schedule is None:
+        return {
+            "kind": "availability", "label": None, "spec": None,
+            "summary": ("Nothing is published yet, so there is no timetable to build a "
+                        "schedule from. Publish a draft first and ask again."),
+            "facts": {"published": False, "days": []},
+        }
+    print_url = (reverse("ui:assistant_availability_print")
+                 + f"?from={start}&to={end}")
+    facts = {
+        "published_snapshot": schedule["label"],
+        "days": [row["label"] for row in schedule["days"]],
+        "day_stats": schedule["day_rows"],
+        "rooms_total": schedule["rooms_total"],
+        "rooms_with_free_time": len(schedule["rooms"]),
+        "free_room_hours": schedule["hours"],
+        "published_placements": schedule["published_placements"],
+        "sessions_visible": schedule["sessions_visible"],
+        "print_url": print_url,
+        "saved": True,
+    }
+    summary = (
+        f"Availability {_DAY_NAMES[start]}–{_DAY_NAMES[end]}, published snapshot "
+        f"{schedule['label']}: "
+        + ", ".join(f"{row['day']} {row['rooms_free']} rooms free" for row in schedule["day_rows"])
+        + f"; {schedule['hours']} room-hours in total. A printable schedule is ready at "
+          f"{print_url} (open it and use the Print button). "
+    )
+    if schedule["published_placements"] < schedule["sessions_visible"] / 2:
+        summary += (f"The published snapshot holds only {schedule['published_placements']} "
+                    f"placed blocks for {schedule['sessions_visible']} visible sessions, so "
+                    "this reflects the published week — a newer draft may already differ. ")
+    spec = {
+        "kind": "stat",
+        "title": f"Availability · {_DAY_NAMES[start]}–{_DAY_NAMES[end]}",
+        "subtitle": (f"{schedule['label']} · {len(schedule['rooms'])} rooms with free time "
+                     "· printable"),
+        "stats": [
+            {"label": "Rooms with free time", "value": f"{len(schedule['rooms'])} of {schedule['rooms_total']}"},
+            {"label": "Free room-hours", "value": f"{schedule['hours']:g}"},
+            {"label": "Published blocks", "value": str(schedule["published_placements"])},
+        ],
+        "rows": [], "total": 0, "shown": 0,
+        "print_url": print_url,
+    }
+    return {"kind": "availability", "label": schedule["label"], "spec": spec,
+            "summary": summary, "facts": facts}
+
+
 # --- catalogue digest ---------------------------------------------------------
 
 DIGEST_MAX_CHARS = 12000
@@ -605,6 +718,9 @@ def answer(user, question: str):
         if kind == "solve":
             return _solve_answer(user, scope)
         if kind == "availability":
+            day_range = parse_day_range(question)
+            if day_range:
+                return _range_availability_answer(user, scope, question, *day_range)
             day = parse_day(question)
             if parse_slot(question) is None and day is not None:
                 return _day_availability_answer(user, scope, question, day)
@@ -686,5 +802,9 @@ def context(result) -> str:
           "already produced this result for the turn. Open with one sentence naming what "
           "the engine found (snapshot or dry run), then summarise the facts. If the summary "
           "says the published snapshot is sparse (fewer placed blocks than visible sessions) "
-          "or that a newer draft exists, repeat that caveat so the reader is not misled."
+          "or that a newer draft exists, repeat that caveat so the reader is not misled. "
+          "If the facts include print_url, tell the user the printable schedule is ready "
+          "and quote that path exactly as given: it is a relative path on this site, so "
+          "never add a domain (example.com and the like) and never alter the query string. "
+          "Do not say you cannot generate schedules."
     )

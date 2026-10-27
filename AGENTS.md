@@ -94,6 +94,26 @@
 
 ## Handoff Notes
 
+- 2026-10-27 (owner-reported "cannot generate a schedule to print") — cross-lane; no model,
+  migration or solver-contract change.
+  - `parse_day_range()` reads "from monday to wednesday" / "mon-wed" (normalised order) and a
+    range question now runs `range_schedule()`: per-room, per-day free ranges (merged windows
+    minus placed blocks) for the days asked. Availability detection now runs before the solve
+    verb, so "generate a schedule of available rooms" is an availability answer, not a 29 s
+    dry run.
+  - New print view `/assistant/availability/print/?from=0&to=2` (writer-only, default Mon-Fri):
+    a print-ready sheet of room / type / seats / one column per day, a Print button, and the
+    published-vs-visible caveat. The chat's stat chart links to it ("Open printable schedule").
+    Chat and sheet share `range_schedule()`, so the link cannot disagree with its target.
+  - Prompt rule: when facts carry `print_url`, quote that relative path exactly — never add a
+    domain (the first live run produced `https://example.com/...`) — and never say the
+    assistant cannot generate schedules.
+  - Live: the owner's question now answers "90 rooms free Mon/Tue/Wed, 2248.5 room-hours" with
+    the correct relative link; the sheet renders 90 rows with seats and per-day free ranges.
+  - Named verify: new **16 passed** across bridge (12) and assistant wiring (4); fast gate
+    **2,051 passed, 14 skipped, 100 deselected in 186.27s**; ruff / `manage.py check` /
+    migration drift / `git diff --check` clean.
+
 - 2026-10-27 (owner-reported day-level "no access" answer) — cross-lane; no model, migration
   or solver-contract change.
   - A question naming a weekday but no clock time ("which slots are available on the
