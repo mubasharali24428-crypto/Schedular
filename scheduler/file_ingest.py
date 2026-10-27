@@ -1,11 +1,11 @@
 """Turn an uploaded file of almost any *tabular* format into CSV bytes for the
 existing import pipeline.
 
-Locked-stack note: only stdlib + openpyxl (already a declared dependency) are
-used. PDF / DOC / image extraction needs python-docx / pypdf / Pillow, which
-are NOT in the locked stack, so those formats are refused with a clear message
-rather than silently failing. Executables/scripts are always refused: an upload
-is data, never something we run.
+Only declared dependencies are used: stdlib + openpyxl (spreadsheets),
+python-docx (Word), pypdf (PDF). Image OCR needs the `tesseract` binary, which
+is not shipped, so images are validated then reported as needing OCR — never
+silently swallowed. Executables/scripts are always refused: an upload is data,
+never something we run.
 
 Everything here is pure (bytes in, bytes out) so it is unit-tested without a
 request.
@@ -16,6 +16,7 @@ import csv
 import io
 import json
 import os
+import re
 
 MAX_BYTES = 5 * 1024 * 1024  # 5 MB — a timetable import is never larger
 
@@ -28,9 +29,11 @@ EXECUTABLE_EXTS = {
 TEXT_TABLE_EXTS = {".csv", ".tsv", ".txt"}
 JSON_EXTS = {".json"}
 XLSX_EXTS = {".xlsx"}
-# Accepted by the browser but not auto-parseable without parsers we do not ship.
-NEEDS_PARSER_EXTS = {".pdf", ".doc", ".docx", ".rtf", ".odt", ".png", ".jpg",
-                     ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"}
+DOCX_EXTS = {".docx"}
+PDF_EXTS = {".pdf"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"}
+# Legacy/other documents we cannot parse without yet more libraries.
+LEGACY_DOC_EXTS = {".doc", ".rtf", ".odt", ".pages", ".wps"}
 
 
 class IngestError(Exception):
@@ -57,13 +60,12 @@ def _json_to_csv(text: str) -> str:
         raise IngestError("JSON must be a non-empty list of objects.")
     if isinstance(data[0], dict):
         headers = list(data[0].keys())
-        # keep a stable union in first-seen order
         for item in data:
             for key in item:
                 if key not in headers:
                     headers.append(key)
         rows = [headers] + [[item.get(h, "") for h in headers] for item in data]
-    else:  # list of lists
+    else:
         rows = data
     return _rows_to_csv(rows)
 
@@ -73,7 +75,7 @@ def _text_table_to_csv(text: str) -> str:
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",\t;|")
     except csv.Error:
-        dialect = csv.excel  # comma default
+        dialect = csv.excel
     reader = csv.reader(io.StringIO(text), dialect)
     return _rows_to_csv([row for row in reader])
 
@@ -91,6 +93,66 @@ def _xlsx_to_csv(data: bytes) -> str:
     return _rows_to_csv(rows)
 
 
+def _docx_to_csv(data: bytes) -> str:
+    """Word: use the first table if there is one (timetables usually arrive as
+    tables), otherwise fall back to the paragraph lines."""
+    from docx import Document
+    doc = Document(io.BytesIO(data))
+    for table in doc.tables:
+        rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
+        if len(rows) >= 1:
+            return _rows_to_csv(rows)
+    text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    if not text.strip():
+        raise IngestError("The Word document has no extractable table or text.")
+    return _pdf_text_to_csv(text)
+
+
+def _pdf_text_to_csv(text: str) -> str:
+    """PDFs extract as loose lines. Split each line on tabs, then 2+ spaces,
+    then commas — the most common tabular layouts in exported plans."""
+    rows = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if "\t" in line:
+            cells = line.split("\t")
+        elif re.search(r"\s{2,}", line):
+            cells = re.split(r"\s{2,}", line)
+        else:
+            cells = next(csv.reader([line]))
+        rows.append([c.strip() for c in cells])
+    if not rows:
+        raise IngestError("The document has no extractable tabular text.")
+    return _rows_to_csv(rows)
+
+
+def _pdf_to_csv(data: bytes) -> str:
+    from pypdf import PdfReader
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    except Exception:
+        raise IngestError("The PDF could not be read (damaged or not a real PDF).") from None
+    if not text.strip():
+        raise IngestError("The PDF has no extractable text — it may be a scanned image.")
+    return _pdf_text_to_csv(text)
+
+
+def _image_needs_ocr(data: bytes) -> str:
+    """Validate it really is an image, then say precisely what is missing."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.verify()
+    except Exception:
+        raise IngestError("That file is not a readable image.") from None
+    raise IngestError("Image received, but reading text from an image needs OCR "
+                      "(the tesseract binary), which is not enabled. Upload CSV / "
+                      "TSV / JSON / XLSX, or export the table as a PDF/Word file.")
+
+
 def to_csv_bytes(filename: str, data: bytes) -> bytes:
     """Return CSV bytes ready for services.validate_import(). Raises IngestError
     with a user-readable message on anything we cannot or should not ingest."""
@@ -106,16 +168,19 @@ def to_csv_bytes(filename: str, data: bytes) -> bytes:
         return data                    # already CSV — never re-serialise it
     if ext in XLSX_EXTS:
         return _xlsx_to_csv(data).encode("utf-8")
-    if ext in NEEDS_PARSER_EXTS:
-        raise IngestError("PDF, Word and image files are received, but turning them into "
-                          "timetable rows needs a document parser (python-docx / pypdf / "
-                          "Pillow) that is not in the locked stack yet. Approve those "
-                          "parsers, or upload CSV / TSV / JSON / XLSX.")
+    if ext in DOCX_EXTS:
+        return _docx_to_csv(data).encode("utf-8")
+    if ext in PDF_EXTS:
+        return _pdf_to_csv(data).encode("utf-8")
+    if ext in IMAGE_EXTS:
+        return _image_needs_ocr(data).encode("utf-8")  # always raises (no OCR)
+    if ext in LEGACY_DOC_EXTS:
+        raise IngestError(f"{ext} files are accepted but not auto-parsed. Save as "
+                          "DOCX / PDF / XLSX / CSV and upload again.")
     text = data.decode("utf-8-sig", errors="replace")
     if ext in JSON_EXTS:
         try:
             return _json_to_csv(text).encode("utf-8")
         except json.JSONDecodeError as exc:
             raise IngestError(f"Invalid JSON: {exc.msg}.") from None
-    # .csv / .tsv / .txt / unknown-but-textual: treat as a delimited table.
     return _text_table_to_csv(text).encode("utf-8")

@@ -50,9 +50,41 @@ def test_executables_are_refused():
         file_ingest.to_csv_bytes("run.sh", b"#!/bin/sh")
 
 
-def test_pdf_names_the_missing_parser():
-    with pytest.raises(file_ingest.IngestError, match="parser"):
-        file_ingest.to_csv_bytes("plan.pdf", b"%PDF-1.4 ...")
+def test_docx_table_becomes_csv():
+    from docx import Document
+    doc = Document()
+    table = doc.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "room_id"
+    table.cell(0, 1).text = "capacity"
+    table.cell(1, 0).text = "R1"
+    table.cell(1, 1).text = "40"
+    buf = io.BytesIO()
+    doc.save(buf)
+    out = file_ingest.to_csv_bytes("rooms.docx", buf.getvalue()).decode()
+    assert out.splitlines() == ["room_id,capacity", "R1,40"]
+
+
+def test_pdf_text_lines_become_csv():
+    out = file_ingest._pdf_text_to_csv("room_id\tcapacity\nR1\t40")
+    assert out.splitlines() == ["room_id,capacity", "R1,40"]
+
+
+def test_malformed_pdf_is_a_readable_error():
+    with pytest.raises(file_ingest.IngestError, match="PDF"):
+        file_ingest.to_csv_bytes("x.pdf", b"%PDF-1.4 not really a pdf")
+
+
+def test_image_reports_the_ocr_need():
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(buf, format="PNG")
+    with pytest.raises(file_ingest.IngestError, match="OCR"):
+        file_ingest.to_csv_bytes("scan.png", buf.getvalue())
+
+
+def test_legacy_doc_points_to_supported_formats():
+    with pytest.raises(file_ingest.IngestError, match="DOCX"):
+        file_ingest.to_csv_bytes("old.doc", b"\xd0\xcf\x11\xe0")
 
 
 def test_size_cap_and_empty():
