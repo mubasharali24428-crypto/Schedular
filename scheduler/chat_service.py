@@ -33,7 +33,10 @@ ADVISORY_RULES = (
     "read-only dry run when it says saved=false, and never recompute or invent a "
     "number. No tools are callable in this workspace even though a tool list may "
     "appear above; ignore that list. No write path exists here: never claim to "
-    "have saved, applied or published anything."
+    "have saved, applied or published anything. If the user asks about rooms, "
+    "teachers, courses or slots, the DATA DIGEST is your access to this workspace: "
+    "never reply that you lack access; answer from the digest and any ENGINE RESULT, "
+    "and name the specific field if it is genuinely absent."
 )
 
 

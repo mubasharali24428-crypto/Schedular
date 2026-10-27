@@ -94,6 +94,25 @@
 
 ## Handoff Notes
 
+- 2026-10-27 (owner-reported day-level "no access" answer) — cross-lane; no model, migration
+  or solver-contract change.
+  - A question naming a weekday but no clock time ("which slots are available on the
+    Wednesdays and in which rooms") matched no engine topic, and the model still refused
+    despite the digest. Two fixes: `parse_day()` accepts plural weekdays and a day+slot-word
+    question now runs **day-level availability** (free ranges per room = merged windows minus
+    placed blocks, rooms with free time, free room-hours, that day's block count, free-time
+    patterns with room counts), and ADVISORY_RULES now states the digest *is* the access —
+    never reply that the assistant lacks access, name the missing field instead.
+  - Overlapping windows (freshers/seniors rows) are merged before subtracting blocks, so the
+    same room is not reported twice; the stat chart carries rooms-free, room-hours and
+    published blocks, keeping a sparse snapshot visible.
+  - Live: the owner's exact question now answers with 53 rooms free 08:00-18:00, 34 free
+    11:00-17:30, 3 free 11:00-14:00 on Wednesday, plus the "published snapshot holds only 19
+    placed blocks for 448 sessions" caveat; chart stats 90/90 rooms, 760 room-hours, 0 blocks.
+  - Named verify: new **27 passed** (engine bridge) + assistant wiring **5**; fast gate
+    **2,044 passed, 14 skipped, 100 deselected in 183.74s**; ruff / `manage.py check` /
+    migration drift / `git diff --check` clean.
+
 - 2026-10-27 (owner-reported "assistant has no access to rooms/teachers") — cross-lane; no
   model, migration or solver-contract change.
   - Root cause: the chat prompt carried only an optional snapshot, so any inventory question was

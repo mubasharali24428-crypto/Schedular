@@ -39,7 +39,7 @@ _DAY_WORDS = {
     "thur": 3, "thurs": 3, "friday": 4, "fri": 4, "saturday": 5,
     "sat": 5, "sunday": 6, "sun": 6,
 }
-_DAY_RE = re.compile(r"\b(" + "|".join(sorted(_DAY_WORDS, key=len, reverse=True)) + r")\b", re.I)
+_DAY_RE = re.compile(r"\b(" + "|".join(sorted(_DAY_WORDS, key=len, reverse=True)) + r")s?\b", re.I)
 _TIME_12 = re.compile(r"\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s*m\b", re.I)
 _TIME_24 = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
 _DURATION = re.compile(r"\bfor\s+(\d{1,3})\s*(?:min|minutes|hours?)\b", re.I)
@@ -60,6 +60,12 @@ _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _DAY_START_MIN = 8 * 60
 _DAY_END_MIN = 18 * 60
 _SCHEDULABLE_DAYS = (0, 1, 2, 3, 4)
+
+
+def parse_day(text: str):
+    """The weekday a question names (0 = Monday), or None."""
+    match = _DAY_RE.search(text or "")
+    return _DAY_WORDS[match.group(1).lower()] if match else None
 
 
 def parse_slot(text: str):
@@ -111,7 +117,9 @@ def detect(question: str) -> str | None:
         return "grid"
     if _SOLVE.search(text):
         return "solve"
-    if parse_slot(text) and _SLOT_WORDS.search(text):
+    if _SLOT_WORDS.search(text) and parse_slot(text):
+        return "availability"
+    if _SLOT_WORDS.search(text) and parse_day(text) is not None:
         return "availability"
     return None
 
@@ -416,6 +424,108 @@ def _availability_answer(user, scope, question):
             "summary": summary, "facts": facts}
 
 
+def _free_intervals(room, day: int, blocks):
+    """Room-local free ranges on `day`: windows minus placed blocks."""
+    if room.window_rows.all():
+        windows = [(w.start, w.end) for w in room.window_rows.all() if day in (w.days or [])]
+    elif day in _SCHEDULABLE_DAYS:
+        windows = [("08:00", "18:00")]
+    else:
+        windows = []
+    # Overlapping windows (e.g. a "freshers" and a "seniors" row that overlap)
+    # would otherwise repeat the same ground; merge them before subtracting.
+    merged = []
+    for start, end in sorted(((_minutes(a), _minutes(b)) for a, b in windows)):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    free = []
+    for start, end in merged:
+        cursor, stop = start, end
+        for b_start, b_end in sorted((_minutes(b["start"]), _minutes(b["end"])) for b in blocks):
+            if b_end <= cursor or b_start >= stop:
+                continue
+            if b_start > cursor:
+                free.append((cursor, b_start))
+            cursor = max(cursor, b_end)
+        if cursor < stop:
+            free.append((cursor, stop))
+    return [(f"{a // 60:02d}:{a % 60:02d}", f"{b // 60:02d}:{b % 60:02d}")
+            for a, b in free if b - a >= 30]
+
+
+def _day_availability_answer(user, scope, question, day):
+    from scheduler.models import Room
+
+    label, rows = _snapshot(user)
+    if not rows:
+        return {
+            "kind": "availability", "label": None, "spec": None,
+            "summary": ("Nothing is published yet, so there is no timetable to check "
+                        "availability against. Publish a draft first and ask again."),
+            "facts": {"published": False, "day": _DAY_NAMES[day]},
+        }
+    rows_by_room = {}
+    for row in rows:
+        if row["day"] == day:
+            rows_by_room.setdefault(row["room_id"], []).append(row)
+    rooms = list(Room.objects.exclude(type="meeting").prefetch_related("window_rows").order_by("code"))
+    sample, open_rooms, total_minutes = [], 0, 0
+    patterns: dict[str, list[str]] = {}
+    for room in rooms:
+        free = _free_intervals(room, day, rows_by_room.get(room.code, []))
+        if not free:
+            continue
+        open_rooms += 1
+        text = " · ".join(f"{a}–{b}" for a, b in free)
+        total_minutes += sum(_minutes(b) - _minutes(a) for a, b in free)
+        patterns.setdefault(text, []).append(room.code)
+        if len(sample) < 12:
+            sample.append({"room": room.code, "free": text})
+    sessions = services.visible_sessions(user).exclude(teacher="")
+    day_blocks = sum(1 for row in rows if row["day"] == day)
+    hours = round(total_minutes / 60, 1)
+    facts = {
+        "published_snapshot": label,
+        "day": _DAY_NAMES[day],
+        "rooms_total": len(rooms),
+        "rooms_with_free_time": open_rooms,
+        "free_room_hours": hours,
+        "published_blocks_that_day": day_blocks,
+        "sessions_visible": sessions.count(),
+        "published_placements": len(rows),
+        "free_slots": sample,
+        "free_patterns": [{"free": text, "rooms": len(codes), "examples": codes[:3]}
+                          for text, codes in sorted(patterns.items(), key=lambda kv: -len(kv[1]))],
+        "saved": True,
+    }
+    summary = (
+        f"{_DAY_NAMES[day]}, published snapshot {label}: {open_rooms} of {len(rooms)} "
+        f"rooms have free time, {hours} room-hours in total, with {day_blocks} placed "
+        f"blocks that day. Free-time patterns: "
+        + "; ".join(f"{text} ({len(codes)} rooms)" for text, codes in
+                    sorted(patterns.items(), key=lambda kv: -len(kv[1]))[:5]) + ". "
+    )
+    if len(rows) < sessions.count() / 2:
+        summary += (f"The published snapshot holds only {len(rows)} placed blocks for "
+                    f"{sessions.count()} visible sessions, so this reflects the published "
+                    "week — a newer draft may already differ. ")
+    spec = {
+        "kind": "stat",
+        "title": f"Availability · {_DAY_NAMES[day]}",
+        "subtitle": f"{label} · free time per room window",
+        "stats": [
+            {"label": "Rooms with free time", "value": f"{open_rooms} of {len(rooms)}"},
+            {"label": "Free room-hours", "value": f"{hours:g}"},
+            {"label": "Published blocks that day", "value": str(day_blocks)},
+        ],
+        "rows": [], "total": 0, "shown": 0,
+    }
+    return {"kind": "availability", "label": label, "spec": spec,
+            "summary": summary, "facts": facts}
+
+
 # --- catalogue digest ---------------------------------------------------------
 
 DIGEST_MAX_CHARS = 12000
@@ -495,6 +605,9 @@ def answer(user, question: str):
         if kind == "solve":
             return _solve_answer(user, scope)
         if kind == "availability":
+            day = parse_day(question)
+            if parse_slot(question) is None and day is not None:
+                return _day_availability_answer(user, scope, question, day)
             return _availability_answer(user, scope, question)
         label, rows = _snapshot(user)
         if not rows:

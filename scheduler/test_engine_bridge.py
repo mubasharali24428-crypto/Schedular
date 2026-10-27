@@ -12,6 +12,7 @@ from scheduler import engine_bridge
 from scheduler.models import Room, Session
 from scheduler.models_assignments import Assignment
 from scheduler.models_version import TimetableVersion
+from scheduler.models_windows import RoomWindow
 
 pytestmark = pytest.mark.django_db
 
@@ -184,3 +185,37 @@ def test_digest_lists_the_real_catalogue(admin):
     assert "Asha" in text
     assert "published snapshot: F24/CSE" in text
     assert "newest draft: F24/CSE (1 placement rows" in text
+
+
+def test_day_only_question_is_availability(admin):
+    text = "which slots are avaiable on the wednesdays and in which rooms"
+    assert engine_bridge.parse_day(text) == 2
+    assert engine_bridge.detect(text) == "availability"
+
+
+def test_day_only_answer_lists_free_time_per_room(admin):
+    _availability_world()
+    result = engine_bridge.answer(
+        admin, "which slots are available on wednesday and in which rooms?")
+    assert result["kind"] == "availability"
+    facts = result["facts"]
+    assert facts["day"] == "Wed"
+    assert facts["published_blocks_that_day"] == 1
+    assert facts["rooms_with_free_time"] == 2
+    by_room = {row["room"]: row["free"] for row in facts["free_slots"]}
+    assert by_room["AV-A"] == "08:00–11:00 · 12:00–18:00"   # 11:00-12:00 is booked
+    assert by_room["AV-B"] == "08:00–18:00"
+    patterns = {row["free"]: row["rooms"] for row in facts["free_patterns"]}
+    assert patterns["08:00–18:00"] == 1
+    assert result["spec"]["title"] == "Availability · Wed"
+    assert "rooms have free time" in result["summary"]
+
+
+def test_overlapping_windows_merge_before_reporting_free_time():
+    room = Room.objects.create(code="AV-W", capacity=30, type="lab")
+    RoomWindow.objects.create(room=room, days=[2], start="11:00", end="14:00",
+                              applies_to="MOCK:freshers")
+    RoomWindow.objects.create(room=room, days=[2], start="11:00", end="17:00",
+                              applies_to="MOCK:seniors")
+    room = Room.objects.prefetch_related("window_rows").get(pk=room.pk)
+    assert engine_bridge._free_intervals(room, 2, []) == [("11:00", "17:00")]
