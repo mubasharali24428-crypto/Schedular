@@ -47,7 +47,7 @@ def test_success_persists_pair_and_passes_bounded_history(workspace):
         assert thread.messages.count() == 4
     page = client.get(response.url).content.decode()
     assert 'First question' in page and 'First reply' in page
-    assert 'Chat does not read live timetable data.' in page
+    assert 'Charts and numbers come from the engine over the published snapshot' in page
 
 
 def test_other_users_cannot_read_or_append_foreign_threads(workspace):

@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from ai import providers, visuals
 from ai.proposal_manager import Proposal
-from scheduler import chat_service, services, transcript
+from scheduler import chat_service, engine_bridge, services, transcript
 from scheduler.models_ai_conversation import Conversation
 from scheduler.models_llm import LLMCredential
 from scheduler.security import _forbidden_response
@@ -125,12 +125,14 @@ def assistant(request, pk=None):
             try:
                 snapshot = (services.assistant_snapshot(request.user)
                             if request.POST.get("include_snapshot") else "")
+                engine = engine_bridge.answer(request.user, question)
                 conversation, _answer = chat_service.ask(
                     request.user, question, credential,
                     reasoning=bool(request.POST.get("reasoning")),
                     conversation=conversation,
                     snapshot=snapshot,
                     complete_fn=providers.complete,
+                    engine=engine,
                 )
             finally:
                 chat_service.release_busy(request.user)
@@ -178,8 +180,13 @@ def assistant(request, pk=None):
     if conversation:
         history = list(conversation.messages.order_by("timestamp", "pk"))
         last_user = next((m for m in reversed(history) if m.role == "user"), None)
+        # Engine artefacts now persist as tool rows, so the tail attachment is
+        # only for older threads that predate it (and for pinned charts it
+        # would otherwise draw a second copy).
+        has_artefact = any(m.role == "tool" and m.tool_name in ("visual", "engine")
+                           for m in history)
         kind = visuals.detect_visual_intent(last_user.content if last_user else "")
-        if kind:
+        if kind and not has_artefact:
             spec = _visual_spec(request, kind, query=last_user.content if last_user else "")
             if spec is not None:
                 svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
@@ -187,14 +194,17 @@ def assistant(request, pk=None):
                                "query": last_user.content if last_user else ""}
         for message in history:
             row = {"role": message.role, "content": message.content, "visual": None}
-            if message.role == "tool" and message.tool_name == "visual":
+            if message.role == "tool" and message.tool_name in ("visual", "engine"):
                 try:
-                    spec = json.loads(message.content)
-                    if isinstance(spec, dict) and spec.get("kind"):
-                        svg = (visuals.spec_to_svg(spec)
-                               if spec["kind"] in ("bar", "stat") else "")
-                        row["visual"] = {"spec": spec, "svg": svg}
+                    payload = json.loads(message.content)
                 except (ValueError, TypeError):
+                    payload = None
+                spec = payload.get("spec") if isinstance(payload, dict) else None
+                if isinstance(spec, dict) and spec.get("kind"):
+                    svg = (visuals.spec_to_svg(spec)
+                           if spec["kind"] in ("bar", "stat") else "")
+                    row["visual"] = {"spec": spec, "svg": svg}
+                elif message.tool_name == "visual":
                     row["visual"] = None
             chat_rows.append(row)
 
@@ -265,11 +275,16 @@ def assistant_stream(request):
 
     def events():
         parts: list[str] = []
+        engine = None
         try:
+            # Engine first: the model must answer from real numbers, not from
+            # its own guess about the week. A dry run writes nothing.
+            engine = engine_bridge.answer(request.user, question)
             for chunk in chat_service.stream(
                 request.user, question, credential,
                 reasoning=reasoning, conversation=conversation, snapshot=snapshot,
                 cancel=cancelled, stream_fn=providers.stream_complete,
+                engine=engine,
             ):
                 parts.append(chunk)
                 yield _sse("token", {"text": chunk})
@@ -281,18 +296,21 @@ def assistant_stream(request):
                 yield _sse("error", {"message": "The model returned an empty reply."})
                 return
             saved = chat_service.save_streamed(
-                request.user, conversation, question, answer, credential, snapshot)
-            # Live chart: if the turn asked to visualise, push the engine-derived
-            # chart before "done" so it appears mid-stream (not only on reload).
-            kind = visuals.detect_visual_intent(question)
-            if kind:
-                spec = _visual_spec(request, kind, query=question)
-                if spec is not None:
-                    svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
-                    yield _sse("visual", {
-                        "kind": kind,
-                        "html": render_to_string("partials/chart.html",
-                                                 {"spec": spec, "svg": svg})})
+                request.user, conversation, question, answer, credential, snapshot,
+                engine=engine)
+            # Live chart: the engine's own spec, pushed before "done" so it
+            # appears mid-stream. Falls back to the topic detector for older
+            # conversations where the bridge found nothing.
+            spec = (engine or {}).get("spec")
+            if spec is None:
+                kind = visuals.detect_visual_intent(question)
+                spec = _visual_spec(request, kind, query=question) if kind else None
+            if spec is not None:
+                svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
+                yield _sse("visual", {
+                    "kind": spec["kind"],
+                    "html": render_to_string("partials/chart.html",
+                                             {"spec": spec, "svg": svg})})
             yield _sse("done", {
                 "url": reverse("ui:assistant_thread", args=[saved.pk]),
                 "conversation": saved.pk,
@@ -334,51 +352,9 @@ VISUAL_KINDS = ("utilisation", "capacity", "grid", "clashes")
 
 
 def _visual_spec(request, kind, query=""):
-    """Build a chart spec for `kind` from the caller's latest published/draft
-    snapshot. `query` may carry a natural-language threshold for utilisation.
-    Returns None when there is nothing to draw."""
-    from scheduler import analytics
-    from scheduler.models import Room, Session
-    from scheduler.views_ui import (_department_scope, _export_saved_assignments,
-                                    build_weekgrid)
-    from solver.util import summary as util_summary
-    from solver.util import utilization
-
-    scope = _department_scope(request.user)
-    if scope == "":                       # fail-closed department
-        return None
-    label, saved = _export_saved_assignments(request)
-    if not saved:
-        return None
-    rooms = list(Room.objects.prefetch_related("window_rows").all())
-    names = {r.code: r.name for r in rooms}
-    types = {r.code: r.type for r in rooms}
-    try:
-        if kind == "utilisation":
-            payloads = [{"id": r.code,
-                         "windows": [w.to_contract() for w in r.window_rows.all()]}
-                        for r in rooms]
-            util = utilization(saved, payloads)
-            threshold = visuals.parse_threshold(query)
-            bounds = {}
-            if threshold:
-                bounds = ({"max_pct": threshold["value"]} if threshold["op"] == "max"
-                          else {"min_pct": threshold["value"]})
-            return visuals.utilisation_chart(util, util_summary(util), names=names, **bounds)
-        if kind == "capacity":
-            return visuals.capacity_chart(
-                analytics.utilization_report(department=scope or None))
-        if kind == "grid":
-            courses = {s.code: s.course for s in Session.objects.all()}
-            grid = build_weekgrid(saved, courses, types, room_names=names)
-            return visuals.weekgrid_visual(grid, title=f"Week grid · {label}")
-        if kind == "clashes":
-            report = analytics.utilization_report(department=scope or None)
-            unassigned = report.get("unassigned", {}).get("count", 0)
-            return visuals.clash_chart(saved, unassigned=unassigned, label=label)
-    except Exception:
-        return None
-    return None
+    """Request-shaped adapter over `engine_bridge.visual_spec` (one implementation
+    behind the toolbar, the downloads and the in-chat chart)."""
+    return engine_bridge.visual_spec(request.user, kind, query=query)
 
 
 def assistant_visual(request, kind):

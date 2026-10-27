@@ -1893,14 +1893,21 @@ def delete_llm_credential(user, pk) -> int:
     return LLMCredential.objects.filter(user=user, pk=pk).delete()[0]
 
 
-def save_assistant_exchange(user, conversation, question, answer, *, context_note=""):
+def save_assistant_exchange(user, conversation, question, answer, *, context_note="",
+                            engine=None):
     """Persist only successful exchanges; never accept a foreign thread.
 
     `context_note` is the human-readable description of a schedule snapshot the
     caller explicitly attached. It is stored as a `system` message so the
     transcript records what the model was shown, and it is included in later
     bounded history like any other message.
+
+    `engine` is a read-only `engine_bridge.answer()` result. Its chart/summary
+    lands as a `tool` message so the thread keeps the engine artefact across
+    reloads — the same shape `pin_visual` writes, with the summary attached.
     """
+    import json
+
     from scheduler.models_ai_conversation import Conversation, ConversationMessage
     from scheduler.security import role_of, WRITE_ROLES
 
@@ -1920,6 +1927,12 @@ def save_assistant_exchange(user, conversation, question, answer, *, context_not
                 content=context_note[:2000], tool_name="schedule_snapshot")
         ConversationMessage.objects.create(conversation=conversation, role="user", content=question)
         ConversationMessage.objects.create(conversation=conversation, role="assistant", content=answer)
+        if engine:
+            artifact = {"kind": engine.get("kind"), "label": engine.get("label"),
+                        "summary": engine.get("summary", ""), "spec": engine.get("spec")}
+            ConversationMessage.objects.create(
+                conversation=conversation, role="tool", tool_name="engine",
+                content=json.dumps(artifact)[:20000])
         conversation.save(update_fields=["updated_at"])
     return conversation
 

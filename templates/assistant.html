@@ -53,6 +53,7 @@
           <button type="button" data-prompt="Help me work through a room clash. What details do you need?">Resolve a room clash <span>↗</span></button>
           <button type="button" data-prompt="Give me a checklist to validate a draft timetable before publishing.">Review a draft <span>↗</span></button>
           <button type="button" data-prompt="How should I plan around a teacher's absence?">Plan for an absence <span>↗</span></button>
+          <button type="button" data-prompt="Generate a timetable for this week">Generate a dry-run timetable <span>↗</span></button>
         </div>
       </div>
       {% else %}
@@ -131,7 +132,7 @@
           <p class="context-chip">Snapshot = published label, today's placements for sessions you can read, and pending request count. Read-only; never student names.</p>
           <p id="assistant-status" class="text-sm" role="status" hidden>Thinking… this may take a moment.</p>
         </form>
-        <p class="composer-note">Enter to send · Shift+Enter for a new line.<br>AI advice can be inaccurate. Review changes in <a href="{% url 'ui:reschedule_page' %}">Reschedule</a> before applying them. Chat does not read live timetable data.</p>
+        <p class="composer-note">Enter to send · Shift+Enter for a new line.<br>AI advice can be inaccurate. Charts and numbers come from the engine over the published snapshot; a dry-run solve can take ~30 seconds and saves nothing. Apply and publish in <a href="{% url 'ui:reschedule_page' %}">Reschedule</a> / Publish.</p>
       </div>
     </section>
   </div>
@@ -145,7 +146,7 @@
         {% for row in proposals %}
         <li class="proposal-item">
           <div class="proposal-head">
-            <strong>{{ row.session_id }}</strong>
+            <strong>{% if row.session_id %}{{ row.session_id }}{% else %}Proposal #{{ row.id }}{% endif %}</strong>
             {% if row.status == 'approved' %}<span class="badge badge-ok">Approved</span>
             {% elif row.status == 'rejected' %}<span class="badge">Rejected</span>
             {% elif row.status == 'pending_review' %}<span class="badge badge-mock">Waiting review</span>

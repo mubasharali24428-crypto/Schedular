@@ -94,6 +94,24 @@
 
 ## Handoff Notes
 
+- 2026-10-27 (owner-supplied OpenRouter key; engine-backed assistant answers) — cross-lane; no
+  model, migration or solver-contract change.
+  - `scheduler/engine_bridge.py`: question → real engine call → deterministic summary + `ai.visuals`
+    chart. Topics: utilisation, capacity, clashes, week grid and a **dry-run solve**
+    (`solve_current(solver_request_from_db(scope))`, department-scoped for HODs; the pending queue is
+    not applied). It performs no writes — the prompt carries `saved=false`, and apply/publish stays in
+    Reschedule/Publish.
+  - `chat_service` accepts an `engine=` result: its facts enter the turn as a read-only ENGINE RESULT
+    and ADVISORY_RULES now says to quote them (and that no write path exists). `save_assistant_exchange`
+    persists the artefact as a `tool`/`engine` message so the chart survives reloads; the stream pushes
+    the same spec as a `visual` SSE event before `done`. `_visual_spec` delegates to the bridge, so the
+    toolbar, downloads and chat share one implementation.
+  - Live on the dev DB (448 sessions): utilisation answer 0.01 s, dry run 28.8 s → 446 sessions placed,
+    2 unplaced, score 2102; the model quoted those numbers and the chart rendered in-thread; versions
+    1,022-assignment snapshot unchanged (9 versions / 1,022 rows before and after). BYOK credential is
+    OpenRouter `openai/gpt-4o-mini` encrypted under `SCHED_CREDENTIAL_KEY`; no key value is in the repo.
+  - Named verify: new **19 passed** (bridge 15 + assistant wiring 4); fast gate **2,031 passed,
+    14 skipped, 100 deselected in 184.37s**; ruff / `manage.py check` / migration drift / diff clean.
 - 2026-10-26 (live run of the university dataset → two role holes closed) — cross-lane; no
   model or migration change. Committed as `d5ec4a8` (dataset) + `ccc1b5c` (gates) and pushed
   to `r0-secure-baseline`; CI run `40447268533` green on all three jobs (SQLite, Postgres,

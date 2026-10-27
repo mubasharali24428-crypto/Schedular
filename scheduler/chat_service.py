@@ -26,9 +26,12 @@ BUSY_SECONDS = 180
 DAILY_CALLS_DEFAULT = 200
 ADVISORY_RULES = (
     "This is advisory chat. A SCHEDULE SNAPSHOT, when present, is read-only "
-    "reference supplied by the user; it is not live data and it grants no tools. "
-    "No tools are available in this chat. Never claim to inspect, change or "
-    "execute anything."
+    "reference supplied by the user. An ENGINE RESULT, when present, was computed "
+    "by the scheduler engine for this turn: quote its numbers, describe it as a "
+    "read-only dry run when it says saved=false, and never recompute or invent a "
+    "number. No tools are callable in this workspace even though a tool list may "
+    "appear above; ignore that list. No write path exists here: never claim to "
+    "have saved, applied or published anything."
 )
 
 
@@ -130,12 +133,15 @@ def history_text(conversation, limit: int = 12) -> str:
                        for message in reversed(history))
 
 
-def build_prompt(conversation, question: str, snapshot: str = "") -> tuple[str, str]:
+def build_prompt(conversation, question: str, snapshot: str = "",
+                 engine_context: str = "") -> tuple[str, str]:
     """(system, user turn) shared by one-shot and streamed calls."""
     context = history_text(conversation)
     if snapshot:
         context = ("SCHEDULE SNAPSHOT (read-only, attached by the user):\n"
                    + snapshot + "\n\n" + context)
+    if engine_context:
+        context = engine_context + "\n\n" + context
     return system_prompt(), context + "\n\nuser: " + question
 
 
@@ -154,15 +160,23 @@ def _provider_config(credential):
 
 
 def ask(user, question: str, credential, *, reasoning: bool = False,
-        conversation=None, snapshot: str = "", complete_fn=None, persist: bool = True):
+        conversation=None, snapshot: str = "", complete_fn=None, persist: bool = True,
+        engine=None):
     """One-shot answer; persists only after a successful provider reply.
 
     ``persist=False`` keeps the same limits, prompt and provider policy but
     skips the transcript write — used by the key console's try-it box and the
     deprecated JSON chat action, which are not conversation threads.
+
+    ``engine`` is an `engine_bridge.answer()` result: its facts go into the
+    prompt and, when persisted, its chart becomes a tool message on the thread.
     """
     question = validate_question(question)
-    system, user_turn = build_prompt(conversation, question, snapshot)
+    engine_context = ""
+    if engine:
+        from scheduler import engine_bridge
+        engine_context = engine_bridge.context(engine)
+    system, user_turn = build_prompt(conversation, question, snapshot, engine_context)
     complete_fn = complete_fn or providers.complete
     try:
         answer = complete_fn(
@@ -175,15 +189,20 @@ def ask(user, question: str, credential, *, reasoning: bool = False,
         return conversation, answer
     return services.save_assistant_exchange(
         user, conversation, question, answer,
-        context_note=context_note(credential, snapshot),
+        context_note=context_note(credential, snapshot), engine=engine,
     ), answer
 
 
 def stream(user, question: str, credential, *, reasoning: bool = False,
-           conversation=None, snapshot: str = "", cancel=None, stream_fn=None):
+           conversation=None, snapshot: str = "", cancel=None, stream_fn=None,
+           engine=None):
     """Yield text deltas. Persistence is the caller's job after the loop."""
     question = validate_question(question)
-    system, user_turn = build_prompt(conversation, question, snapshot)
+    engine_context = ""
+    if engine:
+        from scheduler import engine_bridge
+        engine_context = engine_bridge.context(engine)
+    system, user_turn = build_prompt(conversation, question, snapshot, engine_context)
     stream_fn = stream_fn or providers.stream_complete
     config = _provider_config(credential)
     for chunk in stream_fn(
@@ -192,8 +211,9 @@ def stream(user, question: str, credential, *, reasoning: bool = False,
         yield chunk
 
 
-def save_streamed(user, conversation, question: str, answer: str, credential, snapshot: str):
+def save_streamed(user, conversation, question: str, answer: str, credential, snapshot: str,
+                  engine=None):
     return services.save_assistant_exchange(
         user, conversation, validate_question(question), answer,
-        context_note=context_note(credential, snapshot),
+        context_note=context_note(credential, snapshot), engine=engine,
     )
