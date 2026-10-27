@@ -2733,6 +2733,18 @@ def _backup_status() -> dict:
     return status
 
 
+def system_health(request):
+    """Admin-only, read-only health snapshot: db, migrations, backups,
+    webhook delivery, assistant budget and conversation counts."""
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if role_of(request.user) != "admin":
+        return _forbidden_response(request)
+    from scheduler import health_report
+    return render(request, "settings_health.html",
+                  {"health": health_report.collect(), "can_write": True})
+
+
 def settings_hub(request):
     """The workspace settings overview.
 

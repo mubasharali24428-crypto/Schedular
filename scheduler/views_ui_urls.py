@@ -22,6 +22,7 @@ urlpatterns = [
     path("assistant/<int:pk>/export/", assistant_export, name="assistant_export"),
     path("assistant/<int:pk>/", assistant, name="assistant_thread"),
     path("settings/", views.settings_hub, name="settings"),
+    path("settings/health/", views.system_health, name="settings_health"),
     path("settings/profile/", views.settings_profile, name="settings_profile"),
     path("settings/people/", views.settings_people, name="settings_people"),
     path("settings/people/<int:pk>/", views.settings_person_update, name="settings_person_update"),
