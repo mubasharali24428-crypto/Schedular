@@ -41,6 +41,7 @@ running rather than reading. Full write-up:
   `manage.py check`, migration drift, `ruff check .` clean. `git diff --check` flags only the
   regenerated fixture CSVs' `CRLF`, which is what `csv.writer` emits and what is already
   committed. No model, migration, solver-contract or `export/build.py` byte change.
+  Pushed as `d5ec4a8` + `ccc1b5c`; CI run `40447268533` green on all three jobs.
 
 ## 2026-10-26 — security remediation (three highs, two mediums, two lows)
 

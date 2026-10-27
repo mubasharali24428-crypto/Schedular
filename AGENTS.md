@@ -95,7 +95,10 @@
 ## Handoff Notes
 
 - 2026-10-26 (live run of the university dataset → two role holes closed) — cross-lane; no
-  model or migration change. Uncommitted at hand-off; no push performed from this entry.
+  model or migration change. Committed as `d5ec4a8` (dataset) + `ccc1b5c` (gates) and pushed
+  to `r0-secure-baseline`; CI run `40447268533` green on all three jobs (SQLite, Postgres,
+  bench) on the pushed head — dispatched by hand, as ever, because the push trigger is still
+  evaluated from `main`'s copy of the workflow.
   - Ran the project end to end on a throwaway DB (`/tmp/e2e_nust.py`, `/tmp/e2e_roles.py`,
     `/tmp/e2e_write_matrix.py`, all scripts throwaway, nothing touching the dev DB):
     seed 43 rooms / 306 sessions / 27 sections / 24 teachers → real importers (0 rejected)
