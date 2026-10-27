@@ -1920,6 +1920,15 @@ def audit_page(request):
         section_codes = set(Section.objects.filter(department=dept).values_list("code", flat=True))
         rows = rows.filter(Q(entity="Room", entity_id__in=room_codes)
                            | Q(entity="Section", entity_id__in=section_codes))
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="audit-log.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["at", "actor", "action", "entity", "entity_id", "note"])
+        for row in rows.iterator():
+            writer.writerow([row.at.isoformat(), row.actor, row.action, row.entity,
+                             row.entity_id, row.note])
+        return response
     try:
         page = max(1, int(request.GET.get("page", 1)))
     except ValueError:

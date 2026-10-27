@@ -38,6 +38,7 @@
     </div>
     <button class="btn btn-primary" type="submit">Filter</button>
     <a class="btn btn-outline text-sm" href="{% url 'ui:audit_page' %}">Clear</a>
+    <a class="btn text-sm" href="?format=csv&amp;q={{ q|urlencode }}&amp;entity={{ entity|urlencode }}&amp;dept={{ dept|urlencode }}">Export CSV</a>
   </form>
 </div>
 
