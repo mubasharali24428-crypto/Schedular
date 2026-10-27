@@ -7,6 +7,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ai import providers, visuals
@@ -249,6 +250,17 @@ def assistant_stream(request):
                 return
             saved = chat_service.save_streamed(
                 request.user, conversation, question, answer, credential, snapshot)
+            # Live chart: if the turn asked to visualise, push the engine-derived
+            # chart before "done" so it appears mid-stream (not only on reload).
+            kind = visuals.detect_visual_intent(question)
+            if kind:
+                spec = _visual_spec(request, kind)
+                if spec is not None:
+                    svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
+                    yield _sse("visual", {
+                        "kind": kind,
+                        "html": render_to_string("partials/chart.html",
+                                                 {"spec": spec, "svg": svg})})
             yield _sse("done", {
                 "url": reverse("ui:assistant_thread", args=[saved.pk]),
                 "conversation": saved.pk,

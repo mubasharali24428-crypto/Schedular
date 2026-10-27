@@ -256,6 +256,11 @@
       status.hidden = true;
       return;
     }
+    if (name === 'visual') {
+      var slot = document.getElementById('assistant-visual');
+      if (slot) slot.innerHTML = payload.html || '';
+      return;
+    }
     if (name === 'done') {
       finished = true;
       setBusy(false);

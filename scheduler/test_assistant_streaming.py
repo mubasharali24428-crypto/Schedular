@@ -16,8 +16,11 @@ from django.test import Client
 
 from ai import providers
 from scheduler import chat_service
+from scheduler.models import Room, Session
 from scheduler.models_ai_conversation import Conversation
+from scheduler.models_assignments import Assignment
 from scheduler.models_llm import LLMCredential
+from scheduler.models_version import TimetableVersion
 
 pytestmark = pytest.mark.django_db
 
@@ -211,3 +214,45 @@ def test_legacy_chat_action_is_deprecated_but_works(client, user, credential):
     assert response["Deprecation"] == "true"
     assert '/assistant/' in response["Link"]
     assert not Conversation.objects.filter(user=user).exists()
+
+
+def _publish_one_room():
+    Room.objects.create(code="R1", capacity=40, type="theory")
+    version = TimetableVersion.objects.create(semester="F24", department="CSE")
+    Session.objects.create(code="CS-1", course="C", duration_min=60,
+                           combined_strength=20, section_ids=["S-1"], dept="CSE")
+    Assignment.objects.create(version=version, session_id="CS-1", room_id="R1",
+                              day=0, start="09:00", end="10:00")
+    version.state = "published"
+    version.save(update_fields=["state"])
+
+
+def test_stream_emits_visual_for_a_chart_request(client, user, credential):
+    _publish_one_room()
+
+    def fake_stream(cfg, system, user_turn, reasoning=False, cancel=None):
+        yield "Here you go."
+
+    with patch("scheduler.chat_service.services.decrypt_llm_key", return_value="fake"), \
+         patch("ai.providers.stream_complete", side_effect=fake_stream):
+        response, body = _stream(client, {"question": "show me a utilisation chart"})
+
+    events = _events(body)
+    visual = [payload for name, payload in events if name == "visual"]
+    assert visual and "Room utilisation" in visual[0]["html"]
+    assert "<svg" in visual[0]["html"]
+    # visual arrives before done
+    assert [n for n, _ in events].index("visual") < [n for n, _ in events].index("done")
+
+
+def test_stream_has_no_visual_for_ordinary_chat(client, user, credential):
+    _publish_one_room()
+
+    def fake_stream(cfg, system, user_turn, reasoning=False, cancel=None):
+        yield "Sure."
+
+    with patch("scheduler.chat_service.services.decrypt_llm_key", return_value="fake"), \
+         patch("ai.providers.stream_complete", side_effect=fake_stream):
+        _response, body = _stream(client, {"question": "move CS101 to room R2"})
+
+    assert "visual" not in [name for name, _ in _events(body)]
