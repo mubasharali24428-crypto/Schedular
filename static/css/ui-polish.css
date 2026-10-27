@@ -456,3 +456,17 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
   .card { border: 0; box-shadow: none; padding: 0; }
   a[href]::after { content: ""; }
 }
+
+/* --- Assistant visuals: engine-derived charts attached in the chat --------- */
+.assistant-visual-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.75rem 0; }
+.assistant-visual-label { font-size: 0.8rem; color: var(--text-secondary); }
+.assistant-visual-slot:empty { display: none; }
+.assistant-chart { margin: 0.75rem 0; }
+.assistant-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.assistant-chart-title { font-weight: 600; }
+.assistant-chart-sub { font-size: 0.8rem; color: var(--text-secondary); }
+.assistant-chart-stats { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0 0 0.5rem; }
+.assistant-chart-stat dt { font-size: 0.75rem; color: var(--text-secondary); }
+.assistant-chart-stat dd { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.assistant-chart-more { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem; }
+.assistant-chart-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }

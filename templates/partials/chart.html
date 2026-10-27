@@ -1,0 +1,26 @@
+{% comment %}
+Renders one ai/visuals spec. Callers pass `spec` and, for bar/stat kinds, the
+pre-rendered `svg` string (visuals.spec_to_svg). Grid specs reuse the shared
+week-grid partial so the chat visual and the timetable look identical.
+{% endcomment %}
+<figure class="assistant-chart" role="group" aria-label="{{ spec.title }}">
+  <figcaption class="assistant-chart-head">
+    <span class="assistant-chart-title">{{ spec.title }}</span>
+    {% if spec.subtitle %}<span class="assistant-chart-sub">{{ spec.subtitle }}</span>{% endif %}
+  </figcaption>
+  {% if spec.kind == "grid" %}
+    {% include "partials/weekgrid.html" with grid=spec.grid %}
+  {% elif spec.kind == "stat" %}
+    <dl class="assistant-chart-stats">
+      {% for s in spec.stats %}
+      <div class="assistant-chart-stat"><dt>{{ s.label }}</dt><dd>{{ s.value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% if spec.rows %}{{ svg|safe }}{% endif %}
+  {% else %}
+    {{ svg|safe }}
+  {% endif %}
+  {% if spec.total and spec.total > spec.shown %}
+  <p class="assistant-chart-more">showing top {{ spec.shown }} of {{ spec.total }}</p>
+  {% endif %}
+</figure>

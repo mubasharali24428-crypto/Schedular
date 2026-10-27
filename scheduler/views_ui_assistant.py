@@ -5,11 +5,11 @@ from django.contrib import messages
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponseNotAllowed, JsonResponse, StreamingHttpResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from ai import providers
+from ai import providers, visuals
 from ai.proposal_manager import Proposal
 from scheduler import chat_service, services
 from scheduler.models_ai_conversation import Conversation
@@ -169,8 +169,24 @@ def assistant(request, pk=None):
         archived=Count("id", filter=Q(archived=True)),
     )
 
+    # In-chat visual: if the last user turn asked for a chart, attach the
+    # engine-derived visual to this reply. The numbers come from the solver
+    # output (_visual_spec), never from the model.
+    turn_visual = None
+    if conversation:
+        history = list(conversation.messages.order_by("timestamp", "pk"))
+        last_user = next((m for m in reversed(history) if m.role == "user"), None)
+        kind = visuals.detect_visual_intent(last_user.content if last_user else "")
+        if kind:
+            spec = _visual_spec(request, kind)
+            if spec is not None:
+                svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
+                turn_visual = {"kind": kind, "spec": spec, "svg": svg}
+
     return render(request, "assistant.html", {
         "can_write": True,
+        "turn_visual": turn_visual,
+        "visual_kinds": visuals.VISUAL_TOPICS_KINDS,
         "threads": thread_page.object_list,
         "thread_page": thread_page,
         "thread_query": query,
@@ -263,3 +279,86 @@ def assistant_cancel(request):
         return HttpResponseNotAllowed(["POST"])
     cache.set(f"assistant-cancel:{request.user.pk}", True, 300)
     return JsonResponse({"cancelled": True})
+
+
+# --- Assistant visuals: the agent renders the ENGINE's result, never a schedule
+# of its own. Every spec here is derived from solver output (utilisation, the
+# week grid, the utilisation report) so "math is in the engine" holds. Read-only
+# and opt-in: reached from the Visualise control or an in-chat chart request.
+
+VISUAL_KINDS = ("utilisation", "capacity", "grid", "clashes")
+
+
+def _visual_spec(request, kind):
+    """Build a chart spec for `kind` from the caller's latest published/draft
+    snapshot. Returns None when there is nothing to draw (no scope, nothing
+    published, or the engine refuses the inputs)."""
+    from scheduler import analytics
+    from scheduler.models import Room, Session
+    from scheduler.views_ui import (_department_scope, _export_saved_assignments,
+                                    build_weekgrid)
+    from solver.util import summary as util_summary
+    from solver.util import utilization
+
+    scope = _department_scope(request.user)
+    if scope == "":                       # fail-closed department
+        return None
+    label, saved = _export_saved_assignments(request)
+    if not saved:
+        return None
+    rooms = list(Room.objects.prefetch_related("window_rows").all())
+    names = {r.code: r.name for r in rooms}
+    types = {r.code: r.type for r in rooms}
+    try:
+        if kind == "utilisation":
+            payloads = [{"id": r.code,
+                         "windows": [w.to_contract() for w in r.window_rows.all()]}
+                        for r in rooms]
+            util = utilization(saved, payloads)
+            return visuals.utilisation_chart(util, util_summary(util), names=names)
+        if kind == "capacity":
+            return visuals.capacity_chart(
+                analytics.utilization_report(department=scope or None))
+        if kind == "grid":
+            courses = {s.code: s.course for s in Session.objects.all()}
+            grid = build_weekgrid(saved, courses, types, room_names=names)
+            return visuals.weekgrid_visual(grid, title=f"Week grid · {label}")
+        if kind == "clashes":
+            report = analytics.utilization_report(department=scope or None)
+            unassigned = report.get("unassigned", {}).get("count", 0)
+            return visuals.clash_chart(saved, unassigned=unassigned, label=label)
+    except Exception:
+        return None
+    return None
+
+
+def assistant_visual(request, kind):
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    if kind not in VISUAL_KINDS:
+        raise Http404("Unknown visual.")
+    spec = _visual_spec(request, kind)
+    if request.GET.get("partial"):
+        if spec is None:
+            return HttpResponse("")
+        svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
+        return render(request, "partials/chart.html", {"spec": spec, "svg": svg})
+    if spec is None:
+        return render(request, "assistant_visual.html",
+                      {"kind": kind, "spec": None, "svg": "",
+                       "empty": "Nothing published yet to visualise."})
+    fmt = request.GET.get("format")
+    if fmt == "csv":
+        response = HttpResponse(visuals.spec_to_csv(spec), content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="{kind}.csv"'
+        return response
+    if fmt == "svg" and spec["kind"] != "grid":
+        response = HttpResponse(visuals.spec_to_svg(spec),
+                                content_type="image/svg+xml")
+        response["Content-Disposition"] = f'attachment; filename="{kind}.svg"'
+        return response
+    svg = visuals.spec_to_svg(spec) if spec["kind"] in ("bar", "stat") else ""
+    return render(request, "assistant_visual.html",
+                  {"kind": kind, "spec": spec, "svg": svg, "empty": ""})
