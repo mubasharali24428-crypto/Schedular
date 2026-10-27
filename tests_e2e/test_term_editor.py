@@ -19,7 +19,13 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture()
 def client():
-    return Client()
+    """A writer: the editor's POSTs are timetable writes, and the view guards the
+    role itself (P1.7), so an anonymous client is refused by design."""
+    User.objects.filter(username="editor-client").delete()
+    client = Client()
+    client.force_login(User.objects.create_superuser("editor-client",
+                                                     password="Editor-Client-2026!"))
+    return client
 
 
 @pytest.fixture()
@@ -29,7 +35,7 @@ def seeded():
 
 
 def test_editor_forms_require_a_writer(client):
-    anon = client.get(reverse("ui:term_editor")).content.decode()
+    anon = Client().get(reverse("ui:term_editor")).content.decode()
     assert "staff account" in anon
     user = User.objects.create_superuser("editor-admin", password="Editor-Admin-2026!")
     client.force_login(user)

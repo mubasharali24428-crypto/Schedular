@@ -224,7 +224,7 @@ def role_of(user) -> str:
     return "teacher"
 
 
-def require_write_role(view):
+def require_write_role(view=None, *, refusal: str = "json"):
     """View-level `WRITE_ROLES` gate for mutating endpoints that do not sit
     behind the middleware's role check (P1.7).
 
@@ -234,24 +234,38 @@ def require_write_role(view):
     is the missing per-view half of the same rule, applied at the view so it
     holds regardless of how the deployment configures `SCHED_REQUIRE_LOGIN`.
     Every refusal audits `authz_denied`, like the domain layer's other gates.
+
+    `refusal="html"` is the same rule for the app shell: `_forbidden_response`
+    answers HTMX controls with a redirect instead of a JSON body. The gate is
+    not theoretical — with `SCHED_REQUIRE_LOGIN` off (any dev posture) a teacher
+    used to be able to POST `/publish/<pk>/` and it published.
     """
     from functools import wraps
 
-    @wraps(view)
-    def wrapper(request, *args, **kwargs):
-        role = role_of(getattr(request, "user", None))
-        if role not in WRITE_ROLES:
-            from scheduler.services import audit  # deferred: services imports this module
+    def decorator(func):
+        @wraps(func)
+        def wrapper(request, *args, **kwargs):
+            # A safe method is not this gate's business: the view answers 405 for
+            # it, and several pins assert exactly that (GET cannot publish).
+            if getattr(request, "method", "") in ("GET", "HEAD", "OPTIONS"):
+                return func(request, *args, **kwargs)
+            role = role_of(getattr(request, "user", None))
+            if role not in WRITE_ROLES:
+                from scheduler.services import audit  # deferred: services imports this module
 
-            audit("authz_denied", "Endpoint", getattr(request, "path", "")[:200],
-                  f"write role required; caller role is {role!r}")
-            return JsonResponse(
-                {"success": False, "error": "your role cannot change scheduling data"},
-                status=403,
-            )
-        return view(request, *args, **kwargs)
+                audit("authz_denied", "Endpoint", getattr(request, "path", "")[:200],
+                      f"write role required; caller role is {role!r}")
+                if refusal == "html":
+                    return _forbidden_response(request)
+                return JsonResponse(
+                    {"success": False, "error": "your role cannot change scheduling data"},
+                    status=403,
+                )
+            return func(request, *args, **kwargs)
 
-    return wrapper
+        return wrapper
+
+    return decorator if view is None else decorator(view)
 
 
 def _take_token(key: str) -> tuple[bool, int]:

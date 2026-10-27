@@ -40,6 +40,61 @@ and the reschedule views now pass the caller's scope instead of the global one.
 | L-9 | an unexpected exception's text was rendered into the draft-grid fragment | a curated `ContractError`/domain message is still shown; anything else becomes "the solve failed — the error was recorded for the administrator" and the detail goes to the audit log | covered by the draft-grid tests |
 | L-10 | the "shareable link" page promised "anyone with this link can view" but linked to the login-gated page | the page now says what the link does (in-app, signed-in, permission-checked). A truly public share page would be a new unauthenticated surface — an A0 decision | — |
 
+## Fixed in the third pass — found by RUNNING the project, not reading it
+
+The first two passes were code review. This one was `seed -> import -> publish -> API ->
+exports -> pages -> roles` against a throwaway database built from the NUST dataset
+(`/tmp/e2e_nust.py`, `/tmp/e2e_roles.py`, `/tmp/e2e_write_matrix.py`, throwaway scripts),
+with `SCHED_REQUIRE_LOGIN` off — i.e. the dev posture the app actually runs in locally.
+It found a class the review had asserted away, twice.
+
+| # | defect | evidence | fix | test |
+|---|--------|----------|-----|------|
+| H-4 | **A teacher could publish a timetable.** `SecurityMiddleware` is the only place the write role was checked, and it is inert when `SCHED_REQUIRE_LOGIN` is off — so every mutating view depended on a deployment flag. Live: `POST /publish/<draft>/` returned **204** and the draft became the published snapshot | `views_ui.publish_version` (no view-level gate) + `middleware` allow-list semantics | `@require_write_role(refusal="html")` on the ten timetable writes (publish/archive/reschedule preview+apply/6 term-editor writes), with GET/HEAD/OPTIONS passed through so the pinned 405-on-GET contracts still hold, and an `authz_denied` audit row on every refusal | `tests_e2e/test_writer_role_at_the_view.py` — 403 + state unchanged for each route, writer positive control (204), refusal is audited |
+| H-5 | **A teacher could edit the reference data of their own department**: create a room, a section, a window, a session; delete any of those four; rename a Term and move its dates (which shifts every dated occurrence). `role_of` was never consulted in those views — they only used `_can_write(request)` to decide **whether to render a Delete button** | live probe, before the fix: `POST /rooms/` → 200, row created; `POST /rooms/<own-dept pk>/delete/` → 200, row gone; `POST /schedule/edit/term/save/` (by pk) → term renamed and re-dated | `@require_write_role(refusal="html")` on `sessions`, `rooms`, `sections`, `windows` (the add forms post to the page view), the four `*_delete` views and `term_editor_save` | same file: those nine routes added to the parametrised refusal test, which now also asserts the row counts are unchanged |
+
+**Why the suite stayed green through both.** The guard-scan test that was supposed to
+prevent exactly this counted *any* occurrence of `_can_write` inside the function as a
+guard, and held a hand-written list of view names. `_can_write(request)` in a delete view
+is the template's button flag, not a refusal — and the list omitted four add forms and
+four deletes. So the pin was fixed as well as the code:
+
+- the list is now **derived from the URLconf**, not typed by hand (`urlpatterns` → each
+  view's own module, so `views_ui_assistant.py` is in scope too);
+- a guard must be a **refusal**: the `require_write_role` decorator, or a
+  `_forbidden_response` that runs *before* the first write (`services.create_/update_/
+  delete_/publish/apply_/set_/save_/…`, `.save(`, `.delete(`, `.update(`);
+- the three views that are legitimately not writer-gated are in an allow-list whose
+  entries each carry the name of the behavioural test that proves the refusal, and the
+  scan fails if that function does not exist: `inbox` (mark-read, always filtered on
+  `user=request.user`), `setup_wizard` (only while no superuser exists, and it spends a
+  one-time token), `settings_person_create/update` (the service takes `actor` and refuses
+  non-superusers) — each pinned live as well (`302`, no row created, role unchanged).
+
+The read side was already correct: walking every page of `/sessions/` as a CSE teacher
+rendered all 18 of the department's sections and **zero** ECE sections, and `/audit/`,
+`/settings/people/` stay 403 for a teacher while `/my/` and filing a request still work.
+Positive control after gating: the same admin add/delete round-trip on all four entities
+returns 200 and the rows really change, so no legitimate write was collaterally closed.
+
+The dataset defect this run also exposed (36 lab sessions unplaceable because labs were
+sized for a whole section rather than a batch) is recorded in `docs/nust_fall2026_dataset.md`.
+
+### The end-to-end run, in full
+
+On a fresh throwaway DB (`/tmp/e2e-nust.sqlite3`, deleted and rebuilt by the script):
+
+| step | result |
+|------|--------|
+| `seed_nust_fall2026` | 43 rooms / 306 sessions / 27 sections / 24 teachers (CSE 218, ECE 88) |
+| `import_rooms` / `import_sessions`, dry-run then `--confirm` | 43 ok, 0 rejected / 306 written, 0 rejected |
+| publish (one solve) | 305 placed, 1 conflict, ~13 s, 305 stored assignment rows |
+| `/api/v2/versions` | 200 `{count, items}`, 1 version; assignments paged 100/100/100/5 → **305 of 305 readable**; `page_size` above the cap clamps, not errors; token revoked after use |
+| exports from the published snapshot | CSV 16,542 B / 305 rows; ICS 63,835 B / 305 events / 305 `RRULE:FREQ=WEEKLY`; print PDF 30,304 B; enhanced CSV 16,665 B; enhanced PDF 77,622 B |
+| independent overlap scan (re-reads the stored rows, not the solver's word) | 0 room, 0 teacher, 0 section double-bookings; 35 of 43 rooms used |
+| 20 admin pages | all 200, 5–127 ms; largest dashboard 227 KB, `/grid/` 180 KB, `/skills/` 52 KB |
+| teacher role posture | 403 on publish / reschedule apply / term meeting add / `/audit/` / `/settings/people/`; 200 on `/my/`; request filing still works (302) |
+
 ## Open — owner decisions only
 
 - **M-1 residual:** the token is still a 365-day credential with no revocation list

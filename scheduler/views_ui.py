@@ -60,6 +60,7 @@ from scheduler.reschedule_api import RescheduleError, preview, published_version
 from scheduler.security import (  # the role vocabulary (FaceScope audit pattern)
     WRITE_ROLES,
     _forbidden_response,
+    require_write_role,
     role_of,
 )
 # `audit` is re-exported, not reimplemented: the write and the AuditLog row it
@@ -368,6 +369,7 @@ def _session_department(request, errors: list) -> str | None:
     return dept
 
 
+@require_write_role(refusal="html")  # the add form below writes; readers only GET
 def sessions(request):
     if request.method == "POST":
         # Parse only: form text into typed values. A value that is not a number at
@@ -487,6 +489,7 @@ def _visible_sessions(request):
     return services.visible_sessions(getattr(request, "user", None))
 
 
+@require_write_role(refusal="html")  # a teacher must not delete a session row
 def session_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -521,6 +524,7 @@ def _window_rows():
     return RoomWindow.objects.select_related("room").order_by("room__code", "start")
 
 
+@require_write_role(refusal="html")  # add-a-room posts here
 def rooms(request):
     if request.method == "POST":
         code = request.POST.get("code", "").strip() or request.POST.get("name", "").strip()
@@ -567,6 +571,7 @@ def rooms_partial(request):
         "rooms": rooms, "can_write": can_write})
 
 
+@require_write_role(refusal="html")  # a teacher must not delete a room
 def room_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -577,6 +582,7 @@ def room_delete(request, pk: int):
     return render(request, "partials/rooms_rows.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
 
 
+@require_write_role(refusal="html")  # add-a-section posts here
 def sections(request):
     if request.method == "POST":
         try:
@@ -594,6 +600,7 @@ def sections(request):
     return render(request, "sections.html", {"sections": sections_context(request.GET.get("semester") or None), "can_write": _can_write(request)})
 
 
+@require_write_role(refusal="html")  # a teacher must not delete a section
 def section_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -712,6 +719,7 @@ def teachers_partial(request):
                   {"teachers": teacher_rows(getattr(request, "user", None))})
 
 
+@require_write_role(refusal="html")  # add-a-window posts here
 def windows(request):
     if request.method == "POST":
         try:
@@ -738,6 +746,7 @@ def windows(request):
                                             "can_write": _can_write(request)})
 
 
+@require_write_role(refusal="html")  # a teacher must not delete a room window
 def window_delete(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -864,6 +873,7 @@ def _version_row(version) -> dict:
             "publish_key": uuid.uuid4().hex}
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def publish_version(request, pk: int):
     """Publish, superseding the previous version for this term by ARCHIVING it.
 
@@ -948,6 +958,7 @@ def validate_draft_page(request, pk: int):
                   {"version": version, "result": result, "can_write": _can_write(request)})
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def archive_version(request, pk: int):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -1533,6 +1544,7 @@ def reschedule_page(request):
     return render(request, "reschedule.html", _reschedule_context(request))
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def reschedule_preview(request):
     """POST-only plan against the published snapshot; renders the result partial."""
     if request.method != "POST":
@@ -1580,6 +1592,7 @@ def reschedule_preview(request):
     return render(request, "partials/reschedule_result.html", context)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def reschedule_apply(request):
     """POST-only: apply the previewed events → NEW draft → redirect to publish."""
     if request.method != "POST":
@@ -2328,6 +2341,7 @@ def term_editor(request, code=None):
     return render(request, "term_editor.html", context)
 
 
+@require_write_role(refusal="html")  # a term rename moves every dated occurrence
 def term_editor_save(request):
     """POST: create a term (no pk) or update one (pk)."""
     if request.method not in MUTATING:
@@ -2357,6 +2371,7 @@ def term_editor_save(request):
     return redirect("ui:term_editor_term", code=term.code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def meeting_add(request):
     """POST: add one weekly meeting pattern to a term."""
     if request.method not in MUTATING:
@@ -2384,6 +2399,7 @@ def meeting_add(request):
     return _back_to_editor(meeting.term.code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def meeting_delete(request, pk: int):
     """POST/DELETE: remove a meeting pattern (its exceptions cascade)."""
     if request.method not in MUTATING:
@@ -2400,6 +2416,7 @@ def meeting_delete(request, pk: int):
     return _back_to_editor(term_code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def exception_add(request):
     """POST: cancel or move one dated occurrence of a meeting."""
     if request.method not in MUTATING:
@@ -2431,6 +2448,7 @@ def exception_add(request):
     return _back_to_editor(row.meeting.term.code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def exception_delete(request, pk: int):
     """POST/DELETE: remove one exception (the occurrence returns to its pattern)."""
     if request.method not in MUTATING:
@@ -2447,6 +2465,7 @@ def exception_delete(request, pk: int):
     return _back_to_editor(term_code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def event_add(request):
     """POST: add one term event (one-time event or all-day closure)."""
     if request.method not in MUTATING:
@@ -2475,6 +2494,7 @@ def event_add(request):
     return _back_to_editor(event.term.code)
 
 
+@require_write_role(refusal="html")  # view-level gate, not only the middleware
 def event_delete(request, pk: int):
     """POST/DELETE: remove one term event."""
     if request.method not in MUTATING:

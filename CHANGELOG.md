@@ -3,6 +3,45 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-26 — running the project against the university dataset found two role holes
+
+The dataset work (`seed_nust_fall2026`) was followed by an actual end-to-end run on a
+throwaway database — seed → real importers → publish → `/api/v2` read-back → all five
+exports → 20 pages as an admin → role probes as a teacher. Three findings, all from
+running rather than reading. Full write-up:
+`docs/superpowers/specs/2026-10-26-security-audit-findings.md` ("third pass").
+
+- **H-4 a teacher could publish.** `SecurityMiddleware` was the only place the write *role*
+  was checked, and it is inert whenever `SCHED_REQUIRE_LOGIN` is off — which is the default
+  and the local posture. `POST /publish/<draft>/` returned 204 and repointed the live
+  snapshot. The refusals moved to the view: `@require_write_role(refusal="html")` on the ten
+  timetable writes, GET/HEAD/OPTIONS passed through so the pinned 405-on-GET contracts stay,
+  every refusal audited as `authz_denied`.
+- **H-5 a teacher could edit their own department's reference data.** Four add forms
+  (`/rooms/`, `/sections/`, `/windows/`, `/sessions/`), four delete views and
+  `/schedule/edit/term/save/` never consulted `role_of` — they used `_can_write(request)` to
+  decide **whether to render a Delete button**, which refuses nothing. Live before the fix:
+  a room was created, a room/section/session/window were deleted, and a Term was renamed and
+  re-dated (moving every dated occurrence). All nine are view-gated now; the writer
+  round-trip still works.
+- **The guard-scan test was the reason the suite stayed green.** It held a hand-written list
+  of view names and counted any `_can_write` in the body as a guard. It now derives the list
+  from the URLconf, accepts only a refusal that precedes the first write, and its
+  allow-list entries each name a behavioural test that must exist (`inbox`, `setup_wizard`,
+  `settings_person_create/update`).
+- **Dataset defect:** publishing exposed 36 unplaceable lab sessions — labs were sized for a
+  whole 45-student section against 30-seat rooms. Labs now run as `LAB_BATCH_SIZE = 30`
+  batches and lab rooms seat 36/50; `capacity_needed()` buffers only merged sessions, and
+  `test_every_session_has_a_room_that_can_actually_hold_it` pins the invariant for every
+  generated row. A publish now places **305 of 306** (the one is genuine window scarcity on
+  `MOCK:` timings, reported in `conflicts[]`), with 0 room/teacher/section double-bookings,
+  305 of 305 rows readable through the paged `/api/v2`, and CSV 16.5 KB / ICS 305 events /
+  PDF 30 KB from the same snapshot.
+- Named verification: fast gate **1,939 passed, 14 skipped, 100 deselected in 179.08s**;
+  `manage.py check`, migration drift, `ruff check .` clean. `git diff --check` flags only the
+  regenerated fixture CSVs' `CRLF`, which is what `csv.writer` emits and what is already
+  committed. No model, migration, solver-contract or `export/build.py` byte change.
+
 ## 2026-10-26 — security remediation (three highs, two mediums, two lows)
 
 Full write-up with evidence and open items: `docs/superpowers/specs/2026-10-26-security-audit-findings.md`.

@@ -94,6 +94,49 @@
 
 ## Handoff Notes
 
+- 2026-10-26 (live run of the university dataset → two role holes closed) — cross-lane; no
+  model or migration change. Uncommitted at hand-off; no push performed from this entry.
+  - Ran the project end to end on a throwaway DB (`/tmp/e2e_nust.py`, `/tmp/e2e_roles.py`,
+    `/tmp/e2e_write_matrix.py`, all scripts throwaway, nothing touching the dev DB):
+    seed 43 rooms / 306 sessions / 27 sections / 24 teachers → real importers (0 rejected)
+    → publish **305 of 306 placed**, 1 conflict, ~13 s → `/api/v2` paged read-back 305/305
+    → CSV 16,542 B / ICS 305 events / print PDF 30,304 B / enhanced 16,665 B + 77,622 B →
+    independent overlap scan 0 room/teacher/section double-bookings → 20 pages all 200
+    (dashboard 227 KB, `/grid/` 180 KB).
+  - **H-4:** the write *role* lived only in `SecurityMiddleware`, which is inert when
+    `SCHED_REQUIRE_LOGIN` is off. Live, a teacher `POST /publish/<draft>/` got **204** and the
+    snapshot moved. Fixed by `@require_write_role(refusal="html")` on the ten timetable writes
+    (GET/HEAD/OPTIONS pass through so the pinned 405-on-GET contracts still hold), refusal
+    audited as `authz_denied`.
+  - **H-5:** four add forms (`/rooms/`, `/sections/`, `/windows/`, `/sessions/`), four
+    `*_delete` views and `/schedule/edit/term/save/` never consulted `role_of` — they used
+    `_can_write(request)` to decide whether to *render* a Delete button, which refuses nothing.
+    A teacher created a room/section/window/session, deleted one of each, and renamed + re-dated
+    a Term (moving every dated occurrence). All nine view-gated; writer round-trip re-proved.
+  - **The pin was part of the bug:** the guard-scan test held a hand-written view list and
+    counted any `_can_write` in the body as a guard. It now derives the list from the URLconf,
+    accepts only a refusal that precedes the first write, and every allow-list entry
+    (`inbox`, `setup_wizard`, `settings_person_create/update`) must name a behavioural test
+    that exists. `tests_e2e/test_writer_role_at_the_view.py` is 25 tests (19 routes × 403,
+    writer positive control, audited refusal, row-count invariants, the scan).
+  - Dataset fix found by publishing, not reading: labs were sized for a whole 45-student
+    section against 30-seat labs → 36 sessions unplaceable. `LAB_BATCH_SIZE = 30`, labs seat
+    36/50, `capacity_needed()` buffers only merged rows, and
+    `test_every_session_has_a_room_that_can_actually_hold_it` pins the invariant.
+    `docs/nust_fall2026_dataset.md` and `fixtures/nust_fall2026/*.csv` regenerated.
+  - Three tests had to be re-signed in (they pinned validation behind a gate that did not
+    exist): `scheduler/test_official_drill.py::_post` carries a superuser, and
+    `test_window_form_rejects_an_impossible_range` / `test_a_session_cannot_be_created_with_no_sections`
+    use the module's `signed_in_admin`.
+  - Verify: fast gate **1,939 passed, 14 skipped, 100 deselected**; `manage.py check`,
+    migration drift and `ruff check .` clean. `git diff --check` flags the regenerated fixture
+    CSVs' CRLF — that is `csv.writer`'s line ending and the committed files already use it.
+  - Next: owner decisions unchanged (room-token revocation list, a truly public tokenised
+    student page, `/metrics/` HTML surface); pilot inputs still human-gated.
+  - Risk: the nine new refusals are a behaviour change for any caller that was writing with a
+    teacher role in dev posture — that write was never intended to work.
+  - Contract drift: none. Solver, engine choice, frozen contracts, `export/` bytes untouched.
+
 - 2026-10-26 (push + CI, security + UI/UX) — `8a72dc3` (security), `a2926f9` (UI/UX),
   `c626ce0` (schedule pin) pushed to `r0-secure-baseline`; CI run `40372080077` green on all
   three jobs (SQLite, Postgres, bench) on the pushed head. Every M/L finding from

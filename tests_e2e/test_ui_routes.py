@@ -321,7 +321,7 @@ def test_window_form_forces_a_mock_or_official_label(client, signed_in_admin):
     assert not RoomWindow.objects.filter(pk=window.pk).exists()
 
 
-def test_window_form_rejects_an_impossible_range(client):
+def test_window_form_rejects_an_impossible_range(client, signed_in_admin):
     response = client.post(reverse("ui:windows"), {"room_id": "R101", "days": "MWF", "start": "12:00", "end": "09:00"})
     assert "Window not added" in response.content.decode()
 
@@ -468,7 +468,7 @@ def test_publish_persists_assignments_and_exports_read_the_snapshot(client, admi
     assert draft.assignments.count() == len(saved)
 
 
-def test_a_session_cannot_be_created_with_no_sections(client):
+def test_a_session_cannot_be_created_with_no_sections(client, signed_in_admin):
     response = client.post(reverse("ui:sessions"), {"course": "UITEST-NOSECT", "duration_min": 60, "section_ids": ""})
     assert "Session not created" in response.content.decode()
     assert not Session.objects.filter(course="UITEST-NOSECT").exists()
