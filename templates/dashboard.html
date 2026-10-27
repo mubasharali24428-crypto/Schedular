@@ -4,7 +4,7 @@
 {% block title %}Dashboard — Scheduler{% endblock %}
 
 {% block content %}
-<section class="dashboard-welcome">
+<section class="dashboard-welcome{% if publication %} dashboard-welcome--compact{% endif %}">
   <div class="eyebrow">YOUR WEEK, IN ORDER</div>
   <h1>A little clarity.<br>A better timetable.</h1>
   <p>Bring rooms, people, and plans together in one workspace.</p>
@@ -14,7 +14,6 @@
   </div>
   <div class="workspace-notice"><span class="badge badge-mock">MOCK DATA</span> Pilot workspace · Verify lab timings before publishing.</div>
 </section>
-
 <div class="grid dashboard-panels">
   <section class="card" aria-labelledby="today-heading">
     <div class="panel-head">
@@ -64,25 +63,30 @@
 
 <div class="workspace-heading"><div><span class="eyebrow">AT A GLANCE</span><h2>Workspace overview</h2></div><a href="{% url 'ui:requests' %}" class="link-btn">Review requests →</a></div>
 <div class="grid grid-cols-5 gap-4 mb-6 overview-stats">
-  <div class="card">
-    <div class="text-sm text-gray-500">Sections</div>
-    <div class="text-3xl font-semibold" id="kpi-sections">{{ kpi.sections }}</div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sections" %}</span>
+    <div class="stat-label">Sections</div>
+    <div class="stat-value tabular-nums" id="kpi-sections">{{ kpi.sections }}</div>
   </div>
-  <div class="card">
-    <div class="text-sm text-gray-500">Rooms</div>
-    <div class="text-3xl font-semibold" id="kpi-rooms">{{ kpi.rooms }}</div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="rooms" %}</span>
+    <div class="stat-label">Rooms</div>
+    <div class="stat-value tabular-nums" id="kpi-rooms">{{ kpi.rooms }}</div>
   </div>
-  <div class="card">
-    <div class="text-sm text-gray-500">Sessions</div>
-    <div class="text-3xl font-semibold" id="kpi-sessions">{{ kpi.sessions }}</div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sessions" %}</span>
+    <div class="stat-label">Sessions</div>
+    <div class="stat-value tabular-nums" id="kpi-sessions">{{ kpi.sessions }}</div>
   </div>
-  <div class="card">
-    <div class="text-sm text-gray-500">Room windows</div>
-    <div class="text-3xl font-semibold" id="kpi-windows">{{ kpi.windows }}</div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="windows" %}</span>
+    <div class="stat-label">Room windows</div>
+    <div class="stat-value tabular-nums" id="kpi-windows">{{ kpi.windows }}</div>
   </div>
-  <div class="card">
-    <div class="text-sm text-gray-500">Pending requests</div>
-    <div class="text-3xl font-semibold" id="kpi-requests">{{ kpi.requests }}</div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="requests" %}</span>
+    <div class="stat-label">Pending requests</div>
+    <div class="stat-value tabular-nums" id="kpi-requests">{{ kpi.requests }}</div>
   </div>
 </div>
 

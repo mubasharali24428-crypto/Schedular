@@ -37,7 +37,7 @@
     {% if terms|length > 1 %}
     <form method="get" class="flex items-center gap-2">
       <label for="term-select" class="text-gray-500 text-sm">Term</label>
-      <select id="term-select" name="term" class="input" onchange="this.form.submit()">
+      <select id="term-select" name="term" class="form-input" onchange="this.form.submit()">
         {% for t in terms %}
         <option value="{{ t.code }}"{% if t.code == term.code %} selected{% endif %}>{{ t.name }}</option>
         {% endfor %}

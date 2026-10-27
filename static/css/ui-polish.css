@@ -1,0 +1,434 @@
+/* ==========================================================================
+   ui-polish.css — the layer that makes the app shell look deliberate
+   --------------------------------------------------------------------------
+   Loaded last, after base.css and workspace.css.
+
+   Why this file exists: a class audit of templates/ against static/css found
+   122 class names used in markup with NO rule anywhere (py-1 x43, px-6 x27,
+   mb-3, shadow-md, btn-secondary, dark:bg-gray-800, ...). Every page was
+   therefore spaced by whatever the browser default happened to be, which is
+   exactly the "looks unfinished but I cannot say why" failure mode. This file
+   defines those names, then tightens the components they land on.
+
+   Rules of the house, so this file stays honest:
+   - colours come from tokens (no raw hex except where a tint has no token yet)
+   - spacing is the 4/8 rhythm: 4, 8, 12, 16, 24, 32
+   - touch targets reach 44px on coarse pointers; desktop stays dense
+   - nothing here animates width/height or moves layout
+   ========================================================================== */
+
+:root {
+  /* Missing steps in the palette: .wg-drop already referenced --primary-400
+     and silently lost its hover border without it. */
+  --primary-300: #93b2fb;
+  --primary-400: #6f95f9;
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 2px 8px rgba(15, 23, 42, 0.09), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 10px 28px rgba(15, 23, 42, 0.14);
+
+  /* Semantic tints — one name per meaning, so a page never invents a green. */
+  --tint-success-bg: #e8f6ef;
+  --tint-success-fg: #0f6b45;
+  --tint-warn-bg: #fdf5e4;
+  --tint-warn-fg: #8a5a06;
+  --tint-danger-bg: #fdeceb;
+  --tint-danger-fg: #9b2c26;
+  --tint-info-bg: #e9f0ff;
+  --tint-info-fg: #274b9f;
+}
+
+.dark {
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.5);
+
+  --tint-success-bg: #16332a;
+  --tint-success-fg: #7fe0b2;
+  --tint-warn-bg: #362a14;
+  --tint-warn-fg: #f3c168;
+  --tint-danger-bg: #3a1f21;
+  --tint-danger-fg: #f2a3a3;
+  --tint-info-bg: #1e2a45;
+  --tint-info-fg: #a7c0ff;
+}
+
+/* --- Base refinements ----------------------------------------------------- */
+html { scrollbar-gutter: stable; }
+body { text-rendering: optimizeLegibility; line-height: 1.5; }
+::placeholder { color: var(--text-muted); opacity: 1; }
+.dark ::selection { background: var(--primary-200); color: #0b1220; }
+
+/* Thin, themed scrollbars: the sidebar and every table-scroll otherwise paint
+   the OS default, which is the single most "unstyled" looking detail here. */
+* { scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* --- Spacing utilities (4/8 rhythm) --------------------------------------- */
+.p-2 { padding: 0.5rem; }
+.p-4 { padding: 1rem; }
+.p-6 { padding: 1.5rem; }
+.px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+.px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+.pl-3 { padding-left: 0.75rem; }
+.pl-6 { padding-left: 1.5rem; }
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: 0.25rem; }
+.mb-3 { margin-bottom: 0.75rem; }
+.mb-8 { margin-bottom: 2rem; }
+.mt-1 { margin-top: 0.25rem; }
+.mt-3 { margin-top: 0.75rem; }
+.mt-6 { margin-top: 1.5rem; }
+.mt-8 { margin-top: 2rem; }
+.ml-2 { margin-left: 0.5rem; }
+.ml-3 { margin-left: 0.75rem; }
+.mr-3 { margin-right: 0.75rem; }
+.gap-1 { gap: 0.25rem; }
+.gap-3 { gap: 0.75rem; }
+.gap-6 { gap: 1.5rem; }
+.space-y-2 > * + * { margin-top: 0.5rem; }
+.space-y-3 > * + * { margin-top: 0.75rem; }
+.space-x-2 > * + * { margin-left: 0.5rem; }
+.space-x-3 > * + * { margin-left: 0.75rem; }
+
+/* --- Layout utilities ----------------------------------------------------- */
+.block { display: block; }
+.inline { display: inline; }
+.inline-block { display: inline-block; }
+.inline-flex { display: inline-flex; }
+.items-end { align-items: flex-end; }
+.justify-center { justify-content: center; }
+.flex-1 { flex: 1 1 0%; min-width: 0; }
+.grid-cols-1 { grid-template-columns: 1fr; }
+.col-span-2 { grid-column: span 2; }
+.col-span-3 { grid-column: span 3; }
+.w-5 { width: 1.25rem; }
+.h-5 { height: 1.25rem; }
+.max-w-2xl { max-width: 42rem; }
+.max-h-64 { max-height: 16rem; }
+.overflow-auto { overflow: auto; }
+.overflow-hidden { overflow: hidden; }
+.overflow-x-auto { overflow-x: auto; }
+.container { width: 100%; max-width: 84rem; margin: 0 auto; }
+.divide-y > * + * { border-top: 1px solid var(--border-color); }
+.divide-gray-200 > * + * { border-color: var(--border-color); }
+@media (min-width: 768px) {
+  .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .md\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .lg\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* --- Type utilities ------------------------------------------------------- */
+.text-left { text-align: left; }
+.text-right { text-align: right; }
+.uppercase { text-transform: uppercase; }
+.tracking-wider { letter-spacing: 0.06em; }
+.whitespace-nowrap { white-space: nowrap; }
+.whitespace-pre-wrap { white-space: pre-wrap; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.font-mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+.font-normal { font-weight: 400; }
+.leading-5 { line-height: 1.25rem; }
+.animate-spin { animation: hx-spin 1s linear infinite; }
+.list-disc { list-style: disc; }
+.list-inside { list-style-position: inside; }
+.cursor-pointer { cursor: pointer; }
+.opacity-25 { opacity: 0.25; }
+.opacity-60 { opacity: 0.6; }
+.opacity-75 { opacity: 0.75; }
+
+/* --- Border / radius / shadow --------------------------------------------- */
+.border { border: 1px solid var(--border-color); }
+.border-l-2 { border-left: 2px solid var(--border-color); }
+.border-l-4 { border-left: 4px solid var(--border-color); }
+.border-gray-100 { border-color: var(--border-color); }
+.border-red-400 { border-color: #f87171; }
+.border-yellow-400 { border-color: #fbbf24; }
+.rounded-lg { border-radius: var(--radius-md); }
+.rounded-full { border-radius: 9999px; }
+.shadow-md { box-shadow: var(--shadow-md); }
+.transition-shadow { transition: box-shadow 0.18s ease; }
+
+/* --- Colour utilities (token-backed, dark-mode aware) --------------------- */
+.text-blue-600 { color: var(--primary-600); }
+.text-blue-800, .text-indigo-600 { color: var(--primary-700); }
+.text-green-600, .text-green-800 { color: var(--tint-success-fg); }
+.text-red-800 { color: var(--tint-danger-fg); }
+.text-yellow-600, .text-yellow-700, .text-amber-600 { color: var(--tint-warn-fg); }
+.bg-blue-100 { background: var(--tint-info-bg); }
+.bg-green-100 { background: var(--tint-success-bg); }
+.bg-red-100 { background: var(--tint-danger-bg); }
+.bg-red-50 { background: var(--tint-danger-bg); }
+.bg-yellow-50 { background: var(--tint-warn-bg); }
+.hover\:bg-gray-50:hover { background: var(--bg-secondary); }
+.hover\:text-green-900:hover { color: var(--tint-success-fg); }
+.hover\:text-indigo-900:hover { color: var(--primary-700); }
+.hover\:shadow-xl:hover { box-shadow: var(--shadow-lg); }
+.dark .text-blue-600, .dark .text-blue-800, .dark .text-indigo-600 { color: var(--primary-700); }
+.dark\:bg-gray-800 { background: var(--bg-secondary); }
+.dark\:bg-gray-900 { background: var(--bg-primary); }
+.dark\:border-gray-700, .dark\:border-gray-800 { border-color: var(--border-color); }
+
+/* --- Dashboard: compact hero once there is data, KPI tiles with an icon --- */
+/* The marketing-sized hero is right for an empty workspace and wrong for the
+   first screen an operator opens every morning, so it shrinks once a week is
+   actually published. */
+.dashboard-welcome--compact { padding: 1.25rem 0 1.5rem; }
+.dashboard-welcome--compact h1 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.2; margin: 0.6rem 0 0.5rem; letter-spacing: -0.9px; }
+.dashboard-welcome--compact p { font-size: 0.9rem; }
+.dashboard-welcome--compact .welcome-actions { margin: 1rem 0 0.75rem; }
+
+.overview-stats { align-items: stretch; }
+.stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 1rem 1.15rem;
+  background: var(--bg-secondary);
+  border-color: transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.stat-card:hover { background: var(--card-bg); border-color: var(--border-color); }
+.stat-ico { position: absolute; top: 0.85rem; right: 0.95rem; color: var(--text-muted); opacity: 0.75; }
+.stat-ico svg { width: 18px; height: 18px; }
+.stat-card .stat-label { font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); letter-spacing: 0.01em; }
+.stat-card .stat-value { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.dark .stat-card { background: #202127; }
+.dark .stat-card:hover { background: var(--card-bg); }
+
+/* --- Buttons: size + intent hierarchy ------------------------------------- */
+.btn { min-height: 40px; }
+.btn:active { filter: brightness(0.94); }
+.btn-secondary { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-color); }
+.btn-secondary:hover { background: var(--border-color); color: var(--text-primary); }
+.btn-danger { background: var(--tint-danger-bg); color: var(--tint-danger-fg); border-color: #f3b7b3; }
+.btn-danger:hover { background: #f9d7d4; color: #7f1d1d; }
+.dark .btn-danger { border-color: #7f2d2d; }
+.dark .btn-danger:hover { background: #4a2629; }
+.btn-sm { min-height: 32px; padding: 0.25rem 0.625rem; font-size: 0.78rem; border-radius: var(--radius-sm); }
+.btn[disabled], .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+/* A destructive control must not sit flush against a primary one. */
+.btn-danger + .btn, .btn + .btn-danger { margin-left: 0.25rem; }
+
+/* --- Badges --------------------------------------------------------------- */
+.badge { line-height: 1.35; letter-spacing: 0.01em; }
+.badge-success { background: var(--tint-success-bg); color: var(--tint-success-fg); border-color: #b7e3cd; }
+.badge-info { background: var(--tint-info-bg); color: var(--tint-info-fg); border-color: #c6d7ff; }
+.badge-warn { background: var(--tint-warn-bg); color: var(--tint-warn-fg); border-color: #f0d9a8; }
+.dark .badge-success { border-color: #1f6a4b; }
+.dark .badge-info { border-color: #2f4a86; }
+.dark .badge-warn { border-color: #6b521c; }
+
+/* --- Forms ---------------------------------------------------------------- */
+.form-input { min-height: 40px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.form-input:disabled, .form-input[readonly] { background: var(--bg-secondary); color: var(--text-secondary); }
+.form-input:focus-visible { outline: 2px solid var(--primary-500); outline-offset: 1px; }
+select.form-input {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23656770' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+}
+.dark select.form-input {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b2b3bd' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+textarea.form-input { min-height: 96px; resize: vertical; }
+.form-checkbox, input[type="checkbox"], input[type="radio"] { width: 1.05rem; height: 1.05rem; accent-color: var(--primary-600); vertical-align: -2px; cursor: pointer; }
+.dark input[type="checkbox"], .dark input[type="radio"] { accent-color: var(--primary-500); }
+.form-label { margin-bottom: 0.35rem; }
+input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+
+/* --- Tables: density, alignment, focus ------------------------------------ */
+.table th { font-weight: 600; white-space: nowrap; }
+.table td { vertical-align: middle; }
+.table td.text-right, .table th.text-right { text-align: right; }
+.table tbody tr:focus-within { background: var(--primary-50); outline: 2px solid var(--primary-500); outline-offset: -2px; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table-scroll { -webkit-overflow-scrolling: touch; border-radius: var(--radius-sm); }
+/* Inside a card the table is already framed; a second border reads as noise. */
+.card > .table-scroll > .table th:first-child,
+.card > .table-scroll > .table td:first-child { padding-left: 0.5rem; }
+
+/* --- Cards / panels / page header ---------------------------------------- */
+.card { border-radius: var(--radius-lg); }
+.card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+.card-header { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.page-header h1 { letter-spacing: -0.02em; }
+.subtitle, .page-subtitle { color: var(--text-secondary); font-size: 0.875rem; margin: 0.35rem 0 0; max-width: 62ch; line-height: 1.6; }
+.section-title { letter-spacing: -0.01em; }
+
+/* --- Empty states: say what to do, and give it a shape -------------------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+.empty-state strong, .empty-state h3 { color: var(--text-primary); font-weight: 600; }
+.empty-state .btn { margin-top: 0.5rem; }
+.empty-state svg { width: 22px; height: 22px; color: var(--text-muted); }
+
+/* --- Pager: a bar, not a row of floating numbers -------------------------- */
+.grid-pager { padding-top: 0.75rem; border-top: 1px solid var(--border-color); gap: 0.25rem; }
+.grid-pager a, .grid-pager .page-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.grid-pager a { color: var(--text-secondary); border: 1px solid transparent; }
+.grid-pager a:hover { background: var(--bg-secondary); border-color: var(--border-color); text-decoration: none; }
+.grid-pager .page-current { background: var(--primary-50); color: var(--primary-700); border: 1px solid var(--primary-100); font-weight: 600; }
+.grid-pager .page-of { color: var(--text-muted); font-size: 0.75rem; margin-left: 0.25rem; }
+
+/* --- Messages / flash ------------------------------------------------------ */
+.messages li, .flash { border-left-width: 3px; }
+.messages .success, .messages .info, .flash.success { border-left-color: #10b981; }
+.messages .warning { border-left-color: #f59e0b; }
+.messages .error, .flash.error { border-left-color: #ef4444; }
+
+/* --- Domain components the templates already name ------------------------ */
+.reschedule-kpi { font-variant-numeric: tabular-nums; }
+.scope-preview { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--text-secondary); }
+.json-block { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 0.75rem; line-height: 1.6; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.65rem 0.75rem; margin: 0.5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.skill-editor { display: grid; gap: 0.5rem; }
+.skill-editor fieldset { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.75rem 1rem; }
+.skill-editor legend { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); padding: 0 0.35rem; }
+.disruption-row { transition: background-color 0.15s ease; }
+.disruption-row:hover { background: var(--bg-secondary); }
+.detail-row > td { background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); }
+.expand-btn::before, .collapse-btn::before {
+  content: "";
+  width: 0.45rem; height: 0.45rem;
+  margin-right: 0.4rem;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.collapse-btn::before { transform: rotate(45deg); }
+
+/* --- Assistant: reply column gets a readable rhythm ----------------------- */
+/* `.message-user` already had a bubble; assistant replies were bare text, so a
+   long answer ran edge-to-edge with nothing anchoring the left margin. */
+.message-assistant { padding-left: 1rem; border-left: 2px solid var(--border-color); }
+.message-assistant .message-content { line-height: 1.8; max-width: 72ch; }
+.message-system .message-content { max-width: 72ch; }
+
+/* --- Async affordance: one top-edge progress bar for any HTMX flight ------ */
+.hx-progress {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  z-index: 300;
+  background: linear-gradient(90deg, var(--primary-500), var(--primary-300));
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: transform 0.4s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+body.hx-busy .hx-progress { transform: scaleX(0.8); opacity: 1; transition: transform 6s cubic-bezier(0.1, 0.6, 0.2, 1), opacity 0.15s ease; }
+body.hx-busy .main-content { cursor: progress; }
+
+/* --- Keyboard / focus ------------------------------------------------------ */
+a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visible, .bottom-link:focus-visible {
+  outline: 2px solid var(--primary-500);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+.nav-link.active:focus-visible { outline-offset: 1px; }
+
+/* --- Heat bars: work on dark surfaces too -------------------------------- */
+.heat-0 { background: color-mix(in srgb, var(--primary-500) 6%, transparent); }
+.heat-25 { background: color-mix(in srgb, var(--primary-500) 18%, transparent); }
+.heat-50 { background: color-mix(in srgb, var(--primary-500) 34%, transparent); }
+.heat-75 { background: color-mix(in srgb, var(--primary-500) 58%, transparent); }
+.heat-100 { background: var(--primary-500); }
+.dark .heat-track { background: #2a2b31; }
+
+/* --- Touch: reach 44px only where the pointer is a finger ----------------- */
+@media (pointer: coarse) {
+  .nav-link { min-height: 44px; }
+  .btn, .send-button { min-height: 44px; }
+  .btn-sm { min-height: 38px; }
+  .form-input { min-height: 44px; }
+  .bottom-link { min-height: 48px; }
+  .grid-pager a, .grid-pager .page-current { min-width: 40px; min-height: 40px; }
+  .link-btn { min-height: 44px; }
+}
+
+/* --- Mobile density: 16px inputs (no iOS zoom), tighter gutters ---------- */
+@media (max-width: 640px) {
+  .form-input, select.form-input, textarea.form-input { font-size: 16px; }
+  .card { padding: 1rem; }
+  .main-content { padding: 1rem 0.85rem 5rem; }
+  .page-header { gap: 0.75rem; }
+  .page-header h1 { font-size: 1.35rem; }
+  .table th { font-size: 0.68rem; }
+  .table th, .table td { padding: 0.55rem 0.45rem; }
+  .messages li, .flash { font-size: 0.82rem; }
+  .grid-pager { justify-content: center; }
+}
+
+/* 360px: keep the header and the pager from pushing layout wider than the
+   viewport — the overflow-x rule on tables already handles the grid itself. */
+@media (max-width: 380px) {
+  .page-header h1 { font-size: 1.2rem; }
+  .grid-pager a { padding: 0 0.35rem; }
+}
+
+/* --- Dark-mode repairs ---------------------------------------------------- */
+.dark .btn-outline { background: transparent; }
+.dark .card { border-color: var(--border-color); }
+.dark .empty-state { background: rgba(255, 255, 255, 0.02); }
+.dark .detail-row > td { background: #202127; }
+.dark .attention-item.tone-warn { border-left-color: #b7791f; }
+
+/* --- Preferences ---------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .hx-progress, body.hx-busy .hx-progress { transition: none; }
+  .expand-btn::before, .collapse-btn::before { transition: none; }
+  .animate-spin { animation: none; }
+}
+@media (prefers-contrast: more) {
+  .card, .form-input, .btn, .badge, .table th, .table td { border-color: currentColor; }
+  .table th { color: var(--text-primary); }
+}
+
+/* --- Print: keep the interactive shell out of the paper -------------------- */
+@media print {
+  .sidebar, .mobile-topbar, .mobile-bottom-nav, .page-footer,
+  .hx-spinner, .hx-progress, .messages, .skip-link { display: none !important; }
+  .main-content { padding: 0; max-width: none; }
+  .card { border: 0; box-shadow: none; padding: 0; }
+  a[href]::after { content: ""; }
+}

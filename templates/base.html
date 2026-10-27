@@ -11,6 +11,7 @@
   </script>
   <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
   <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=1">
   <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -18,6 +19,7 @@
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
     <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span>Working…</div>
+    <div class="hx-progress" aria-hidden="true"></div>
     <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
       <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">×</button>
       <div class="sidebar-brand">
@@ -201,7 +203,13 @@
       /* U2: global async feedback — one spinner for any HTMX flight. */
       (function () {
         var pending = 0, spinner = document.getElementById('hx-spinner');
-        function paint() { if (spinner) spinner.hidden = pending <= 0; }
+        function paint() {
+          var busy = pending > 0;
+          if (spinner) spinner.hidden = !busy;
+          /* The 2px top bar reads as progress on long swaps; the pill stays for
+             the "what is happening" text. Both are pointer-events: none. */
+          document.body.classList.toggle('hx-busy', busy);
+        }
         document.body.addEventListener('htmx:configRequest', function () { pending += 1; paint(); });
         document.body.addEventListener('htmx:afterRequest', function () { pending = Math.max(0, pending - 1); paint(); });
       })();
