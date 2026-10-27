@@ -40,6 +40,20 @@
   --tint-danger-fg: #9b2c26;
   --tint-info-bg: #e9f0ff;
   --tint-info-fg: #274b9f;
+
+  /* Border + hover companions for the semantic tints, so a badge, a button and
+     a flash message all draw the same family from one place. */
+  --tint-success-border: #b7e3cd;
+  --tint-info-border: #c6d7ff;
+  --tint-warn-border: #f0d9a8;
+  --tint-danger-border: #f3b7b3;
+  --tint-danger-bg-hover: #f9d7d4;
+  --tint-danger-fg-hover: #7f1d1d;
+
+  /* Fixed accents for the Tailwind-named border utilities (their contract is a
+     specific hue, but it still lives in the palette now). */
+  --danger-400: #f87171;
+  --warn-400: #fbbf24;
 }
 
 .dark {
@@ -55,13 +69,23 @@
   --tint-danger-fg: #f2a3a3;
   --tint-info-bg: #1e2a45;
   --tint-info-fg: #a7c0ff;
+
+  --surface-raised: #202127;
+  --heat-track: #2a2b31;
+  --attention-warn-border: #b7791f;
+  --selection-fg: #0b1220;
+  --tint-success-border: #1f6a4b;
+  --tint-info-border: #2f4a86;
+  --tint-warn-border: #6b521c;
+  --tint-danger-border: #7f2d2d;
+  --tint-danger-bg-hover: #4a2629;
 }
 
 /* --- Base refinements ----------------------------------------------------- */
 html { scrollbar-gutter: stable; }
 body { text-rendering: optimizeLegibility; line-height: 1.5; }
 ::placeholder { color: var(--text-muted); opacity: 1; }
-.dark ::selection { background: var(--primary-200); color: #0b1220; }
+.dark ::selection { background: var(--primary-200); color: var(--selection-fg); }
 
 /* Thin, themed scrollbars: the sidebar and every table-scroll otherwise paint
    the OS default, which is the single most "unstyled" looking detail here. */
@@ -156,8 +180,8 @@ body { text-rendering: optimizeLegibility; line-height: 1.5; }
 .border-l-2 { border-left: 2px solid var(--border-color); }
 .border-l-4 { border-left: 4px solid var(--border-color); }
 .border-gray-100 { border-color: var(--border-color); }
-.border-red-400 { border-color: #f87171; }
-.border-yellow-400 { border-color: #fbbf24; }
+.border-red-400 { border-color: var(--danger-400); }
+.border-yellow-400 { border-color: var(--warn-400); }
 .rounded-lg { border-radius: var(--radius-md); }
 .rounded-full { border-radius: 9999px; }
 .shadow-md { box-shadow: var(--shadow-md); }
@@ -208,7 +232,7 @@ body { text-rendering: optimizeLegibility; line-height: 1.5; }
 .stat-ico svg { width: 18px; height: 18px; }
 .stat-card .stat-label { font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); letter-spacing: 0.01em; }
 .stat-card .stat-value { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-.dark .stat-card { background: #202127; }
+.dark .stat-card { background: var(--surface-raised); }
 .dark .stat-card:hover { background: var(--card-bg); }
 
 /* --- Buttons: size + intent hierarchy ------------------------------------- */
@@ -216,10 +240,10 @@ body { text-rendering: optimizeLegibility; line-height: 1.5; }
 .btn:active { filter: brightness(0.94); }
 .btn-secondary { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-color); }
 .btn-secondary:hover { background: var(--border-color); color: var(--text-primary); }
-.btn-danger { background: var(--tint-danger-bg); color: var(--tint-danger-fg); border-color: #f3b7b3; }
-.btn-danger:hover { background: #f9d7d4; color: #7f1d1d; }
-.dark .btn-danger { border-color: #7f2d2d; }
-.dark .btn-danger:hover { background: #4a2629; }
+.btn-danger { background: var(--tint-danger-bg); color: var(--tint-danger-fg); border-color: var(--tint-danger-border); }
+.btn-danger:hover { background: var(--tint-danger-bg-hover); color: var(--tint-danger-fg-hover); }
+.dark .btn-danger { border-color: var(--tint-danger-border); }
+.dark .btn-danger:hover { background: var(--tint-danger-bg-hover); }
 .btn-sm { min-height: 32px; padding: 0.25rem 0.625rem; font-size: 0.78rem; border-radius: var(--radius-sm); }
 .btn[disabled], .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 /* A destructive control must not sit flush against a primary one. */
@@ -227,12 +251,12 @@ body { text-rendering: optimizeLegibility; line-height: 1.5; }
 
 /* --- Badges --------------------------------------------------------------- */
 .badge { line-height: 1.35; letter-spacing: 0.01em; }
-.badge-success { background: var(--tint-success-bg); color: var(--tint-success-fg); border-color: #b7e3cd; }
-.badge-info { background: var(--tint-info-bg); color: var(--tint-info-fg); border-color: #c6d7ff; }
-.badge-warn { background: var(--tint-warn-bg); color: var(--tint-warn-fg); border-color: #f0d9a8; }
-.dark .badge-success { border-color: #1f6a4b; }
-.dark .badge-info { border-color: #2f4a86; }
-.dark .badge-warn { border-color: #6b521c; }
+.badge-success { background: var(--tint-success-bg); color: var(--tint-success-fg); border-color: var(--tint-success-border); }
+.badge-info { background: var(--tint-info-bg); color: var(--tint-info-fg); border-color: var(--tint-info-border); }
+.badge-warn { background: var(--tint-warn-bg); color: var(--tint-warn-fg); border-color: var(--tint-warn-border); }
+.dark .badge-success { border-color: var(--tint-success-border); }
+.dark .badge-info { border-color: var(--tint-info-border); }
+.dark .badge-warn { border-color: var(--tint-warn-border); }
 
 /* --- Forms ---------------------------------------------------------------- */
 .form-input { min-height: 40px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
@@ -310,9 +334,9 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 
 /* --- Messages / flash ------------------------------------------------------ */
 .messages li, .flash { border-left-width: 3px; }
-.messages .success, .messages .info, .flash.success { border-left-color: #10b981; }
-.messages .warning { border-left-color: #f59e0b; }
-.messages .error, .flash.error { border-left-color: #ef4444; }
+.messages .success, .messages .info, .flash.success { border-left-color: var(--tint-success-fg); }
+.messages .warning { border-left-color: var(--tint-warn-fg); }
+.messages .error, .flash.error { border-left-color: var(--tint-danger-fg); }
 
 /* --- Domain components the templates already name ------------------------ */
 .reschedule-kpi { font-variant-numeric: tabular-nums; }
@@ -373,7 +397,7 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .heat-50 { background: color-mix(in srgb, var(--primary-500) 34%, transparent); }
 .heat-75 { background: color-mix(in srgb, var(--primary-500) 58%, transparent); }
 .heat-100 { background: var(--primary-500); }
-.dark .heat-track { background: #2a2b31; }
+.dark .heat-track { background: var(--heat-track); }
 
 /* --- Touch: reach 44px only where the pointer is a finger ----------------- */
 @media (pointer: coarse) {
@@ -410,8 +434,8 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .dark .btn-outline { background: transparent; }
 .dark .card { border-color: var(--border-color); }
 .dark .empty-state { background: rgba(255, 255, 255, 0.02); }
-.dark .detail-row > td { background: #202127; }
-.dark .attention-item.tone-warn { border-left-color: #b7791f; }
+.dark .detail-row > td { background: var(--surface-raised); }
+.dark .attention-item.tone-warn { border-left-color: var(--attention-warn-border); }
 
 /* --- Preferences ---------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
