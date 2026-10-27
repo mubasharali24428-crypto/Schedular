@@ -70,6 +70,7 @@
             {% csrf_token %}<input type="hidden" name="action" value="archive">
             <button class="btn" type="submit">Archive</button>
           </form>
+          <a class="btn btn-secondary" href="{% url 'ui:assistant_export' conversation.pk %}">Export .md</a>
           <form method="post" action="{% url 'ui:assistant_thread' conversation.pk %}" data-confirm="Delete this conversation and its messages?">
             {% csrf_token %}<input type="hidden" name="action" value="delete">
             <button class="btn js-danger" type="submit">Delete</button>

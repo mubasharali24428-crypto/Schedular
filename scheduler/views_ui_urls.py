@@ -9,7 +9,8 @@ from scheduler import views_ui as views
 from scheduler import views_student as student_views
 from scheduler import views_advanced_ai as advanced_ai_views
 from scheduler.views_ui_assistant import (assistant, assistant_cancel,
-                                          assistant_stream, assistant_visual)
+                                          assistant_export, assistant_stream,
+                                          assistant_visual)
 
 app_name = "ui"
 
@@ -18,6 +19,7 @@ urlpatterns = [
     path("assistant/stream/", assistant_stream, name="assistant_stream"),
     path("assistant/cancel/", assistant_cancel, name="assistant_cancel"),
     path("assistant/visual/<str:kind>/", assistant_visual, name="assistant_visual"),
+    path("assistant/<int:pk>/export/", assistant_export, name="assistant_export"),
     path("assistant/<int:pk>/", assistant, name="assistant_thread"),
     path("settings/", views.settings_hub, name="settings"),
     path("settings/profile/", views.settings_profile, name="settings_profile"),

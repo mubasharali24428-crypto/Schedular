@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from ai import providers, visuals
 from ai.proposal_manager import Proposal
-from scheduler import chat_service, services
+from scheduler import chat_service, services, transcript
 from scheduler.models_ai_conversation import Conversation
 from scheduler.models_llm import LLMCredential
 from scheduler.security import _forbidden_response
@@ -201,6 +201,23 @@ def assistant(request, pk=None):
         "proposals": proposal_rows,
         "proposal_sessions": proposal_sessions,
     })
+
+
+def assistant_export(request, pk):
+    """Download a conversation as a Markdown transcript. Owner-scoped."""
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    conversation = get_object_or_404(
+        Conversation.objects.filter(user=request.user), pk=pk)
+    body = transcript.to_markdown(
+        conversation.title,
+        conversation.messages.order_by("timestamp", "pk").values_list("role", "content"))
+    response = HttpResponse(body, content_type="text/markdown; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="conversation-{conversation.pk}.md"')
+    return response
 
 
 def assistant_stream(request):

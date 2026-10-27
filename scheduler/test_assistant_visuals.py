@@ -102,3 +102,16 @@ def test_in_chat_visual_attaches_on_ask(client):
     assert response.context["turn_visual"] is not None
     assert "Room utilisation" in body and "<svg" in body
 
+
+def test_export_conversation_as_markdown(client):
+    admin = User.objects.get(username="vis-admin")
+    conv = Conversation.objects.create(user=admin, title="My Thread")
+    ConversationMessage.objects.create(conversation=conv, role="user", content="Hi there")
+    ConversationMessage.objects.create(conversation=conv, role="assistant", content="Hello back")
+    response = client.get(f"/assistant/{conv.pk}/export/")
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/markdown")
+    assert "attachment" in response["Content-Disposition"]
+    body = response.content.decode()
+    assert "# My Thread" in body and "**You:**" in body and "Hello back" in body
+
