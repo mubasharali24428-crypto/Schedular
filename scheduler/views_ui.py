@@ -184,6 +184,12 @@ def sections_context(semester: str | None = None) -> list:
     return rows
 
 
+# Rooms shown in the dashboard "Room use" panel before it truncates to a
+# "showing top N of M" footer. Chosen to cover a small faculty in full while
+# keeping a large one to the rooms that actually carry load.
+ROOM_USE_LIMIT = 15
+
+
 def dashboard(request):
     from scheduler.models_llm import LLMCredential
     from solver.util import summary as util_summary
@@ -213,6 +219,12 @@ def dashboard(request):
                          f"mean {summary['mean_pct']:.0f}%")
         except Exception:
             heatmap, util_note = [], ""
+    # The heatmap lists every room; cap the panel to the top rooms by
+    # utilisation so a large faculty does not dump a wall of 0.0% rows onto the
+    # first screen. heatmap_total keeps the full count for an honest footer.
+    heatmap_total = len(heatmap)
+    if heatmap_total > ROOM_USE_LIMIT:
+        heatmap = heatmap[:ROOM_USE_LIMIT]
     grid = None
     if saved:
         grid = build_weekgrid(
@@ -315,6 +327,8 @@ def dashboard(request):
         "label": label or "draft",
         "grid": grid,
         "heatmap": heatmap,
+        "heatmap_total": heatmap_total,
+        "heatmap_limit": ROOM_USE_LIMIT,
         "util_note": util_note,
         "waste": (services.capacity_waste_report(
             version, session_codes={s.code for s in sessions}) if version else {}),

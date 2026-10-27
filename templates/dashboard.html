@@ -124,6 +124,9 @@
     </div>
     {% endfor %}
   </div>
+  {% if heatmap_total > heatmap|length %}
+  <p class="text-sm text-gray-500 heat-more">showing top {{ heatmap|length }} of {{ heatmap_total }} rooms by use</p>
+  {% endif %}
 </div>
 {% endif %}
 

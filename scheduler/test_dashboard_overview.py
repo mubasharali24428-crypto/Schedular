@@ -80,6 +80,37 @@ def test_newer_draft_is_flagged(admin_client):
         item["title"] for item in response.context["attention"]]
 
 
+def test_room_use_panel_caps_a_long_list(admin_client):
+    """The heatmap lists every room; a big faculty must not dump 90 rows of
+    0.0% onto the first screen. Cap the list to the top rooms by utilisation
+    and surface the full count so the truncation is honest."""
+    client, _ = admin_client
+    Room.objects.bulk_create([Room(code=f"R{i:02d}", capacity=40, type="theory")
+                              for i in range(20)])
+    version = TimetableVersion.objects.create(semester="F24", department="CSE")
+    for i in range(20):
+        Session.objects.create(code=f"CS-{i:03d}", course=f"Course {i}",
+                               duration_min=60, combined_strength=20,
+                               section_ids=["S-1"], dept="CSE")
+        Assignment.objects.create(version=version, session_id=f"CS-{i:03d}",
+                                  room_id=f"R{i:02d}", day=i % 5,
+                                  start="09:00", end="10:00")
+    version.state = "published"          # publish only after the rows exist (D2)
+    version.save(update_fields=["state"])
+    response = client.get("/")
+    assert response.context["heatmap_total"] == 20
+    assert len(response.context["heatmap"]) == 15
+    assert "showing top 15 of 20" in response.content.decode()
+
+
+def test_room_use_panel_notes_nothing_when_under_the_cap(admin_client):
+    client, _ = admin_client
+    week("CSE", code="CS-201", course="Algorithms", day=0)
+    response = client.get("/")
+    assert response.context["heatmap_total"] == len(response.context["heatmap"])
+    assert "showing top" not in response.content.decode()
+
+
 def test_today_panel_stays_department_scoped():
     today = timezone.localdate().weekday()
     week("OWN", code="OWN-1", course="Own course", day=today)
