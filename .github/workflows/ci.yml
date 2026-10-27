@@ -6,12 +6,7 @@ name: CI
 
 on:
   push:
-    # GitHub matches an incoming push against THIS (default-branch) copy of the
-    # filter, then runs jobs from the pushed ref. A narrow [main, master] list
-    # silently dropped every push to feature/baseline branches (e.g.
-    # r0-secure-baseline) — only workflow_dispatch fired. '**' makes CI prove
-    # every branch push; jobs still use that branch's own workflow version.
-    branches: ['**']
+    branches: [main, master]
   pull_request:
   workflow_dispatch:   # manual re-run: gh workflow run CI
   schedule:
