@@ -826,6 +826,12 @@ def requests_page(request):
                                              "can_write": _can_write(request)})
 
 
+def _requests_grid(request):
+    """The queue fragment both single and bulk decisions swap back in."""
+    return render(request, "partials/requests_grid.html",
+                  {"requests": _visible_requests(request), "can_write": _can_write(request)})
+
+
 def request_decide(request, pk: int, status: str):
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
@@ -841,8 +847,62 @@ def request_decide(request, pk: int, status: str):
     except services.NotVisible:
         return _hidden_change_request(request, pk)
     messages.success(request, f"Request {change.pk} {status}.")
-    return render(request, "partials/requests_grid.html",
-                  {"requests": _visible_requests(request), "can_write": _can_write(request)})
+    return _requests_grid(request)
+
+
+BULK_DECIDE_MAX = 100  # one POST, one audit burst; larger queues arrive in batches
+
+
+def request_bulk_decide(request):
+    """Approve or reject several pending requests in one queue round-trip.
+
+    Every id goes through `services.decide_change_request`, so visibility,
+    write-role, audit and notification rules are exactly the single-row ones.
+    Rows the caller cannot see, and rows already decided, are skipped instead of
+    aborting the batch — a stale page (someone decided one of these rows in
+    another tab) should not cost the admin the rest of the selection.
+    """
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST", "DELETE"])
+    if not _can_write(request):
+        return _forbidden_response(request)
+    decision = (request.POST.get("decision") or "").strip()
+    if decision not in ("approved", "rejected"):
+        messages.error(request, "Choose approve or reject.")
+        return _requests_grid(request)
+    raw_ids = request.POST.getlist("ids")
+    if not raw_ids:
+        messages.error(request, "Select at least one request first.")
+        return _requests_grid(request)
+    decided = skipped = 0
+    seen = set()
+    for raw in raw_ids[:BULK_DECIDE_MAX]:
+        try:
+            pk = int(raw)
+        except (TypeError, ValueError):
+            skipped += 1
+            continue
+        if pk in seen:
+            continue
+        seen.add(pk)
+        change = services.visible_change_request(getattr(request, "user", None), pk)
+        if change is None or change.status != "pending":
+            skipped += 1
+            continue
+        try:
+            services.decide_change_request(getattr(request, "user", None), pk, decision)
+        except services.NotVisible:
+            skipped += 1
+            continue
+        decided += 1
+    skipped += max(0, len(raw_ids) - BULK_DECIDE_MAX)
+    if decided:
+        note = f" {skipped} skipped." if skipped else ""
+        messages.success(request, f"{decided} request(s) {decision}.{note}")
+    else:
+        messages.error(request, "Nothing to decide — the selected requests were "
+                                "already handled or are not visible to you.")
+    return _requests_grid(request)
 
 
 def publish_page(request):

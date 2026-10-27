@@ -31,6 +31,9 @@
       <nav class="sidebar-nav" aria-label="Main navigation">
         {% if can_write %}<a class="nav-link new-chat{% if request.resolver_match.url_name == 'assistant' or request.resolver_match.url_name == 'assistant_thread' %} active{% endif %}" href="{% url 'ui:assistant' %}"><span aria-hidden="true">＋</span> Ask assistant</a>{% endif %}
         <label class="nav-search"><span class="sr-only">Find a page</span><input type="search" id="nav-search" placeholder="Find a page…" autocomplete="off"></label>
+        <button type="button" class="nav-link js-cmd-open" aria-haspopup="dialog" aria-controls="cmd-palette">
+          <span class="nav-ico" aria-hidden="true">⌘</span>Jump to…<kbd class="cmd-kbd">⌘K</kbd>
+        </button>
         <div class="nav-group-label">Overview</div>
         <a class="nav-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="nav-ico">{% include "partials/icon.html" with name="dashboard" %}</span>Dashboard</a>
         <div class="nav-group-label">Resources</div>
@@ -100,10 +103,30 @@
     </aside>
     <div class="mobile-overlay" id="sidebar-overlay" hidden></div>
 
+    <div class="cmd-backdrop" id="cmd-palette" hidden>
+      <div class="cmd-dialog" role="dialog" aria-modal="true" aria-labelledby="cmd-title">
+        <h2 class="sr-only" id="cmd-title">Jump to a page</h2>
+        <input id="cmd-input" class="cmd-input" type="text" role="combobox" aria-expanded="true"
+               aria-label="Jump to a page"
+               aria-controls="cmd-results" aria-autocomplete="list"
+               placeholder="Jump to a page — type to filter" autocomplete="off">
+        <ul id="cmd-results" class="cmd-results" role="listbox" aria-label="Pages"></ul>
+        <p id="cmd-empty" class="cmd-empty" hidden>No matching pages.</p>
+        <div class="cmd-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>esc</kbd> close</span>
+        </div>
+      </div>
+    </div>
+
     <div class="main-col">
       <header class="mobile-topbar">
         <span class="brand-name-sm">Faculty Scheduler</span>
         <div class="flex items-center gap-2">
+          <button type="button" class="icon-btn js-cmd-open" aria-haspopup="dialog" aria-controls="cmd-palette" aria-label="Jump to a page">
+            {% include "partials/icon.html" with name="search" %}
+          </button>
           {% if user.is_authenticated %}
           <a class="icon-btn" href="{% url 'ui:inbox' %}" title="Inbox — {{ unread_notifications }} unread" aria-label="Inbox, {{ unread_notifications }} unread">
             {% include "partials/icon.html" with name="bell" %}{% if unread_notifications %}<span class="badge badge-mock">{{ unread_notifications }}</span>{% endif %}
@@ -217,6 +240,124 @@
         }
         document.body.addEventListener('htmx:configRequest', function () { pending += 1; paint(); });
         document.body.addEventListener('htmx:afterRequest', function () { pending = Math.max(0, pending - 1); paint(); });
+      })();
+
+      /* ⌘K / Ctrl-K command palette: keyboard jump to any sidebar destination.
+         Items are built from the rendered nav, so role-based hiding already
+         applies — a teacher's palette never offers an admin-only page. */
+      (function () {
+        var dialog = document.getElementById('cmd-palette');
+        if (!dialog) return;
+        var input = document.getElementById('cmd-input');
+        var list = document.getElementById('cmd-results');
+        var empty = document.getElementById('cmd-empty');
+        var all = [], visible = [], active = 0, lastFocus = null;
+
+        function build() {
+          list.innerHTML = '';
+          all = [];
+          document.querySelectorAll('.sidebar-nav a.nav-link').forEach(function (link) {
+            var label = (link.textContent || '').replace(/\s+/g, ' ').trim();
+            var href = link.getAttribute('href');
+            if (!label || !href) return;
+            var li = document.createElement('li');
+            li.id = 'cmd-item-' + all.length;
+            li.className = 'cmd-item';
+            li.setAttribute('role', 'option');
+            li.setAttribute('aria-selected', 'false');
+            li.dataset.href = href;
+            var title = document.createElement('span');
+            title.textContent = label;
+            var hint = document.createElement('span');
+            hint.className = 'cmd-hint';
+            hint.setAttribute('aria-hidden', 'true');
+            hint.textContent = '↵';
+            li.appendChild(title);
+            li.appendChild(hint);
+            li.addEventListener('click', function () { go(href); });
+            list.appendChild(li);
+            all.push({ el: li, label: label.toLowerCase() });
+          });
+        }
+
+        function mark() {
+          /* Clear every row first: a row filtered out mid-keystroke would
+             otherwise keep its stale `.is-active` and the next filter could
+             paint two highlights. */
+          all.forEach(function (item) {
+            item.el.classList.remove('is-active');
+            item.el.setAttribute('aria-selected', 'false');
+          });
+          visible.forEach(function (item, i) {
+            if (i !== active) return;
+            item.el.classList.add('is-active');
+            item.el.setAttribute('aria-selected', 'true');
+          });
+          if (visible[active]) input.setAttribute('aria-activedescendant', visible[active].el.id);
+          else input.removeAttribute('aria-activedescendant');
+        }
+
+        function paint() {
+          var q = input.value.trim().toLowerCase();
+          visible = [];
+          all.forEach(function (item) {
+            var hit = !q || item.label.indexOf(q) !== -1;
+            item.el.hidden = !hit;
+            if (hit) visible.push(item);
+          });
+          active = 0;
+          empty.hidden = visible.length > 0;
+          mark();
+        }
+
+        function go(href) {
+          if (href) window.location.assign(href);
+        }
+
+        function open() {
+          build();
+          lastFocus = document.activeElement;
+          dialog.hidden = false;
+          input.value = '';
+          paint();
+          input.focus();
+        }
+
+        function close() {
+          dialog.hidden = true;
+          if (lastFocus && lastFocus.focus) lastFocus.focus();
+        }
+
+        dialog.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (visible.length) { active = (active + 1) % visible.length; mark(); }
+            return;
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (visible.length) { active = (active - 1 + visible.length) % visible.length; mark(); }
+            return;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            if (visible[active]) go(visible[active].el.dataset.href);
+            return;
+          }
+          if (event.key === 'Tab') { event.preventDefault(); input.focus(); }
+        });
+        input.addEventListener('input', paint);
+        dialog.addEventListener('click', function (event) { if (event.target === dialog) close(); });
+        document.querySelectorAll('.js-cmd-open').forEach(function (btn) {
+          btn.addEventListener('click', open);
+        });
+        document.addEventListener('keydown', function (event) {
+          if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
+            event.preventDefault();
+            if (dialog.hidden) open(); else close();
+          }
+        });
       })();
     })();
   </script>

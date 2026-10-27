@@ -484,3 +484,26 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .nav-link:focus-visib
 .breadcrumbs a { color: var(--text-secondary); text-decoration: none; }
 .breadcrumbs a:hover { color: var(--primary-700); text-decoration: underline; }
 .breadcrumbs [aria-current] { color: var(--text-primary); font-weight: 500; }
+
+/* --- Request queue: bulk triage ------------------------------------------- */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
+.bulk-check-col { width: 2rem; text-align: center; }
+.bulk-check-col input { accent-color: var(--primary-600); width: 1rem; height: 1rem; cursor: pointer; }
+
+/* --- Command palette (⌘K) -------------------------------------------------- */
+.cmd-kbd { margin-left: auto; font-size: 0.7rem; color: var(--text-muted); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0 0.3rem; line-height: 1.5; }
+.cmd-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 1rem 1rem; background: rgba(15, 23, 42, 0.45); }
+.cmd-backdrop[hidden] { display: none; }
+.cmd-dialog { width: min(34rem, 100%); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28); overflow: hidden; }
+.cmd-input { width: 100%; border: 0; border-bottom: 1px solid var(--border-color); padding: 0.9rem 1rem; font-size: 1rem; background: transparent; color: var(--text-primary); }
+.cmd-input:focus-visible { outline: 2px solid var(--primary-500); outline-offset: -2px; }
+.cmd-results { list-style: none; margin: 0; padding: 0.35rem; max-height: 45vh; overflow-y: auto; }
+.cmd-item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.7rem; border-radius: var(--radius-sm); cursor: pointer; font-size: 0.9rem; color: var(--text-primary); }
+.cmd-item[hidden] { display: none; }
+.cmd-item.is-active { background: var(--primary-50); color: var(--primary-700); }
+.cmd-hint { font-size: 0.75rem; color: var(--text-muted); }
+.cmd-empty { margin: 0; padding: 0.9rem 1rem; font-size: 0.85rem; color: var(--text-muted); }
+.cmd-foot { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0.5rem 0.9rem; border-top: 1px solid var(--border-color); background: var(--bg-secondary); font-size: 0.72rem; color: var(--text-muted); }
+.cmd-foot kbd { border: 1px solid var(--border-color); border-radius: 4px; padding: 0 0.25rem; font-size: 0.7rem; }
+.dark .cmd-backdrop { background: rgba(2, 6, 23, 0.62); }
+button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; font-family: inherit; text-align: left; }
