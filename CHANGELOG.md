@@ -35,11 +35,15 @@ claims did not survive. Each fix is test-first and its own commit.
 - Room pickers on `/exams/` and `/schedule/edit/` got the searchable datalist the session
   pickers already had (four fields, one option list per page). Safe because both write paths
   already refuse an unknown room code — pinned, including that the refusal names the code.
-- `scripts/test_fast.sh`, `scripts/quickstart.sh` and `scripts/deploy.sh` resolve their interpreter
-  (`SCHED_PYTHON` → repo venv → `python` → a `python3` that can import Django) instead of
-  assuming `python`. On a box with a Django-less `python3` the gate used to die on
-  `No module named pytest`; it now names the override. The 300 s hang guard and the `not slow`
-  selection are pinned as still present.
+- `scripts/test_fast.sh`, `scripts/quickstart.sh` and `scripts/deploy.sh` resolve their
+  interpreter instead of assuming `python`: `SCHED_PYTHON` verbatim, else a repo venv, else the
+  first `python` / `python3` / `python3.1x` on PATH that can actually import Django. On a box
+  with a Django-less `python3` the gate used to die on `No module named pytest`; it now names
+  the override. The 300 s hang guard and the `not slow` selection are pinned as still present.
+  The first version of this fix trusted a bare `python` without probing it, and the push proved
+  that wrong: GitHub's ubuntu image ships `/bin/python` with no packages, so CI picked exactly
+  the interpreter the resolver exists to avoid (run `41085644142`). Every candidate is probed
+  now, `python` included, with that scenario pinned as a test.
 
 Named verify: the fast gate through `scripts/test_fast.sh` returned **2,098 passed, 10 skipped,
 100 deselected in 194.88s, exit 0**; a second full run reported 2,094 passed / 14 skipped — the

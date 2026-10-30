@@ -111,7 +111,10 @@
     the H-1 module). Room pickers on `/exams/` + `/schedule/edit/` are searchable datalists
     (`partials/room_picker.html` + one `room_datalist.html` per page). `scripts/test_fast.sh`,
     `scripts/quickstart.sh`, `scripts/deploy.sh` resolve an interpreter (`SCHED_PYTHON` override) instead of
-    assuming `python` — `scripts/sched_python.sh`.
+    assuming `python` — `scripts/sched_python.sh`. The first version trusted a bare `python`
+    unprobed and CI run `41085644142` refuted it on the spot: ubuntu ships `/bin/python` with no
+    packages, so the push run failed on exactly the interpreter the resolver was meant to skip.
+    Every candidate is probed now; the runner's case is pinned in `test_python_resolution.py`.
   - `/audit/` chain cost was MEASURED at 40 ms/6,672 rows and deliberately left uncached (a
     count+pk keyed cache would hide an in-place edit of an old row). Docs corrected: the
     "poor cost" filing, the CHANGELOG gap for all 22 commits since 2026-10-26, and the stale

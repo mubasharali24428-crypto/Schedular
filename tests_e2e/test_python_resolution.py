@@ -66,10 +66,24 @@ def test_an_explicit_override_is_used_verbatim_without_being_probed(tmp_path):
 
 def test_a_working_python_on_path_is_still_the_one_used(tmp_path):
     """No behaviour change where the old assumption held."""
-    _echo_stub(tmp_path, "python")
+    _django_ok(tmp_path, "python")
     result = _run('. "$HELPER"; sched_resolve_python; "$SCHED_PY" manage.py check',
                   path_dirs=[tmp_path], repo=REPO)
     assert "RAN python manage.py check" in result.stdout
+
+
+def test_a_django_less_python_loses_to_a_python3_that_works(tmp_path):
+    """The CI runner, not a hypothetical: GitHub's ubuntu image ships /bin/python with no
+    packages, so trusting a bare `python` reproduced the exact failure this resolver exists
+    to remove. Every candidate is probed, `python` included."""
+    _stub(tmp_path, "python", body=(
+        'case "$*" in *django*) echo "No module named django" >&2; exit 1;; esac\n'
+        'echo "RAN broken python $*"; exit 0'))
+    _django_ok(tmp_path, "python3")
+    result = _run('. "$HELPER"; sched_resolve_python; echo "CHOSE=$SCHED_PY"; "$SCHED_PY" -m pytest -q',
+                  path_dirs=[tmp_path], repo=REPO)
+    assert "RAN broken python" not in result.stdout
+    assert result.stdout.split("CHOSE=")[1].splitlines()[0].endswith("python3")
 
 
 def test_python3_is_used_when_python_is_absent(tmp_path):
