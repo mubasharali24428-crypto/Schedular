@@ -3,6 +3,74 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-10-30 — checking the project's own claims found four gaps
+
+Started as a status read ("is the project actually green?"), turned into closing what the
+claims did not survive. Each fix is test-first and its own commit.
+
+- **The slow solver matrix had never run in CI.** Both test jobs selected their marker with
+  `${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}`; an empty string is falsy
+  in the Actions expression language, so the fallback always won and all 100 `slow` tests were
+  deselected on every event, including the nightly whose comment promised them. No run in CI
+  history had executed the matrix, goldens, dual-engine or property suites; five test files
+  asserted otherwise in comments. They pass locally (99 passed, 1 flag-skipped, 321 s), and the
+  workflow is now two explicit gated steps plus a boolean `full_suite` dispatch input, because
+  a `schedule` event only ever checks out the default branch (`main`) and cannot prove a
+  feature branch. Five new pins in `tests_e2e/test_ci_workflow.py`; `docs/runbook.md` names the
+  branch command.
+- **A leaked feed link could not be revoked** (the last open item from the 2026-10-26 security
+  audit). `/my/ics/`, `/room/ics/` and `/widget/` authenticate by signed token alone; a copy
+  that escaped stayed live for its full 365-day TTL, and the only lever was rotating
+  `DJANGO_SECRET_KEY`. `FeedRevocation` (migration `0033`, sha256 only) is enforced inside the
+  three resolvers — the only paths a feed token has — with cutoffs at `/settings/feeds/` (paste
+  the URL or the token) and beside the link `/rooms/` shows, each audited as `feed_revoked`.
+  Cutoffs are per token; the next mint for the same room works.
+- **The machine-clean export pin did not cover `export/enhanced.py`**, the module the audit
+  found writing unescaped session ids into HTML (H-1). It now derives its file list from the
+  directory, so a new export module cannot slip past it.
+- **`/audit/` cost was measured, not assumed:** `verify_chain()` re-hashes 6,672 rows in 40 ms
+  on the dev DB (page total ~48 ms), so the filed "poor cost" finding does not hold at this
+  scale and no cache was added — caching the verdict would blind tamper detection for nothing.
+  The 200k ceiling stays. Recorded in `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`.
+- Room pickers on `/exams/` and `/schedule/edit/` got the searchable datalist the session
+  pickers already had (four fields, one option list per page). Safe because both write paths
+  already refuse an unknown room code — pinned, including that the refusal names the code.
+- `scripts/test_fast.sh`, `scripts/quickstart.sh` and `scripts/deploy.sh` resolve their interpreter
+  (`SCHED_PYTHON` → repo venv → `python` → a `python3` that can import Django) instead of
+  assuming `python`. On a box with a Django-less `python3` the gate used to die on
+  `No module named pytest`; it now names the override. The 300 s hang guard and the `not slow`
+  selection are pinned as still present.
+
+Named verify: the fast gate through `scripts/test_fast.sh` returned **2,098 passed, 10 skipped,
+100 deselected in 194.88s, exit 0**; a second full run reported 2,094 passed / 14 skipped — the
+four `test_backup_script` cases skip when no permissive `sqlite3` build can be compiled, so that
+count moves with the environment. The 99 slow tests were run separately (1 flag-skipped);
+`manage.py check`, migration drift, `ruff check .` and `git diff --check` clean.
+
+## 2026-10-27 — assistant answers from real engine data, and a UI/motion pass
+
+Two days of work that had handoffs in `AGENTS.md` but no entry here. Grouped, not itemised:
+
+- **Assistant answers instead of refusing.** `scheduler/engine_bridge.py` turns a question into
+  a real engine call — data digest on every turn, slot/day/range availability, utilisation,
+  capacity, clashes, week grid and a dry-run solve — and the prompt quotes the result rather
+  than the model guessing. Read-only throughout: no timetable write exists on any of these
+  paths. `/assistant/availability/print/` renders the answer as a printable sheet and the
+  chat links to it.
+- **Opt-in visuals.** `ai/visuals` charts the engine's result (never the schedule), streamed
+  live over SSE and persisted so the chart survives a reload.
+- **Client surface:** import drag-and-drop with a machine picker and DOCX/PDF parsing, bulk
+  request triage, a keyboard command palette, audit-log CSV export honouring the active
+  filters, conversation transcript export, an admin system-health page, and a grouped
+  navigation rail.
+- **UI polish + motion layer** (`static/css/ui-polish.css`): timing/elevation tokens, staggered
+  page entrance, pointer-only card hover, an active-rail animation, chart bars that draw in,
+  and one `prefers-reduced-motion` block that zeroes every duration. Verified in Chrome:
+  reduced-motion duration 1e-06 s, bars report `animationName=bar-grow`.
+
+Named verify at the time: fast gate 2,051 passed, 14 skipped, 100 deselected; every branch
+push green on all three CI jobs.
+
 ## 2026-10-26 — running the project against the university dataset found two role holes
 
 The dataset work (`seed_nust_fall2026`) was followed by an actual end-to-end run on a

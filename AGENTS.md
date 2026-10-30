@@ -94,6 +94,43 @@
 
 ## Handoff Notes
 
+- 2026-10-30 (owner-requested gap closure; verified the project's claims instead of trusting
+  them) — cross-lane; the first migration since 0032, no solver or contract change.
+  - **The 100 `slow` tests had never run in CI.** `${{ ... 'schedule' && '' || '-m "not slow"' }}`
+    always took the fallback (`''` is falsy), so every event deselected them, nightly included;
+    five test files' comments claimed otherwise. They pass locally (99 passed, 1 skipped,
+    321 s). Workflow is now one fast step + one full step per job, gated on
+    `schedule || inputs.full_suite == true`; `schedule` only checks out `main`, so proving a
+    branch takes `gh workflow run CI --ref r0-secure-baseline -f full_suite=true`
+    (`docs/runbook.md`). Five pins in `tests_e2e/test_ci_workflow.py`.
+  - **Feed-link revocation closed** (last open security-audit item): `scheduler/models_feed.py`
+    + migration `0033`, sha256-only, enforced inside `teacher_from` / `room_from` / `feed_for`;
+    `/settings/feeds/` and a control beside the `/rooms/` link, audited `feed_revoked`.
+    `scheduler/test_feed_revocation.py` (9) + `tests_e2e/test_feed_revocation_ui.py` (9).
+  - The P62 machine-clean pin now derives from `export/*.py` (it never covered `enhanced.py`,
+    the H-1 module). Room pickers on `/exams/` + `/schedule/edit/` are searchable datalists
+    (`partials/room_picker.html` + one `room_datalist.html` per page). `scripts/test_fast.sh`,
+    `scripts/quickstart.sh`, `scripts/deploy.sh` resolve an interpreter (`SCHED_PYTHON` override) instead of
+    assuming `python` — `scripts/sched_python.sh`.
+  - `/audit/` chain cost was MEASURED at 40 ms/6,672 rows and deliberately left uncached (a
+    count+pk keyed cache would hide an in-place edit of an old row). Docs corrected: the
+    "poor cost" filing, the CHANGELOG gap for all 22 commits since 2026-10-26, and the stale
+    "push trigger does not work" note below.
+  - Named verify: fast gate through the real entrypoint
+    (`SCHED_PYTHON=/Users/user/1/bin/python scripts/test_fast.sh`)
+    **2,098 passed, 10 skipped, 100 deselected in 194.88s, exit 0**; a second full run reported
+    **2,094 passed, 14 skipped** — the four `test_backup_script` cases skip when no permissive
+    `sqlite3` build can be compiled, so that count moves with the environment (pre-existing, not
+    caused here). Slow suite 99 passed / 1 skipped separately. `manage.py check`, migration
+    drift, `ruff check .`, `git diff --check` clean. Commits `f89fa11`, 23eecd8, 81f0955,
+    a577e96, ffcb516 plus the docs commit — local only, **not pushed**, so the CI fix is
+    unproven on a runner until it is.
+  - Next: the remaining owner decisions are unchanged apart from the closed revocation item —
+    a sessionless public student page, an HTML `/metrics/` surface, provenance inside export
+    bytes (P62 needs an A0 sign), per-department publish (needs the fixed-busy-slot proof).
+  - Contract drift: none. Frozen contracts, `solver/`, `export/` bytes and the engine default
+    untouched.
+
 - 2026-10-27 (owner-requested UI polish + motion; frontend-design skill) — frontend/CSS only;
   no markup contract, model, migration or dependency change.
   - Motion layer appended to `static/css/ui-polish.css`: timing/elevation tokens, a staggered
@@ -285,11 +322,16 @@
 - 2026-10-26 (push + CI) — no code change. The four sessions (`7665001`, `1b7714f`, `a0521be`,
   `9b0446b`) are pushed to `r0-secure-baseline`; CI run `40330058419` green on all three jobs
   (SQLite, Postgres, bench) on the pushed head.
-  - **The push trigger does not work and never did.** `b308290` added `r0-secure-baseline` to
+  - **The push trigger does not work and never did.** ~~`b308290` added `r0-secure-baseline` to
     `on.push.branches`, but GitHub evaluates a push trigger from the **default branch's copy**
     of the workflow, and `main` still has `branches: [main, master]`. Proof: the push fired no
     run; the green result came from `gh workflow run CI --ref r0-secure-baseline`. So every
-    "green CI on branch push" claim before today was a hand dispatch, not a trigger.
+    "green CI on branch push" claim before today was a hand dispatch, not a trigger.~~
+    **CORRECTED 2026-10-30:** the claim is false. `gh run list --branch r0-secure-baseline` shows
+    five `event=push` runs on 2026-10-27 (e.g. `40574273792`), all green on SQLite, Postgres and
+    bench — GitHub reads `on.push.branches` from the pushed commit, not from `main`. A branch
+    push does trigger CI. What the 2026-10-27 commits did **not** prove is the slow matrix:
+    that gate was broken for every event until 2026-10-30 (see the latest handoff entry).
   - Options (owner decision): (a) merge the workflow change to `main` so pushes auto-trigger —
     that lands 25+ branch commits on main, not just the yaml; (b) keep dispatching by hand
     (what actually happens today); (c) a `pull_request` from the branch, which the existing

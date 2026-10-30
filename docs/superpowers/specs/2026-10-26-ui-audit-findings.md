@@ -55,8 +55,13 @@ Page sizes and query counts are measured, not inferred.
 - **`windows.html` always stamped "MOCK — EDITABLE"** — **FIXED:** rows now show an
   OFFICIAL/MOCK badge from `is_official`/`source`, and the header counts them
   (`1 official · 1 mock`). Pinned by `tests_e2e/test_live_picker_options.py`.
-- **`/audit/` runs `verify_chain()` over every audit row (6,612) on each page view.**
-  Correct output, poor cost; belongs with the retention job work.
+- **`/audit/` runs `verify_chain()` over every audit row on each page view.** Measured
+  2026-10-30, not assumed: 40 ms for 6,672 rows, with the rest of the page's queries at 8 ms —
+  so the filed "poor cost" does not hold at this scale, and the 200k ceiling
+  (`AUDIT_CHAIN_VERIFY_MAX_ROWS`) already covers the pathological case. **No cache added on
+  purpose:** a verdict cached on (row count, newest pk) would miss an in-place edit of an old
+  row, which is exactly the tampering this check exists to surface. Revisit only when a
+  measured page time crosses the 500 ms latency gate in `docs/audit_roadmap_2026-10-13.md`.
 - Minor — **all FIXED in follow-up 3:** dropped client-side filter state after
   approve/reject, `llm_keys.html` without `.table-scroll`, theory-vs-lab blocks carried by
   colour only (now a `lab` badge + aria-label), `student_timetable.html` "Total Hours"
