@@ -1,0 +1,8 @@
+{# One option list per page, referenced by every room input on it.
+   Kept out of room_picker.html so a page with three room fields ships one
+   90-row datalist instead of three identical ones. #}
+<datalist id="{{ datalist }}">
+  {% for r in rooms %}
+  <option value="{{ r.code }}">{{ r.name|default:r.code }} · {{ r.capacity }} seats{% if r.home_dept %} · {{ r.home_dept }}{% endif %}</option>
+  {% endfor %}
+</datalist>

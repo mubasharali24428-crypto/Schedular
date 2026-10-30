@@ -120,12 +120,7 @@
       </div>
       <div>
         <label class="form-label" for="mtg-room">Room</label>
-        <select id="mtg-room" name="room_code" class="form-input">
-          <option value="">— none (unassigned) —</option>
-          {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
-          {% endfor %}
-        </select>
+        {% include "partials/room_picker.html" with id="mtg-room" name="room_code" datalist="te-room-options" placeholder="— none (unassigned) —" %}
       </div>
       <div>
         <label class="form-label" for="mtg-start">Start</label>
@@ -252,12 +247,7 @@
       </div>
       <div>
         <label class="form-label" for="exc-new-room">New room (moved)</label>
-        <select id="exc-new-room" name="new_room_code" class="form-input">
-          <option value="">—</option>
-          {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
-          {% endfor %}
-        </select>
+        {% include "partials/room_picker.html" with id="exc-new-room" name="new_room_code" datalist="te-room-options" placeholder="— unchanged —" %}
       </div>
       <div class="col-span-2">
         <label class="form-label" for="exc-reason">Reason</label>
@@ -338,12 +328,7 @@
       </div>
       <div>
         <label class="form-label" for="evt-room">Room (optional)</label>
-        <select id="evt-room" name="room_code" class="form-input">
-          <option value="">—</option>
-          {% for r in rooms %}
-          <option value="{{ r.code }}">{{ r.code }}{% if r.name and r.name != r.code %} — {{ r.name }}{% endif %}</option>
-          {% endfor %}
-        </select>
+        {% include "partials/room_picker.html" with id="evt-room" name="room_code" datalist="te-room-options" placeholder="— none —" %}
       </div>
       <div>
         <label class="form-label" for="evt-start">Start time (optional)</label>
@@ -362,6 +347,10 @@
   </form>
   {% endif %}
 </div>
+
+{% include "partials/room_datalist.html" with datalist="te-room-options" %}
+<p class="settings-hint">Room fields are searchable: type a code or a name. A code that does not
+  exist is refused when you save, it is never quietly dropped.</p>
 
 {% endif %}
 {% endblock %}

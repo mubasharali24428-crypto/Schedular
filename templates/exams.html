@@ -32,9 +32,7 @@
              hx-target="#ex-session-options" hx-swap="innerHTML">
       <datalist id="ex-session-options"></datalist></div>
     <div><label class="form-label" for="ex-room">Room</label>
-      <select id="ex-room" class="form-input" name="room" required>
-        {% for r in rooms %}<option value="{{ r.code }}">{{ r.code }} ({{ r.capacity }})</option>{% endfor %}
-      </select></div>
+      {% include "partials/room_picker.html" with id="ex-room" name="room" datalist="ex-room-options" required=True %}</div>
     <div><label class="form-label" for="ex-day">Day</label>
       <select id="ex-day" class="form-input" name="day" required>
         <option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option>
@@ -48,6 +46,7 @@
       <input id="ex-inv" class="form-input" name="invigilator" placeholder="(defaults to the teacher)"></div>
     <button class="btn btn-primary" type="submit">Seat exam</button>
   </form>
+  {% include "partials/room_datalist.html" with datalist="ex-room-options" %}
 </div>
 {% endif %}
 

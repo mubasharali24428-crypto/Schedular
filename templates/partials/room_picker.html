@@ -1,0 +1,9 @@
+{# A searchable room field: type three characters instead of scrolling the list.
+   The room *code* is what posts (name unchanged), and the server still refuses a
+   code that does not exist — `services.create_meeting` and the exam path both
+   resolve it against Room, which is what makes free text safe here.
+   Expects: id, name, datalist, optional placeholder / required / selected. #}
+<input id="{{ id }}" name="{{ name }}" class="form-input" list="{{ datalist }}"
+       {% if required %}required{% endif %} autocomplete="off"
+       placeholder="{{ placeholder|default:'Type a room code…' }}"
+       value="{{ selected|default:'' }}">
