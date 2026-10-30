@@ -126,6 +126,7 @@ from .models_import import ImportBatch, ImportTemplate  # noqa: E402,F401
 from .models_power import TeacherAvailability, TeacherSkill  # noqa: E402,F401
 from .models_surface import Blackout, ExamSitting  # noqa: E402,F401
 from .models_token import ApiToken  # noqa: E402,F401
+from .models_feed import FeedRevocation  # noqa: E402,F401
 
 # Proposal is declared app_label="scheduler" but lives in the ai package (its
 # tool-proposal lane). Without this import it registers only when ai code is

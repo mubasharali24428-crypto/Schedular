@@ -3,6 +3,11 @@
 Signed, not encrypted: the teacher name stays readable inside the token;
 the TimestampSigner signature is what stops forgery. The thin subscribed
 view + route land via the A0 snippet in this session's report.
+
+Because a token is signature-only it carries no state, so forgery was stopped
+but revocation did not exist: a leaked link stayed live for its whole TTL. Both
+resolvers here now consult `models_feed.is_revoked` (see that module), which is
+how `/my/ics/` and `/room/ics/` can be cut off without rotating `SECRET_KEY`.
 """
 from django.conf import settings
 from django.core.signing import BadSignature, TimestampSigner
@@ -20,13 +25,25 @@ def _signer() -> TimestampSigner:
     return TimestampSigner(salt=SALT)
 
 
+def _blocked(token) -> bool:
+    """Has this exact link been cut off? Imported lazily for the same reason
+    `widget_tokens._rows` is: keep this module importable without app models loaded.
+
+    Enforced here, not in the views — `teacher_from`/`room_from` are the only way a
+    feed token resolves, so no consumer can forget the check.
+    """
+    from scheduler.models_feed import is_revoked
+
+    return is_revoked(token)
+
+
 def token_for(teacher: str) -> str:
     """Sign ``teacher:<name>`` (name stripped to match the P44 row filter)."""
     return _signer().sign(f"{_PREFIX}{(teacher or '').strip()}")
 
 
 def teacher_from(token, max_age=None) -> str | None:
-    """Unsign; bad/expired/blank/malformed token -> None (never raises)."""
+    """Unsign; bad/expired/blank/malformed/**revoked** token -> None (never raises)."""
     if not token or not isinstance(token, str):
         return None
     if max_age is None:
@@ -35,7 +52,9 @@ def teacher_from(token, max_age=None) -> str | None:
         value = _signer().unsign(token, max_age=max_age)
     except BadSignature:
         return None
-    return value[len(_PREFIX):] if value.startswith(_PREFIX) else None
+    if not value.startswith(_PREFIX) or _blocked(token):
+        return None
+    return value[len(_PREFIX):]
 
 
 def subscribe_url(request, teacher: str) -> str:
@@ -49,7 +68,7 @@ def room_token_for(room: str) -> str:
 
 
 def room_from(token, max_age=None) -> str | None:
-    """Unsign a room token; bad/expired/blank/malformed -> None (never raises)."""
+    """Unsign a room token; bad/expired/blank/malformed/**revoked** -> None (never raises)."""
     if not token or not isinstance(token, str):
         return None
     if max_age is None:
@@ -58,4 +77,6 @@ def room_from(token, max_age=None) -> str | None:
         value = TimestampSigner(salt=SALT_ROOM).unsign(token, max_age=max_age)
     except BadSignature:
         return None
-    return value[len(_PREFIX_ROOM):] if value.startswith(_PREFIX_ROOM) else None
+    if not value.startswith(_PREFIX_ROOM) or _blocked(token):
+        return None
+    return value[len(_PREFIX_ROOM):]

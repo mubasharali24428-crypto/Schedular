@@ -2440,6 +2440,41 @@ def revoke_api_token(actor, pk):
     return row
 
 
+def revoke_feed_link(actor, pasted, *, room=None, reason: str = ""):
+    """Cut one leaked feed link off — the `/my/ics/`, `/room/ics/` and `/widget/` tokens.
+
+    `pasted` is whatever the operator copied: the bare token or the whole browser-bar
+    URL. `models_feed` stores only its sha256, so this table cannot hand out live links.
+
+    Authority mirrors what the credential is worth. A room link is that room's timetable,
+    so an HOD may cut their own department's (H-2's `_require_dept_scope`, which answers
+    the same 404 as any other hidden row) — but only for the room the form was posted to:
+    `room` pins that claim, or a writer could revoke another department's link by pasting
+    it into their own room's form. A teacher or widget link names a person, not a
+    department, and has nothing to scope by, so only a superuser cuts those off, as with
+    API tokens.
+    """
+    from scheduler.models_feed import describe, extract_token, revoke
+
+    token = extract_token(pasted or "")
+    found = describe(token)
+    if found is None:
+        raise DomainError(["That is not a recognised feed token or feed URL."])
+    kind, subject = found
+    is_admin = bool(getattr(actor, "is_superuser", False))
+    if kind == "room":
+        target = room if room is not None else Room.objects.filter(code=subject).first()
+        if target is None or target.code != subject:
+            raise DomainError([f"no room {subject!r} to revoke a feed link for"])
+        if not is_admin:
+            _require_dept_scope(actor, target)
+    elif not is_admin:
+        raise DomainError(["Only a superuser can revoke a teacher or widget feed link."])
+    row = revoke(token, kind=kind, subject=subject, by_user=actor, reason=reason)
+    audit("feed_revoked", "FeedRevocation", row.pk, f"{kind} feed for {subject} cut off")
+    return row
+
+
 # --- settings: own profile + account administration ---------------------------
 
 def update_own_profile(user, *, name: str, email: str):

@@ -97,9 +97,16 @@ On a fresh throwaway DB (`/tmp/e2e-nust.sqlite3`, deleted and rebuilt by the scr
 
 ## Open — owner decisions only
 
-- **M-1 residual:** the token is still a 365-day credential with no revocation list
-  (`ics_tokens.TTL_SECONDS`). Rotation means changing `SECRET_KEY`, which logs everyone out.
-  A per-room revoke list is a model change.
+- **M-1 residual — CLOSED 2026-10-30:** the token was a 365-day credential with no
+  revocation list, and rotation meant changing `SECRET_KEY`, which logs everyone out.
+  `scheduler/models_feed.py` adds `FeedRevocation` (sha256 of the token only, `unique`,
+  attributable, never deleted) and `is_revoked` is enforced inside `ics_tokens.teacher_from`,
+  `ics_tokens.room_from` and `widget_tokens.feed_for` — the only three ways a feed token
+  resolves, so no consumer can forget it. Operators cut a link at `/settings/feeds/` (paste
+  the leaked URL or the bare token) or beside the link in `/rooms/`; each cutoff audits
+  `feed_revoked`. Cutoffs are per-token, not per-subject, because `TimestampSigner` stamps to
+  the second: the room's next mint works, and a same-second re-mint is the same string and
+  stays blocked. Tests: `scheduler/test_feed_revocation.py`, `tests_e2e/test_feed_revocation_ui.py`.
 - **L-10 residual:** a truly sessionless student page (the widget JSON feed is the only
   sessionless surface today).
 - **L-3 residual:** machine consumers of the enhanced CSV see the `'` prefix on a
@@ -108,5 +115,7 @@ On a fresh throwaway DB (`/tmp/e2e-nust.sqlite3`, deleted and rebuilt by the scr
 ## Deliberately untouched
 
 Solver and engine choice (heuristic default; ISSUE-9 trigger unfired), the frozen contracts,
-`export/build.py` machine bytes, models and migrations (none added), and the human-gated
-pilot items (real department data, official timings, host `.env`, ERP target).
+`export/build.py` machine bytes, and the human-gated pilot items (real department data,
+official timings, host `.env`, ERP target). Models and migrations stayed untouched until the
+M-1 residual above was closed — that one required a table (`0033_feedrevocation`), and nothing
+else did.

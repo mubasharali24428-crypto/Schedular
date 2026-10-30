@@ -80,6 +80,7 @@
     <p class="settings-hint">Publish webhooks are HMAC-signed and retried from a durable outbox. API tokens are read-scoped and minted here or with <code>manage.py api_token</code>.</p>
     <div class="settings-actions">
       <a class="btn" href="{% url 'ui:settings_tokens' %}">API tokens</a>
+      <a class="btn" href="{% url 'ui:settings_feeds' %}">Feed links</a>
       <a class="btn" href="{% url 'ui:settings_webhooks' %}">Webhooks</a>
       <a class="btn" href="{% url 'ui:settings_health' %}">System health</a>
       <a class="btn" href="{% url 'ui:export' %}">Exports &amp; feeds</a>

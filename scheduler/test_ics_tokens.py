@@ -1,11 +1,18 @@
-"""P51 (A1) — signed per-teacher ICS tokens: round-trip, forgery, expiry, shape."""
+"""P51 (A1) — signed per-teacher ICS tokens: round-trip, forgery, expiry, shape.
+
+`teacher_from`/`room_from` resolve a *credential*, so since `models_feed` they also
+consult the revocation table: a successful round-trip needs the `django_db` gate.
+The forgery and wrong-salt cases still return on `BadSignature` before any query.
+"""
 
 
+import pytest
 from django.core.signing import TimestampSigner
 
 from scheduler import ics_tokens
 
 
+@pytest.mark.django_db
 def test_round_trip():
     assert ics_tokens.teacher_from(ics_tokens.token_for("t-cse-1")) == "t-cse-1"
 

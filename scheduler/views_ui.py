@@ -580,7 +580,8 @@ def rooms_partial(request):
         from scheduler.ics_tokens import room_token_for
 
         for room in rooms:
-            room.ics_url = f"/room/ics/{room_token_for(room.code)}/"
+            room.ics_token = room_token_for(room.code)
+            room.ics_url = f"/room/ics/{room.ics_token}/"
     return render(request, "partials/rooms_table.html", {
         "rooms": rooms, "can_write": can_write})
 
@@ -594,6 +595,38 @@ def room_delete(request, pk: int):
     except services.NotFound as exc:
         raise Http404(str(exc)) from None
     return render(request, "partials/rooms_rows.html", {"rooms": _room_rows(), "can_write": _can_write(request)})
+
+
+@require_write_role(refusal="html")  # M-1 showed this link to writers only; this is its other half
+def room_ics_revoke(request, pk: int):
+    """Take one room's displayed ICS link down. POST-only.
+
+    The link in `/rooms/` is a 365-day bearer credential for that room's timetable.
+    M-1 (2026-10-26) restricted who could *see* it; nothing could revoke a copy that
+    had already escaped onto a wall display, and the only lever was rotating
+    `DJANGO_SECRET_KEY`. This cuts that one link; the room's next mint still works,
+    because the cutoff is keyed on the token, not the room (see `models_feed`).
+    """
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    room = Room.objects.filter(pk=pk).first()
+    if room is None:
+        raise Http404("no such room")
+    try:
+        row = services.revoke_feed_link(
+            request.user, request.POST.get("token", ""), room=room,
+            reason=request.POST.get("reason", ""))
+        messages.success(request,
+                         f"Feed link for room {row.subject} is cut off. Reload the display to get a new one.")
+    except services.NotFound:
+        raise Http404("no such room") from None
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Feed link not revoked — {error}")
+    # Table-only rows partial, like the other room writes: the control swaps
+    # #rooms-grid's innerHTML, and the flash rides in as OOB.
+    return render(request, "partials/rooms_rows.html",
+                  {"rooms": _room_rows(), "can_write": _can_write(request)})
 
 
 @require_write_role(refusal="html")  # add-a-section posts here
@@ -3139,6 +3172,39 @@ def settings_tokens(request):
         "scopes": ALL_SCOPES,
         "new_token": new_token,
     })
+
+
+def settings_feeds(request):
+    """Feed-link registry: cut off a leaked `/my/ics/`, `/room/ics/` or `/widget/` link.
+
+    Same posture as `/settings/tokens/` — these are credentials, so the page is
+    admin-gated and a cutoff is audited. What an operator brings here is the thing that
+    leaked: a browser-bar URL or the token inside it. `services.revoke_feed_link`
+    recognises both and stores only the sha256 (`models_feed`), so this page can never
+    re-issue a live link from its own history.
+    """
+    if not getattr(request.user, "is_authenticated", False):
+        return redirect("login")
+    if role_of(request.user) != "admin":
+        return _forbidden_response(request)
+    from scheduler.models_feed import FeedRevocation
+
+    if request.method == "POST":
+        if request.POST.get("action") == "revoke":
+            try:
+                row = services.revoke_feed_link(
+                    request.user, request.POST.get("token", ""),
+                    reason=request.POST.get("reason", ""))
+                messages.success(request,
+                                 f"Feed link for {row.kind} {row.subject!r} is cut off.")
+            except services.DomainError as exc:
+                for error in exc.errors:
+                    messages.error(request, error)
+            return redirect("ui:settings_feeds")
+        messages.error(request, "Unknown action.")
+        return redirect("ui:settings_feeds")
+    rows = list(FeedRevocation.objects.order_by("-created_at")[:50])
+    return render(request, "settings_feeds.html", {"rows": rows})
 
 
 # --- Phase 2 (2.1): the in-app inbox -----------------------------------------

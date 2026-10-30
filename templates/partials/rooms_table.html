@@ -32,6 +32,15 @@
       <td>{{ r.n_windows|default:r.window_rows.count }}</td>
       <td>
         {% if r.ics_url %}<a class="link-btn text-xs" href="{{ r.ics_url }}" aria-label="Calendar feed for room {{ r.code }}">ICS</a>{% else %}—{% endif %}
+        {% if r.ics_token %}
+        <form class="inline" hx-post="{% url 'ui:room_ics_revoke' r.id %}"
+              hx-target="#rooms-grid" hx-swap="innerHTML"
+              hx-confirm="Cut off room {{ r.code }}'s current ICS link? Every calendar already pointing at it stops resolving.">
+          <input type="hidden" name="token" value="{{ r.ics_token }}">
+          <button class="text-red-600 text-sm hover:underline" type="submit"
+                  aria-label="Revoke the calendar feed link for room {{ r.code }}">Revoke link</button>
+        </form>
+        {% endif %}
       </td>
       <td>
         {% if can_write %}

@@ -28,7 +28,11 @@ def student_token(roll_number: str) -> str:
 
 
 def feed_for(token, max_age=None) -> dict | None:
-    """Resolve a widget token into the feed payload, or None (never raises)."""
+    """Resolve a widget token into the feed payload, or None (never raises).
+
+    A revoked link resolves to None like a forged one — see `models_feed`. The check
+    sits here because this is the only path that turns a widget token into data.
+    """
     if not token or not isinstance(token, str):
         return None
     if max_age is None:
@@ -39,6 +43,10 @@ def feed_for(token, max_age=None) -> dict | None:
         return None
     kind, _, key = value.partition(":")
     if kind not in ("teacher", "student") or not key:
+        return None
+    from scheduler.models_feed import is_revoked
+
+    if is_revoked(token):
         return None
     rows, label = _rows(kind, key)
     return {"kind": kind, "key": key, "version": label,
