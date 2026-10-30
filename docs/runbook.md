@@ -53,8 +53,9 @@ is 10 s) and a bare-metal unit waits `TimeoutStopSec` — set it ≥ 630 or the 
 ## Verify
 
 - Locally, the fast gate (excludes the 100 `slow` solver tests, ~3 min):
-  `scripts/test_fast.sh`. Interpreter resolution: `PYTHON=/path/to/python scripts/test_fast.sh`
-  when `python` is not on PATH.
+  `scripts/test_fast.sh`. The interpreter is resolved, not assumed
+  (`scripts/sched_python.sh`); when `python` is not the one with Django installed:
+  `SCHED_PYTHON=/path/to/python scripts/test_fast.sh`.
 - Everything, including the slow matrix (matrix expansion, dual-engine, goldens,
   properties, profiling — ~9 min):
   `gh workflow run CI --ref <branch> -f full_suite=true`

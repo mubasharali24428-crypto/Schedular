@@ -241,9 +241,15 @@ def test_smoke_checks_the_commit_the_process_reports(served, expected_ok):
 # --- deployment preflight: --check mode is read-only; env vars reach prod settings -----------
 
 def _stub_repo(tmp_path, env_lines, python_body="exit 0"):
-    """deploy.sh in a throwaway repo with a stub `python` first on PATH."""
+    """deploy.sh in a throwaway repo with a stub `python` first on PATH.
+
+    `sched_python.sh` is copied too: since 2026-10-30 deploy.sh sources it to resolve the
+    interpreter instead of assuming a bare `python`, so an incomplete copy of `scripts/`
+    is exactly what its own guard refuses.
+    """
     (tmp_path / "scripts").mkdir()
     shutil.copy(DEPLOY, tmp_path / "scripts" / "deploy.sh")
+    shutil.copy(DEPLOY.parent / "sched_python.sh", tmp_path / "scripts" / "sched_python.sh")
     (tmp_path / ".env").write_text("\n".join(env_lines) + "\n")
     bindir = tmp_path / "bin"
     bindir.mkdir()

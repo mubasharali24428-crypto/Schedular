@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Fast verification gate: excludes the 100 `slow` solver matrix/determinism tests.
 # Measured ~2.5 min on the dev box; the 300s watchdog turns a hang into exit 124.
-# The full suite (slow included) is the nightly CI job and takes ~8 min.
+# The full suite (slow included) runs in CI on the nightly or a `full_suite=true`
+# dispatch — see docs/runbook.md. The interpreter is resolved, not assumed:
+# SCHED_PYTHON=/path/to/python overrides it (scripts/sched_python.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/sched_python.sh
+sched_resolve_python
 
-python3 - <<'PY'
+"$SCHED_PY" - <<'PY'
 import subprocess
 import sys
 

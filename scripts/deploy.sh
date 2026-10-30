@@ -35,8 +35,14 @@ esac
 # (e.g. APP_RESTART_CMD="sudo systemctl restart scheduler"). Without it the smoke below would
 # probe the OLD process and pass.
 [ -n "${APP_RESTART_CMD:-}" ] || { echo "FAIL: APP_RESTART_CMD is not set (the command that restarts the app, see docs/runbook.md)"; exit 1; }
-command -v python >/dev/null 2>&1 || { echo "FAIL: python not found"; exit 1; }
-python -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
+# The interpreter is resolved rather than assumed: `python` is trusted when present (as
+# it always was here), otherwise a repo venv or a python3 that can import Django. Either
+# way this script never runs manage.py on an interpreter that cannot import it.
+SCHED_PY_HELPER="$(dirname "$0")/sched_python.sh"
+[ -f "$SCHED_PY_HELPER" ] || { echo "FAIL: scripts/sched_python.sh is missing (incomplete checkout)"; exit 1; }
+. "$SCHED_PY_HELPER"
+sched_resolve_python || { echo "FAIL: no Python with Django (set SCHED_PYTHON=/path/to/python)"; exit 1; }
+"$SCHED_PY" -c "import django" >/dev/null 2>&1 || { echo "FAIL: django not installed (pip install -r requirements.txt)"; exit 1; }
 echo "== preflight: deployability =="
 # Read-only deep checks; every failure names its category:
 #   (config) = a value only the operator can supply, (repo) = the checkout,
@@ -47,13 +53,13 @@ if [ "${#DJANGO_SECRET_KEY}" -lt 32 ]; then
   exit 1
 fi
 echo "PASS: DJANGO_SECRET_KEY (>=32 chars)"
-if ! CHECK_OUT="$(python manage.py check 2>&1)"; then
+if ! CHECK_OUT="$("$SCHED_PY" manage.py check 2>&1)"; then
   echo "$CHECK_OUT"
   echo "FAIL (config): 'manage.py check' failed under the deploy environment"
   exit 1
 fi
 echo "PASS: manage.py check"
-if ! DRIFT_OUT="$(python manage.py makemigrations --check --dry-run 2>&1)"; then
+if ! DRIFT_OUT="$("$SCHED_PY" manage.py makemigrations --check --dry-run 2>&1)"; then
   echo "$DRIFT_OUT"
   echo "FAIL (repo): model changes without migrations (see above) — commit the migration first"
   exit 1
@@ -62,7 +68,7 @@ echo "PASS: no pending model changes"
 if [ ! -f db.sqlite3 ] && [ -z "${DATABASE_URL:-}" ]; then
   echo "note: db.sqlite3 missing — the migrate step will create it"
 else
-  if ! MIG_PLAN="$(python manage.py showmigrations --plan 2>&1)"; then
+  if ! MIG_PLAN="$("$SCHED_PY" manage.py showmigrations --plan 2>&1)"; then
     echo "$MIG_PLAN"
     echo "FAIL (db): database unreachable (manage.py showmigrations failed, see above)"
     exit 1
@@ -95,11 +101,11 @@ echo "== update code =="
 git pull
 
 echo "== migrate =="
-python manage.py migrate
+"$SCHED_PY" manage.py migrate
 
 echo "== collectstatic =="
 if grep -q '^STATIC_ROOT' config/settings.py; then
-  python manage.py collectstatic --noinput
+  "$SCHED_PY" manage.py collectstatic --noinput
 else
   echo "STATIC_ROOT not set in config/settings.py — skipping collectstatic"
 fi
@@ -107,13 +113,13 @@ fi
 echo "== seed (only with --seed-mock, and only into an empty DB — MOCK data is not for a real prod DB) =="
 if [ "$SEED_MOCK" -eq 1 ]; then
   if [ -f db.sqlite3 ]; then
-    COUNT=$(python -c 'import sqlite3; print(sqlite3.connect("db.sqlite3").execute("SELECT COUNT(*) FROM scheduler_session").fetchone()[0])')
+    COUNT=$("$SCHED_PY" -c 'import sqlite3; print(sqlite3.connect("db.sqlite3").execute("SELECT COUNT(*) FROM scheduler_session").fetchone()[0])')
   else
     COUNT=0
   fi
   if [ "$COUNT" -eq 0 ]; then
-    python manage.py seed_mock
-    python manage.py seed_faculty_rooms
+    "$SCHED_PY" manage.py seed_mock
+    "$SCHED_PY" manage.py seed_faculty_rooms
   else
     echo "scheduler_session has ${COUNT} rows — not re-seeding"
   fi
