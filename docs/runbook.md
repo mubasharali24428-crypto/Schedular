@@ -50,6 +50,21 @@ no response; master exit 0). `--graceful-timeout 600`: HTTP 200, 450 placed, mas
 Whatever stops the process has its own clock: `docker compose` waits `stop_grace_period` (now 630 s; docker's default
 is 10 s) and a bare-metal unit waits `TimeoutStopSec` — set it ≥ 630 or the longer gunicorn window is never reached.
 
+## Verify
+
+- Locally, the fast gate (excludes the 100 `slow` solver tests, ~3 min):
+  `scripts/test_fast.sh`. Interpreter resolution: `PYTHON=/path/to/python scripts/test_fast.sh`
+  when `python` is not on PATH.
+- Everything, including the slow matrix (matrix expansion, dual-engine, goldens,
+  properties, profiling — ~9 min):
+  `gh workflow run CI --ref <branch> -f full_suite=true`
+- A nightly run (`schedule`) always checks out the **default branch**, so a nightly
+  green proves `main` only. `full_suite=true` on a `--ref` is the only way to prove
+  the slow matrix on a feature branch. This exists because the workflow used to select
+  the marker with `${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}`:
+  an empty string is falsy in Actions expressions, so the fallback always won and no CI
+  run in history ever executed the slow tests. Pinned by `tests_e2e/test_ci_workflow.py`.
+
 ## Operate
 
 - Publish: `/publish/` draft → publish (supersedes, never deletes).
