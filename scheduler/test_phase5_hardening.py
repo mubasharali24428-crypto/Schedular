@@ -12,7 +12,7 @@ from django.test import Client, override_settings
 from django.urls import reverse
 
 from scheduler import analytics, services
-from scheduler.dblocks import supports_publish_locks, term_lock
+from scheduler.dblocks import semester_lock, supports_publish_locks, term_lock
 from scheduler.error_report import ErrorReportHandler
 from scheduler.models import ChangeRequest, Room, Session, Student
 from scheduler.models_assignments import Assignment
@@ -77,8 +77,20 @@ def test_term_lock_vendor_matrix():
 
         with _tx.atomic():
             assert term_lock("s", "d") is True
+            assert semester_lock("s") is True
     else:
         assert term_lock("s", "d") is False
+        assert semester_lock("s") is False
+
+
+def test_semester_lock_is_a_different_key_than_term_lock():
+    """The semester lock must not collide with any (semester, department) key,
+    or a same-department publish would silently serialize nothing extra while
+    pretending to guard every department."""
+    from scheduler.dblocks import _key_int
+
+    assert _key_int("publish:S:*") != _key_int("publish:S:CSE")
+    assert _key_int("publish:S:*") != _key_int("publish:S:MECH")
 
 
 def test_publish_still_works_with_lock_helper(tmp_path):

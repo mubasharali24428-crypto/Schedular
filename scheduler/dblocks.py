@@ -32,6 +32,29 @@ def supports_publish_locks(using: str = "default") -> bool:
     return connection.vendor == "postgresql"
 
 
+def _key_int(lock_key: str) -> int:
+    """The pg bigint an advisory lock is keyed by: 8 stable hash bytes."""
+    key = sha256(lock_key.encode("utf-8")).digest()[:8]
+    return int.from_bytes(key, "big") - (1 << 63)
+
+
+def _advisory_lock(lock_key: str, using: str = "default") -> bool:
+    """Take a transaction-scoped advisory lock over one stable key.
+
+    Returns False (never raises) on a backend without advisory locks, so the
+    IntegrityError backstop stays the protection on SQLite.
+    """
+    connection = connections[using]
+    if connection.vendor != "postgresql":
+        return False
+    if not connection.in_atomic_block:
+        raise RuntimeError("publish locks require an active transaction")
+    key_int = _key_int(lock_key)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key_int])
+    return True
+
+
 def term_lock(semester: str, department: str, using: str = "default") -> bool:
     """Serialize publishes for one term inside the CALLER's transaction.
 
@@ -41,13 +64,21 @@ def term_lock(semester: str, department: str, using: str = "default") -> bool:
     is no unlock to forget. Returns True when a lock was actually taken; False
     means "no advisory locks on this vendor" (SQLite), never an error.
     """
-    connection = connections[using]
-    if connection.vendor != "postgresql":
-        return False
-    if not connection.in_atomic_block:
-        raise RuntimeError("term_lock requires an active transaction")
-    key = sha256(f"publish:{semester}:{department}".encode("utf-8")).digest()[:8]
-    key_int = int.from_bytes(key, "big") - (1 << 63)  # pg bigint range, stable per term
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key_int])
-    return True
+    return _advisory_lock(f"publish:{semester}:{department}", using)
+
+
+def semester_lock(semester: str, using: str = "default") -> bool:
+    """Serialize EVERY department's publish for one semester.
+
+    A department-scoped publish (`services.publish_version(...,
+    department_scoped=True)`) plans around the other departments' live
+    snapshots: it reads their rows as fixed busy slots and then replaces its
+    own. Two departments publishing at once would each plan around a snapshot
+    the other is about to replace, and both would pass their own overlap check,
+    so those publishes take this wider lock — `term_lock` alone only orders
+    writers of the SAME department.
+
+    Take this one FIRST, then `term_lock`, so every caller acquires in the same
+    order and cannot deadlock.
+    """
+    return _advisory_lock(f"publish:{semester}:*", using)
