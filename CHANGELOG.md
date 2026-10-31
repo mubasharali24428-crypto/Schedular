@@ -6,11 +6,11 @@ Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap i
 ## 2026-10-30 (later) — per-department publish, and the blocker that was not one
 
 The 2026-10-23 handoff parked this on "a solver-contract change (risk 7c)". Reading the code
-first said otherwise: the frozen request already carries `fixed_assignments`
-(`solver/types.py::_REQUEST_KEYS`), the heuristic seeds its busy maps from it
-(`solver/solver.py::_State.__init__`), CP-SAT consults `fixed_state.can_place`, and the scoped
-refresh already injects it. Nothing in the solver had to change — what was missing was the
-publish path, which solved the WHOLE DB into every department's version.
+first said otherwise: the frozen request already carries `fixed_assignments` (the
+`_REQUEST_KEYS` tuple in `solver/types.py`), the heuristic seeds its busy maps from it (the state
+constructor, `_State.__init__`, in `solver/solver.py`), CP-SAT consults `fixed_state.can_place`,
+and the scoped refresh already injects it. Nothing in the solver had to change — what was missing
+was the publish path, which solved the WHOLE DB into every department's version.
 
 - **`publish_version(..., department_scoped=True)`** publishes one department and plans around
   the others' live rows: the target set is what that department owns, and every other
@@ -23,7 +23,7 @@ publish path, which solved the WHOLE DB into every department's version.
 - **The validator sees the neighbours.** `validate_draft(version, cross_rows=...)` folds the
   other departments' rows into the same sweep, so a repaired draft that lands on a live
   room/time is refused before it ships.
-- **`semester_lock`** (new, `dblocks.py`) serialises every department's publish for one
+- **`semester_lock`** (new, in `scheduler/dblocks.py`) serialises every department's publish for one
   semester and is taken before `term_lock`; the per-department lock alone only ordered writers
   of the SAME department, which is not enough when a publish READS its siblings' snapshots.
 - **The page offers both actions**: `Publish` (whole term — still the default, and what a
@@ -34,12 +34,20 @@ publish path, which solved the WHOLE DB into every department's version.
   one snapshot. A **negative control** keeps it honest — the same split without neighbour
   reservations double-books a single shared room, so the scan is capable of failing.
 - Corrected while here: the 2026-10-23 note's "P30 scoped refresh is likely blind". The
-  reservation injection was already there, just untested; `test_incremental_refresh.py` now
+  reservation injection was already there, just untested; `scheduler/test_incremental_refresh.py` now
   pins that a supplied reservation is never handed back to a targeted session.
 
 Named verify: fast gate **2,120 passed, 10 skipped, 100 deselected in 225.39s, exit 0**
 (baseline 2,099 — the 21 new tests). `ruff check .`, `manage.py check`, migration drift and
 `git diff --check` clean. No migration, no solver-contract change, goldens untouched.
+
+**The dispatch then failed, and the gate was right to.** Run 41176360075 (`full_suite=true`, both
+databases) went red on `tests_e2e/test_docs_pins.py`: this entry cited a tuple and a method as if
+they were functions — the pin only accepts a `::name` that resolves to a `def name(` — and two
+further citations named files that do not exist at the repo root. The fast gate that passed did so
+*before* this prose was written: the five touched test files were re-run after the commit, the
+whole gate was not. Citations now point at real paths, with the tuple and the constructor named in
+prose, and the same pin re-checks them.
 
 ## 2026-10-30 — checking the project's own claims found four gaps
 
