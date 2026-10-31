@@ -87,3 +87,33 @@ def test_unscoped_fallback_still_works(seeded):
     label, rows = _saved_assignments()
     assert label == f"{SEM}/CSE" and rows
     assert _saved_assignments() == _saved_assignments(None, None)
+
+def test_scoped_refresh_honours_supplied_fixed_slots(seeded, draft):
+    """A supplied reservation is honoured by the engine: an occupied
+    room/time is never handed to a targeted session. This is the claim the
+    2026-10-23 handoff left untested ("read from the code, not tested")."""
+    solve_and_store(draft)
+    cse_ids = {s["id"] for s in solver_request_from_db("CSE")["sessions"]}
+    row = Assignment.objects.filter(version=draft, session_id__in=cse_ids).first()
+    assert row is not None
+    taken = (row.day, row.start, row.end, row.room_id)
+    victim = row.session_id
+    Assignment.objects.filter(version=draft, session_id__in=cse_ids).delete()
+    fixed = [{"day": row.day, "start": row.start, "end": row.end, "room_id": row.room_id,
+              "teacher_id": None, "section_ids": []}]
+    solve_and_store(draft, "CSE", fixed_assignments=fixed)
+    placed = list(Assignment.objects.filter(version=draft, session_id=victim))
+    assert placed, "the session is still placed somewhere"
+    assert taken not in [(a.day, a.start, a.end, a.room_id) for a in placed], \
+        "the reserved slot must not be handed back to a targeted session"
+
+
+def test_target_session_ids_narrows_the_solve(seeded, draft):
+    """An explicit target set replaces the scope-derived one (split publish)."""
+    solve_and_store(draft)
+    cse_ids = {s["id"] for s in solver_request_from_db("CSE")["sessions"]}
+    mech_ids = {s["id"] for s in solver_request_from_db("MECH")["sessions"]}
+    only = sorted(cse_ids)[0]
+    Assignment.objects.filter(version=draft, session_id__in=cse_ids).delete()
+    solve_and_store(draft, "CSE", target_session_ids={only})
+    assert {a.session_id for a in Assignment.objects.filter(version=draft)} == mech_ids | {only}

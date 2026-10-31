@@ -227,7 +227,9 @@ def _scope_session_ids(version: TimetableVersion, scope: dict, request: dict,
 
 
 def solve_and_store(version: TimetableVersion, department: str | None = None,
-                    *, expected_updated_at=None, scope: dict | None = None) -> tuple[int, int]:
+                    *, expected_updated_at=None, scope: dict | None = None,
+                    fixed_assignments: list | None = None,
+                    target_session_ids: set | None = None) -> tuple[int, int]:
     """Solve the current DB state and store the assignments under `version`.
 
     Replaces the version's rows atomically, so re-publishing never stacks
@@ -251,6 +253,15 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
     draft. Untouched rows are fixed reservations supplied to both engines,
     including their effective teacher and sections.
 
+    Split publish (2026-10-30): `target_session_ids` replaces the scope-derived
+    target set outright, and `fixed_assignments` replaces the reservations
+    derived from this draft's own untouched rows. Both default to None =
+    today's behaviour. They exist because a department-scoped publish reserves
+    the OTHER departments' live rows, which are not rows of this version at
+    all (`services.publish_version(..., department_scoped=True)`); the frozen
+    `fixed_assignments` key is the same one the engines already honour, so no
+    solver contract changes.
+
     P1.8: every run is recorded as a SolveRun telemetry row — "solved",
     "infeasible", and (audit fix) "error" when the solver itself raises, so a
     crashed solve is visible in telemetry rather than only as a 500.
@@ -266,7 +277,9 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
 
     if scope is not None and not isinstance(scope, dict):
         raise ValueError("scope must be a dict of {department, room_type, day}")
-    full_solve = department is None and not scope
+    if fixed_assignments is not None and target_session_ids is None and department is None and not scope:
+        raise ValueError("fixed_assignments needs a scope, a department or target_session_ids")
+    full_solve = department is None and not scope and target_session_ids is None
 
     # 5.6: a persisted version's explicit engine wins over the environment.
     from solver.engine import _resolve
@@ -286,19 +299,28 @@ def solve_and_store(version: TimetableVersion, department: str | None = None,
                 effective = {key: value for key, value in effective.items() if value is not None}
                 request = solver_request_from_db()
                 section_depts = dict(Section.objects.values_list("code", "department"))
-                target_ids = _scope_session_ids(version, effective, request, section_depts)
+                if target_session_ids is not None:
+                    target_ids = set(target_session_ids)
+                else:
+                    target_ids = _scope_session_ids(version, effective, request, section_depts)
                 if not target_ids:
                     raise ValueError(f"scope {effective} matched no sessions")
-                index = {s["id"]: s for s in request["sessions"]}
-                fixed = []
-                for row in version.assignments.exclude(session_id__in=target_ids):
-                    session = index.get(row.session_id)
-                    if session is None:
-                        raise ValueError(f"preserved assignment references unknown session {row.session_id!r}")
-                    fixed.append({"day": row.day, "start": row.start, "end": row.end,
-                                  "room_id": row.room_id,
-                                  "teacher_id": row.substitute_teacher or session.get("teacher_id"),
-                                  "section_ids": session["section_ids"]})
+                if fixed_assignments is not None:
+                    # The caller owns the reservation set (it may span other
+                    # versions/snapshots); this draft's own rows are still
+                    # replaced, and only for the targeted sessions.
+                    fixed = list(fixed_assignments)
+                else:
+                    index = {s["id"]: s for s in request["sessions"]}
+                    fixed = []
+                    for row in version.assignments.exclude(session_id__in=target_ids):
+                        session = index.get(row.session_id)
+                        if session is None:
+                            raise ValueError(f"preserved assignment references unknown session {row.session_id!r}")
+                        fixed.append({"day": row.day, "start": row.start, "end": row.end,
+                                      "room_id": row.room_id,
+                                      "teacher_id": row.substitute_teacher or session.get("teacher_id"),
+                                      "section_ids": session["section_ids"]})
                 request = {**request, "sessions": [s for s in request["sessions"] if s["id"] in target_ids],
                            "fixed_assignments": fixed}
                 result = solve_current(request, engine_choice)
