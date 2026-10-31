@@ -46,6 +46,7 @@ import secrets
 import tempfile
 import uuid
 from collections.abc import Mapping
+from typing import NamedTuple
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -708,7 +709,30 @@ def decide_change_request(user, pk, status: str):
 # --- timetable versions -------------------------------------------------------
 
 
-def validate_draft(version: TimetableVersion) -> dict:
+class _ReservationRow:
+    """One neighbour-department row, shaped like an Assignment for the sweep.
+
+    `validate_draft` sweeps stored rows plus these, so both kinds expose the
+    same fields and a day name; nothing else on Assignment is read.
+    """
+
+    __slots__ = ("session_id", "day", "start", "end", "room_id", "substitute_teacher")
+
+    def __init__(self, row: dict) -> None:
+        # A reservation, not a projected fixed row: the sweep needs the session
+        # id, which the frozen fixed_assignments shape deliberately omits.
+        self.session_id = row["session_id"]
+        self.day = row["day"]
+        self.start = row["start"]
+        self.end = row["end"]
+        self.room_id = row["room_id"]
+        self.substitute_teacher = row.get("substitute_teacher")
+
+    def day_name(self) -> str:
+        return DAY_NAMES[self.day] if 0 <= self.day <= 6 else str(self.day)
+
+
+def validate_draft(version: TimetableVersion, *, cross_rows: list | None = None) -> dict:
     """Snapshot integrity check for a draft about to publish (P1.3).
 
     Returns `{"hard": [...], "warnings": [...]}`. HARD violations block
@@ -723,10 +747,24 @@ def validate_draft(version: TimetableVersion) -> dict:
     Everything is checked against the STORED snapshot rows, not a fresh solve:
     a repaired draft publishes the repair the admin validated (S11-R4), so the
     repair is what gets validated.
+
+    `cross_rows` (split publish, 2026-10-30) adds the other departments' live
+    rows to the same sweep. They are reservations, not this version's rows, but
+    a room or teacher clash with them is exactly as fatal once both snapshots
+    are published.
     """
     hard: list[str] = []
     warnings: list[str] = []
-    rows = list(version.assignments.all())
+    own_rows = list(version.assignments.all())
+    own_ids = {row.session_id for row in own_rows}
+    # Split publish (2026-10-30): a neighbour department's live rows join the
+    # sweep, so a scoped publish cannot ship a clash with a snapshot it can see
+    # but does not own. A reservation covering a session this version already
+    # places is skipped — ownership gives each session to one snapshot, and a
+    # legacy whole-institution snapshot must not be reported as booking a
+    # session against itself.
+    rows = own_rows + [_ReservationRow(row) for row in (cross_rows or [])
+                       if row["session_id"] not in own_ids]
     known_sessions = {session.code: session for session in Session.objects.all()}
     known_rooms = dict(Room.objects.values_list("code", "capacity"))
     room_features = dict(Room.objects.values_list("code", "features"))
@@ -817,9 +855,72 @@ def publish_event_for_key(idempotency_key: str | None):
     return PublishEvent.objects.filter(idempotency_key=idempotency_key).first()
 
 
+class SplitPublish(NamedTuple):
+    """What a department-scoped publish needs, in one object.
+
+    `fixed` is what the SOLVER takes (the frozen `fixed_assignments` shape, no
+    session id); `reservations` is what the VALIDATOR sweeps (the same rows with
+    their session id, so a clash can name the session and skip one this version
+    already places). Keeping both in one named result is what stops the two
+    consumers from drifting apart.
+    """
+
+    targets: set
+    fixed: list
+    reservations: list
+
+
+def split_publish_inputs(version: TimetableVersion) -> SplitPublish:
+    """Target sessions and neighbour reservations for a department publish.
+
+    The department split (2026-10-30) needs two answers that must match what the
+    validator and the exports decide, so both come from `publish_scope`:
+
+      * **targets** — every session this department OWNS (`publish_scope.owns`).
+        A merged CSE+ECE session belongs to one department only, which is what
+        stops the split placing it twice.
+      * **reservations** — the other departments' live rows for sessions they
+        own, projected into the frozen `fixed_assignments` shape. They are busy
+        slots, not rows of this version: the solve plans around them and the
+        snapshot stores only its own sessions.
+
+    Rows are de-duplicated by (session, day, start, end, room): a legacy
+    whole-institution snapshot beside a scoped one can hold the same session
+    twice, and a doubled reservation would surface as a clash with itself.
+    """
+    from scheduler.assignments_api import solver_request_from_db
+    from scheduler.publish_scope import fixed_rows, owned_elsewhere
+
+    section_depts = dict(Section.objects.values_list("code", "department"))
+    sessions = {s["id"]: s for s in solver_request_from_db()["sessions"]}
+    targets = {code for code, session in sessions.items()
+               if not owned_elsewhere(session, version.department, section_depts)}
+    harvested = []
+    seen = set()
+    siblings = (TimetableVersion.objects
+                .filter(semester=version.semester, state="published")
+                .exclude(department=version.department))
+    for sibling in siblings.order_by("department", "pk"):
+        for row in sibling.assignments.all():
+            session = sessions.get(row.session_id)
+            if session is None or not owned_elsewhere(session, version.department, section_depts):
+                continue
+            key = (row.session_id, row.day, row.start, row.end, row.room_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            harvested.append({"session_id": row.session_id, "day": row.day,
+                              "start": row.start, "end": row.end, "room_id": row.room_id,
+                              "substitute_teacher": row.substitute_teacher,
+                              "teacher_id": session.get("teacher_id"),
+                              "section_ids": session.get("section_ids") or []})
+    return SplitPublish(targets=targets, fixed=fixed_rows(harvested), reservations=harvested)
+
+
 def publish_version(pk, *, expected_updated_at: str | None = None,
                     idempotency_key: str | None = None,
-                    user=None) -> tuple[TimetableVersion, int, int, str]:
+                    user=None,
+                    department_scoped: bool = False) -> tuple[TimetableVersion, int, int, str]:
     """Publish one version, superseding its predecessor by ARCHIVING it.
 
     The publish transaction boundary (P1.1), in the order it defends:
@@ -856,6 +957,17 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
       * `solve_and_store` still refuses to mutate anything that is not a draft
         (D2), and it is the only writer of Assignment rows here;
       * superseding is still done by archiving, never by deleting.
+
+    Split publish (2026-10-30). `department_scoped=True` publishes ONE
+    department without re-solving the whole term: the target set is what that
+    department owns, and every other department's live rows arrive as fixed
+    busy slots, so departments can be published one at a time and still not
+    collide. `semester_lock` is taken first (the wider key), then `term_lock`,
+    because a split publish reads snapshots that other split publishes are
+    about to replace. D2 is untouched: the scoped publish writes only its own
+    version's rows, and published rows still never mutate. The reservations
+    also join `validate_draft`, so a clash with a snapshot this department does
+    not own is refused before anything ships.
 
     Concurrency (fix #20). Two admins pressing Publish at the same moment both read
     "no published version for this term", both archive the same predecessor and both
@@ -901,14 +1013,31 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
         audit("publish_conflict", "TimetableVersion", pk,
               "expected-version mismatch: draft changed since page render")
         raise VersionConflict(pk)
+    plan = None
+    cross_rows = None
+    if department_scoped:
+        plan = split_publish_inputs(version)
+        cross_rows = plan.reservations
+        if not plan.targets:
+            raise DomainError([f"{version.semester}/{version.department} owns no sessions — "
+                               "every session in this term belongs to another department"])
     if version.assignments.exists():
         # S11-R4: a repaired draft already carries its validated snapshot (D2) —
         # re-solving here would silently drop the repair the admin just applied.
         placed, conflicts, how = version.assignments.count(), 0, "stored repaired snapshot kept"
     else:
         try:
-            placed, conflicts = solve_and_store(
-                version, expected_updated_at=version.updated_at.isoformat())
+            if department_scoped:
+                placed, conflicts = solve_and_store(
+                    version, version.department,
+                    expected_updated_at=version.updated_at.isoformat(),
+                    target_session_ids=plan.targets, fixed_assignments=plan.fixed)
+                how = (f"solved {version.department} around {len(plan.fixed)} fixed slot(s) "
+                       "from the other departments' snapshots")
+            else:
+                placed, conflicts = solve_and_store(
+                    version, expected_updated_at=version.updated_at.isoformat())
+                how = "solved from current data"
         except (SnapshotVersionConflict, PublishedImmutableError):
             # Another request may finish publishing the same empty draft while
             # this request is still solving it. Never overwrite its snapshot.
@@ -919,7 +1048,6 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
                         replayed.payload.get("conflicts", 0), "idempotent replay")
             audit("publish_conflict", "TimetableVersion", pk, "draft changed while solving")
             raise VersionConflict(pk) from None
-        how = "solved from current data"
     # Solving an empty draft advances its revision. Only that solve's own
     # replacement is accepted; subsequent edits must still invalidate review.
     checked_revision = version.updated_at.isoformat()
@@ -931,7 +1059,12 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
             # waits, re-reads, and takes the replay/refusal path below — the
             # unique index stays as the backstop, not the mechanism. No-op on
             # SQLite (dblocks.py carries the vendor matrix).
-            from scheduler.dblocks import term_lock
+            from scheduler.dblocks import semester_lock, term_lock
+            if department_scoped:
+                # Wider key FIRST: a split publish reads the snapshots its
+                # siblings are about to replace, so it serializes against every
+                # department of the term, not only its own.
+                semester_lock(version.semester)
             term_lock(version.semester, version.department)
             # Re-read under the lock so the state write targets the row we locked,
             # not the copy fetched before the (unbounded) solve above.
@@ -953,7 +1086,10 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
                 raise VersionConflict(pk)
             # Snapshot writers take the same parent lock, so validation and
             # publication observe one revision, including for legacy callers.
-            violations = validate_draft(version)["hard"]
+            # Only a split publish has neighbour rows to add; every other
+            # caller keeps the one-argument call it has always made.
+            violations = (validate_draft(version, cross_rows=cross_rows)
+                          if department_scoped else validate_draft(version))["hard"]
             if violations:
                 raise DomainError(["draft failed pre-publish validation:"] + violations)
             version.refresh_from_db()
