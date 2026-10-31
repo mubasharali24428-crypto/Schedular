@@ -99,9 +99,9 @@
   migration, no solver-contract change, goldens untouched.
   - **The parked blocker was stale.** The 2026-10-23 entry says this "needs the other
     departments' placements as fixed busy slots — a solver-contract change (risk 7c)". The
-    frozen request has carried `fixed_assignments` all along (`solver/types.py`
-    `_REQUEST_KEYS`; `solver/solver.py::_State.__init__` seeds the busy maps from it;
-    `solver/cpsat_engine.py` checks `fixed_state.can_place`; `assignments_api.py` already
+    frozen request has carried `fixed_assignments` all along (the `_REQUEST_KEYS` tuple in
+    `solver/types.py`; the state constructor in `solver/solver.py` seeds the busy maps from it;
+    `solver/cpsat_engine.py` checks `fixed_state.can_place`; `scheduler/assignments_api.py` already
     injects a draft's untouched rows). What was missing was the publish path — every publish
     solved the WHOLE DB into one department's version.
   - `publish_version(..., department_scoped=True)`: targets = what this department owns
@@ -110,18 +110,27 @@
     versions' rows for sessions they own, projected into the frozen fixed shape. `D2` holds:
     the scoped publish writes only its own version's rows.
   - `validate_draft(version, cross_rows=...)` sweeps the neighbours too, so a repaired draft
-    landing on a live room/time is refused; `semester_lock` (new, `dblocks.py`) is taken
+    landing on a live room/time is refused; `semester_lock` (new, in `scheduler/dblocks.py`) is taken
     before `term_lock` — a split publish READS snapshots other split publishes replace.
   - `/publish/` keeps whole-term `Publish` as the default and adds `Publish dept only`
     (own idempotency key; a shared key would replay the first publish instead of the second).
-  - Evidence: `scheduler/test_publish_scope.py` (6), `test_department_publish.py` (9, incl.
-    the negative control: the naive split double-books ONE shared room, the scoped publish
-    does not), `test_department_publish_ui.py` (3), +1 lock test, +2 in
-    `test_incremental_refresh.py`.
+  - Evidence: `scheduler/test_publish_scope.py` (6), `scheduler/test_department_publish.py` (9,
+    incl. the negative control: the naive split double-books ONE shared room, the scoped publish
+    does not), `scheduler/test_department_publish_ui.py` (3), +1 lock test, +2 in
+    `scheduler/test_incremental_refresh.py`.
   - Also corrected: "P30 scoped refresh is likely blind" — the injection existed, was simply
     untested; now pinned.
   - Named verify: fast gate **2,120 passed, 10 skipped, 100 deselected in 225.39s, exit 0**;
     `ruff check .`, `manage.py check`, migration drift, `git diff --check` clean.
+  - **On the runner** (push + `full_suite=true` dispatch, the first with this feature): run
+    41176360075 went RED on `tests_e2e/test_docs_pins.py` — 1 failed / 2,207 passed (SQLite) and
+    1 failed / 2,204 passed (Postgres); every other test including the slow matrix passed. Cause
+    was prose, not code: the CHANGELOG cited a tuple and a method in the `path::name` form the pin
+    reserves for functions, plus two bare filenames. The gate had passed only because it ran
+    *before* that prose was written. Fixed in a93a732; re-dispatch **41178705331 is GREEN** —
+    SQLite 2,208 passed / 20 skipped in 24m36s, Postgres 2,205 passed / 23 skipped in 28m54s, so
+    `semester_lock`'s Postgres branch (the vendor test asserts it returns True inside a
+    transaction) executed for real.
   - Next: the remaining owner decisions are unchanged — a sessionless public student page, an
     HTML `/metrics/` surface, provenance inside export bytes (P62 needs an A0 sign), the L-3
     Excel-safe companion download. Per-department publish is CLOSED.
