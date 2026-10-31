@@ -22,6 +22,9 @@
           <a class="text-blue-700 text-sm hover:underline" href="{% url 'ui:draft_grid' item.id %}">Edit grid</a>
           <a class="text-blue-700 text-sm hover:underline" hx-get="{% url 'ui:validate_draft' item.id %}" hx-target="#validate-output" hx-swap="innerHTML">Validate</a>
           <button class="text-blue-700 text-sm hover:underline" hx-post="{% url 'ui:publish' item.id %}" hx-vals='{"expected_updated_at": "{{ item.updated_at }}", "idempotency_key": "{{ item.publish_key }}"}' hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Publish</button>
+          {#- A separate idempotency key: the two actions are different publishes, and
+              reusing one key would replay the first instead of running the second. -#}
+          <button class="text-blue-700 text-sm hover:underline" title="Place only this department's sessions, planning around the other departments' live snapshots" hx-post="{% url 'ui:publish' item.id %}" hx-vals='{"expected_updated_at": "{{ item.updated_at }}", "idempotency_key": "{{ item.publish_key }}-dept", "department_scoped": "1"}' hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Publish dept only</button>
         {% elif item.status == 'published' %}
           <button class="text-gray-600 text-sm hover:underline" hx-post="{% url 'ui:archive' item.id %}" hx-target="#drafts-grid,#published-grid" hx-swap="outerHTML">Archive</button>
         {% endif %}

@@ -990,17 +990,24 @@ def publish_version(request, pk: int):
     `scheduler/services.py::publish_version`. This view adds the request shape:
     `expected_updated_at` (hidden field stamped at render) and the
     `Idempotency-Key` header (or `idempotency_key` field).
+
+    `department_scoped=1` publishes this department alone, planning around the
+    other departments' live snapshots (`services.publish_version`). It is an
+    opt-in action, not a mode the page remembers: the whole-term publish stays
+    the default, because that is what a term's FIRST publish has to be.
     """
     if request.method not in MUTATING:
         return HttpResponseNotAllowed(["POST", "DELETE"])
     key = (request.headers.get("Idempotency-Key")
            or request.POST.get("idempotency_key") or "").strip() or None
+    scoped = (request.POST.get("department_scoped") or "").strip() in {"1", "true", "on"}
     try:
         version, placed, conflicts, how = services.publish_version(
             pk,
             expected_updated_at=request.POST.get("expected_updated_at") or None,
             idempotency_key=key,
             user=getattr(request, "user", None),
+            department_scoped=scoped,
         )
     except services.NotFound as exc:
         # includes an out-of-department version, which must look missing (H-2)
