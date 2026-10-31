@@ -88,11 +88,45 @@
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
 - [x] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R5 done 2026-09-30/10-01 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`, `1b7d92d`)**; R-chain complete, next P09 (E0)
+- [x] `TODO:` per-department publish (2026-10-23 backlog) — **DONE 2026-10-30**: `publish_version(..., department_scoped=True)` + `scheduler/publish_scope.py` + `semester_lock`; no solver-contract change was needed (the frozen request already carried `fixed_assignments`). 21 tests; the 2026-10-23 entry's risk-7c claim was stale.
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 - [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite green at the time; current counts live in `CHANGELOG.md`.
 - [x] `TODO:` dated recurrence layer + Fall 2026 MOCK datasets — **DONE 2026-10-17**: `scheduler/models_recurrence.py` (Term/TermEvent/RecurringMeeting/MeetingException), pure engine `scheduler/recurrence.py`, `manage.py seed_fall_2026` (main + conflict datasets), read-only `/schedule/` page; 51 new tests. Docs: `docs/term_recurrence.md`. Edit UI deferred to the UI polish pass.
 
 ## Handoff Notes
+
+- 2026-10-30 (later; per-department publish — the parked owner decision) — cross-lane; no
+  migration, no solver-contract change, goldens untouched.
+  - **The parked blocker was stale.** The 2026-10-23 entry says this "needs the other
+    departments' placements as fixed busy slots — a solver-contract change (risk 7c)". The
+    frozen request has carried `fixed_assignments` all along (`solver/types.py`
+    `_REQUEST_KEYS`; `solver/solver.py::_State.__init__` seeds the busy maps from it;
+    `solver/cpsat_engine.py` checks `fixed_state.can_place`; `assignments_api.py` already
+    injects a draft's untouched rows). What was missing was the publish path — every publish
+    solved the WHOLE DB into one department's version.
+  - `publish_version(..., department_scoped=True)`: targets = what this department owns
+    (`publish_scope.owns` — a merged session belongs to the lexicographically first of its
+    departments, so exactly one snapshot contains it); reservations = the sibling published
+    versions' rows for sessions they own, projected into the frozen fixed shape. `D2` holds:
+    the scoped publish writes only its own version's rows.
+  - `validate_draft(version, cross_rows=...)` sweeps the neighbours too, so a repaired draft
+    landing on a live room/time is refused; `semester_lock` (new, `dblocks.py`) is taken
+    before `term_lock` — a split publish READS snapshots other split publishes replace.
+  - `/publish/` keeps whole-term `Publish` as the default and adds `Publish dept only`
+    (own idempotency key; a shared key would replay the first publish instead of the second).
+  - Evidence: `scheduler/test_publish_scope.py` (6), `test_department_publish.py` (9, incl.
+    the negative control: the naive split double-books ONE shared room, the scoped publish
+    does not), `test_department_publish_ui.py` (3), +1 lock test, +2 in
+    `test_incremental_refresh.py`.
+  - Also corrected: "P30 scoped refresh is likely blind" — the injection existed, was simply
+    untested; now pinned.
+  - Named verify: fast gate **2,120 passed, 10 skipped, 100 deselected in 225.39s, exit 0**;
+    `ruff check .`, `manage.py check`, migration drift, `git diff --check` clean.
+  - Next: the remaining owner decisions are unchanged — a sessionless public student page, an
+    HTML `/metrics/` surface, provenance inside export bytes (P62 needs an A0 sign), the L-3
+    Excel-safe companion download. Per-department publish is CLOSED.
+  - Contract drift: none. Frozen contracts, `solver/`, `export/` bytes and the engine default
+    untouched.
 
 - 2026-10-30 (owner-requested gap closure; verified the project's claims instead of trusting
   them) — cross-lane; the first migration since 0032, no solver or contract change.
@@ -126,8 +160,10 @@
     `sqlite3` build can be compiled, so that count moves with the environment (pre-existing, not
     caused here). Slow suite 99 passed / 1 skipped separately. `manage.py check`, migration
     drift, `ruff check .`, `git diff --check` clean. Commits `f89fa11`, 23eecd8, 81f0955,
-    a577e96, ffcb516 plus the docs commit — local only, **not pushed**, so the CI fix is
-    unproven on a runner until it is.
+    a577e96, ffcb516 plus the docs commit — pushed and proven on a runner since: push run
+    `41088058513` green, then `gh workflow run CI --ref r0-secure-baseline -f full_suite=true`
+    → run `41089537598` green with the full step (SQLite 20m10s, Postgres 27m54s, bench
+    1m10s) — the first run in the project's history to execute the `slow` matrix in CI.
   - Next: the remaining owner decisions are unchanged apart from the closed revocation item —
     a sessionless public student page, an HTML `/metrics/` surface, provenance inside export
     bytes (P62 needs an A0 sign), per-department publish (needs the fixed-busy-slot proof).

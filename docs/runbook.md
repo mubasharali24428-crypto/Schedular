@@ -70,6 +70,11 @@ is 10 s) and a bare-metal unit waits `TimeoutStopSec` — set it ≥ 630 or the 
 
 - Publish: `/publish/` draft → publish (supersedes, never deletes).
   Bad publish → re-publish the archived version (parity proven, P87).
+  Once the term's first snapshot is live, each department can be refreshed on
+  its own with **Publish dept only**: that solve places just that department's
+  sessions and treats every other department's live rows as fixed busy slots,
+  so rooms shared across faculties stay collision-free. The action refuses
+  rather than double-books (a clash with a live snapshot fails validation).
 - Repair: `/reschedule/` preview → apply (new draft) → publish.
 - Exports read the published snapshot (`/export/` CSV/ICS/PDF).
 - Teachers: request queue + signed ICS (`docs/teacher_quickstart.md`).
