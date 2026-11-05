@@ -95,6 +95,25 @@
 
 ## Handoff Notes
 
+- 2026-11-04 (W31 Scheduler planning experiment — Harness-driven) — cross-lane,
+  solver-only, additive; no migration, no timetable-contract or engine-default change.
+  - Did: added `solver/allocation_types.py` (pure-dict neutral request: tasks of any
+    duration, resources with capacity/availability, capability tags, dependency DAGs,
+    deadlines/priorities) and `solver/allocation.py` (interval CP-SAT, 1 worker + fixed seed).
+    Frozen Session/Room/ChangeRequest and Solver.solve() untouched; `optimize=False` stops
+    at the first complete assignment; a timeout returns status unknown with no assignments.
+    Work is committed as three small commits (`f23aec6`, `bf17bd0`, `3e52aa3`) so review can
+    land one module at a time; the earlier single `77d895e` was split after the Harness PR
+    review asked for it. `solver/test_allocation.py` is the A2 lane's file — flagged
+    to the owner in the Harness PR.
+  - Verify: `python3 -m pytest solver/ -q` → 202 passed (previous tip 183 + the 19 new);
+    `python3 -m ruff check solver` → clean. Named lanes' goldens untouched by construction.
+  - Next: the A2 owner should decide whether allocation_types/allocation.py stay in this
+    repo (the Harness ADR cites them by path, no vendoring — this repo has no LICENSE file).
+  - Risk: additive new contract; nothing reads it inside this project yet, so drift risk is
+    contained to the new module itself. A0 stamp still required to freeze the shape.
+  - Contract drift: none. Timetable contract, goldens, engine default and export bytes untouched.
+
 - 2026-10-30 (later; per-department publish — the parked owner decision) — cross-lane; no
   migration, no solver-contract change, goldens untouched.
   - **The parked blocker was stale.** The 2026-10-23 entry says this "needs the other

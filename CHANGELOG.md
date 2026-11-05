@@ -3,6 +3,21 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-04 — neutral allocation contract beside the timetable shapes (W31)
+
+Additive, solver-only, no Django. The timetable contract models classes in rooms on a
+week grid (60-180 minute blocks, no dependencies); this adds the shape a general
+orchestrator has: `solver/allocation_types.py` (tasks, durations, capability tags,
+dependencies, deadlines, priorities, resources with capacity and availability) and
+`solver/allocation.py` (interval CP-SAT over that contract). The frozen shapes are
+untouched. `optimize=False` returns the first complete assignment; an expired time
+limit returns `unknown` with no assignments. Infeasibility is a result, not an
+exception; drift raises ContractError as elsewhere.
+
+Named verify: `python3 -m pytest solver/ -q` — 202 passed; `python3 -m ruff check solver` —
+clean. Importable by path from the Harness experiment (`SCHEDULER_ROOT`); no code is copied
+out of this repository.
+
 ## 2026-10-30 (later) — per-department publish, and the blocker that was not one
 
 The 2026-10-23 handoff parked this on "a solver-contract change (risk 7c)". Reading the code
