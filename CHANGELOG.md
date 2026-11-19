@@ -3,6 +3,34 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-19 — Batch 1: metrics page, public student link, meeting edit, Excel-safe CSV
+
+Four owner-backlog items from the 2026-10-30 handoff. No model, migration, dependency,
+solver-contract or engine-default change; `export/build.py` bytes untouched.
+
+- **HTML metrics (B1-1).** `/metrics/html/` (`scheduler/views_ui.py::metrics_page`) renders
+  the JSON probes by calling them, so the page and a scraper read the same numbers. Anonymous
+  is sent to login, a teacher gets 403; `/metrics/` itself stays anonymous JSON.
+  Pinned in `tests_e2e/test_metrics_page.py`.
+- **Sessionless student timetable (B1-2).** `/share/<token>/`
+  (`scheduler/views_student.py::student_public`) resolves the existing signed `student:` widget
+  token through `scheduler/widget_tokens.py::resolve` — the same signer, TTL and revocation as
+  `/widget/<token>.json`. Forged, expired, revoked and teacher tokens are 404; there is no
+  integer in the URL. The page shows day, time, course and room only. Writers get the link on
+  the student share page; `/settings/feeds/` accepts the pasted URL to cut it off.
+  Pinned in `tests_e2e/test_student_public.py`.
+- **Meeting edit (B1-3).** `scheduler/services.py::update_meeting` edits a recurring meeting's
+  room, days, times and date range in place, so its exceptions stay attached; create and update
+  share `scheduler/services.py::_meeting_fields`. Writer-only; a teacher POST to every editor write
+  is pinned 403 in `tests_e2e/test_term_editor.py::test_teacher_post_to_every_editor_write_is_403`.
+  An exception edit is still delete + re-add.
+- **Excel-safe CSV (B1-4, L-3).** `/export/csv/excel-safe/` wraps the CSV export (same rows,
+  scope and audit row) and rewrites each cell through `export/formats.py::excel_safe_csv`, so
+  `=`, `+`, `-`, `@`, tab and CR leading a cell read as text. Pinned in
+  `tests_e2e/test_export_excel_safe.py`.
+
+Named verify: see `docs/prompts/batch_runs/BATCH1_HANDOFF.md`.
+
 ## 2026-11-04 — neutral allocation contract beside the timetable shapes (W31)
 
 Additive, solver-only, no Django. The timetable contract models classes in rooms on a

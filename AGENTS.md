@@ -95,6 +95,12 @@
 
 ## Handoff Notes
 
+- 2026-11-19 (Batch 1 of `docs/prompts/MASTER_PRODUCTION_FINISH_3BATCH.md`, Opus executor) — cross-lane, A0-ordered; no migration, dependency or contract change.
+  - Did: `/metrics/html/` (writer-only), `/share/<token>/` sessionless student timetable on the widget token, in-place meeting edit in the term editor, `/export/csv/excel-safe/` companion. Commits 56c1342, fb54790, c78351f, 49b3b01 + docs.
+  - Verify: fast gate + `manage.py check`, migration drift, `ruff check .`, `git diff --check` — outputs in `docs/prompts/batch_runs/BATCH1_HANDOFF.md`.
+  - Next: Cursor verifies Batch 1 (`BATCH1_VERIFY_CURSOR.md`); Batch 2 only after all PASS.
+  - Risk: `/share/` is a new unauthenticated surface; the TimestampSigner token carries the roll number in readable form (same as `/widget/`). Contract drift: none.
+
 - 2026-11-04 (W31 Scheduler planning experiment — Harness-driven) — cross-lane,
   solver-only, additive; no migration, no timetable-contract or engine-default change.
   - Did: added `solver/allocation_types.py` (pure-dict neutral request: tasks of any
