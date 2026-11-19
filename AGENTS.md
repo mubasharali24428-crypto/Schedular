@@ -95,6 +95,13 @@
 
 ## Handoff Notes
 
+- 2026-11-19 (Batch 2 — integration + pilot rehearsal, Cursor executor) — A5 docs + scripts; no merge, no migration.
+  - Did: `MERGE_PLAN.md`, `pilot_dry_run.sh`, `fixtures/pilot_rehearsal/`, `BACKUP_REMOTE.template`, `go_nogo_v2_EVIDENCE.md`, `deploy_staging.md` §7 + `test_pilot_dry_run_script.py`.
+  - Verify: `BATCH2_HANDOFF.md` (standard block + deploy/pilot tests).
+  - Next: **Opus verifies Batch 2** → `BATCH2_VERIFY_OPUS.md`; then Batch 3 (Sonnet).
+  - Risk: `BACKUP_REMOTE` and pilot CSVs human-only; merge not executed.
+  - Contract drift: none.
+
 - 2026-11-19 (Batch 1 of `docs/prompts/MASTER_PRODUCTION_FINISH_3BATCH.md`, Opus executor) — cross-lane, A0-ordered; no migration, dependency or contract change.
   - Did: `/metrics/html/` (writer-only), `/share/<token>/` sessionless student timetable on the widget token, in-place meeting edit in the term editor, `/export/csv/excel-safe/` companion. Commits 56c1342, fb54790, c78351f, 49b3b01 + docs.
   - Verify: fast gate + `manage.py check`, migration drift, `ruff check .`, `git diff --check` — outputs in `docs/prompts/batch_runs/BATCH1_HANDOFF.md`.

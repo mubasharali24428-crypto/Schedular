@@ -1,0 +1,24 @@
+# BACKUP_REMOTE — off-box copy target (operator fills, never commit real values)
+
+# Copy this block into the host `.env` (0600). See docs/backups.md and docs/dr_runbook.md §3.
+
+# --- required for bounded lost-box RPO ---
+# BACKUP_REMOTE=scp://USER@BACKUP-HOST:/var/backups/schedular/
+#   or: BACKUP_REMOTE=rsync://USER@BACKUP-HOST:/var/backups/schedular/
+# BACKUP_REQUIRE_REMOTE=1          # deploy/backup abort if push fails (recommended before P96)
+
+# --- optional tuning (defaults in scripts/backup.sh) ---
+# BACKUP_KEEP_DAILY=7
+# BACKUP_KEEP_WEEKLY=4
+# BACKUP_PRUNE=1
+
+# --- cron (Linux) — daily backup independent of deploy.sh ---
+# 15 2 * * * cd /path/to/scheduler && ./scripts/backup.sh >> /var/log/scheduler-backup.log 2>&1
+
+# --- launchd (macOS) — same intent ---
+# See docs/backups.md for a sample plist; fire at a quiet hour.
+
+# Verification once set:
+#   BACKUP_REMOTE=… ./scripts/backup.sh
+# Expect: PUSHED + checksum-verified
+# DR drill: docs/dr_runbook.md §3 step 6

@@ -97,3 +97,24 @@ DJANGO_DEBUG DJANGO_ALLOWED_HOSTS SCHED_REQUIRE_LOGIN SCHED_API_TOKEN
 SCHED_WEBHOOK_URL SCHED_WEBHOOK_SECRET DJANGO_HSTS_SECONDS DJANGO_SSL_REDIRECT`;
 delete the `staging.env` copy if it leaves the box. Dev loop resumes at
 `DJANGO_DEBUG=1` defaults (gate off, unchanged).
+
+## 7. Batch 2 preflight record (2026-11-19)
+
+Read-only `scripts/deploy.sh --check` on the dev box with a local `.env`
+(`DJANGO_SECRET_KEY` ≥ 32 chars, `DJANGO_DEBUG=0`, `APP_RESTART_CMD` set to a
+no-op `:` for diagnostic-only mode):
+
+| Check | Typical outcome |
+|-------|-----------------|
+| `.env` present + parsed | PASS |
+| `DJANGO_DEBUG=0` | PASS |
+| `manage.py check` | PASS (use `SCHED_PYTHON` when system `python3` lacks Django) |
+| `makemigrations --check` | PASS |
+| DB reachable | PASS if `db.sqlite3` exists; otherwise pending migrate noted |
+
+**Gaps before a real host deploy** (human): real `DJANGO_ALLOWED_HOSTS`, a real
+`APP_RESTART_CMD` (e.g. `systemctl restart scheduler`), optional
+`SCHED_API_TOKEN` / webhook vars, TLS/HSTS vars per §1.
+
+**Pilot import rehearsal** (no writes): `scripts/pilot_dry_run.sh` — pinned by
+`tests_e2e/test_pilot_dry_run_script.py`. Human CSVs: pass paths as arguments.

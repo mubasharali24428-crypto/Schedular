@@ -3,6 +3,18 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-19 — Batch 2: merge plan, pilot dry-run, deploy preflight record, ops templates
+
+Integration and pilot-rehearsal prep (no merge, no P96). No migrations or contract changes.
+
+- **MERGE_PLAN** (`docs/prompts/batch_runs/MERGE_PLAN.md`) for `main` ← `r0-secure-baseline`;
+  merge gated on operator `APPROVE MERGE`.
+- **`scripts/pilot_dry_run.sh`** + `fixtures/pilot_rehearsal/`; pinned in
+  `tests_e2e/test_pilot_dry_run_script.py`.
+- **`docs/go_nogo_v2_EVIDENCE.md`**, **`docs/ops/BACKUP_REMOTE.template`**, `docs/deploy_staging.md` §7.
+
+Named verify: `docs/prompts/batch_runs/BATCH2_HANDOFF.md`.
+
 ## 2026-11-19 — Batch 1: metrics page, public student link, meeting edit, Excel-safe CSV
 
 Four owner-backlog items from the 2026-10-30 handoff. No model, migration, dependency,

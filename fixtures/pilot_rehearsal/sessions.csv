@@ -1,0 +1,3 @@
+session_id,course,duration_min,teacher,section_ids,combined_strength,is_merged,required_room_type,windows_group
+S101,CS101,90,Anita Rao,SEC1;SEC2,60,false,theory,OFFICIAL:freshers
+S102,CS105 Lab,180,Imran Khan,LABA,30,false,lab,OFFICIAL:lab-a
