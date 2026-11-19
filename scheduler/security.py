@@ -380,7 +380,7 @@ class SecurityMiddleware:
     # failure (healthy pods get restarted/delisted). Bodies carry only
     # ok/degraded + service name, no sensitive data. Everything else falls
     # under SCHED_REQUIRE_LOGIN.
-    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/", "/widget/",
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/", "/widget/", "/share/",
                        "/healthz/", "/readyz/")
 
     # 4.10 read-only mode: these stay writable so ops can log in and probes keep

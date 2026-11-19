@@ -25,6 +25,7 @@ from scheduler.student_identity import (
 )
 from scheduler.student_timetable import student_timetable_data
 from scheduler import services
+from scheduler.security import WRITE_ROLES, role_of
 
 
 @login_required
@@ -176,6 +177,34 @@ def student_link_decide(request: HttpRequest, pk: int) -> HttpResponse:
     return redirect("ui:student_list")
 
 
+def student_public(request: HttpRequest, token: str) -> HttpResponse:
+    """B1-2: sessionless, read-only timetable behind a signed widget token.
+
+    No login: the signed `student:` widget token is the credential (same signer,
+    TTL and revocation as `/widget/<token>.json`). The page carries times, courses
+    and rooms only — no name, roll number, ERP id or teacher. A forged, expired,
+    revoked or teacher token is a 404, so a caller cannot tell them apart, and
+    there is no integer in the URL to walk.
+    """
+    from scheduler.widget_tokens import resolve
+
+    resolved = resolve(token)
+    if resolved is None or resolved[0] != "student":
+        raise Http404
+    student = Student.objects.filter(roll_number=resolved[1]).first()
+    if student is None:
+        raise Http404
+    version, _, timetable = student_timetable_data(student)
+    response = render(request, "student_public.html", {
+        "timetable": timetable, "semester": student.semester,
+        "department": student.department, "version": version,
+        "breadcrumbs": [],  # the trail would echo the token (and the roll inside it)
+    })
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
 @login_required
 def student_courses(request: HttpRequest, student_id: int) -> HttpResponse:
     """Student's enrolled courses with detailed information."""
@@ -223,9 +252,8 @@ def student_schedule_share(request: HttpRequest, student_id: int) -> HttpRespons
 
     L-10: this page used to promise "anyone with this link can view the
     timetable" and hand out the ordinary `/students/<id>/` URL, which redirects
-    to login. There is no sessionless student page (only the signed widget JSON
-    feed), and adding one is an A0 decision because it is a new unauthenticated
-    surface. Until then the page says what the link actually does.
+    to login. The in-app link stays; writers also get the sessionless
+    `/share/<token>/` link (B1-2, `student_public`), labelled as public.
     """
     student = get_object_or_404(Student, id=student_id)
     if not AppUser.can_view_student(request.user, student):
@@ -234,10 +262,18 @@ def student_schedule_share(request: HttpRequest, student_id: int) -> HttpRespons
     share_url = request.build_absolute_uri(
         reverse("ui:student_timetable", kwargs={"student_id": student_id})
     )
-    
+    public_url = None
+    if role_of(request.user) in WRITE_ROLES:
+        # B1-2: minting a no-login link is a writer's act, revocable at /settings/feeds/.
+        from scheduler.widget_tokens import student_token
+
+        public_url = request.build_absolute_uri(reverse(
+            "ui:student_public", kwargs={"token": student_token(student.roll_number)}))
+
     context = {
         "student": student,
         "share_url": share_url,
+        "public_url": public_url,
     }
     
     return render(request, "student_share.html", context)

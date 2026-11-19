@@ -27,11 +27,12 @@ def student_token(roll_number: str) -> str:
     return _signer().sign(f"student:{(roll_number or '').strip()}")
 
 
-def feed_for(token, max_age=None) -> dict | None:
-    """Resolve a widget token into the feed payload, or None (never raises).
+def resolve(token, max_age=None) -> tuple[str, str] | None:
+    """`(kind, key)` for a live widget token, or None for forged/expired/revoked.
 
     A revoked link resolves to None like a forged one — see `models_feed`. The check
-    sits here because this is the only path that turns a widget token into data.
+    sits here because this is the only path that turns a widget token into data; the
+    JSON feed and the public student page (`/share/<token>/`) both go through it.
     """
     if not token or not isinstance(token, str):
         return None
@@ -48,6 +49,15 @@ def feed_for(token, max_age=None) -> dict | None:
 
     if is_revoked(token):
         return None
+    return kind, key
+
+
+def feed_for(token, max_age=None) -> dict | None:
+    """Resolve a widget token into the feed payload, or None (never raises)."""
+    resolved = resolve(token, max_age)
+    if resolved is None:
+        return None
+    kind, key = resolved
     rows, label = _rows(kind, key)
     return {"kind": kind, "key": key, "version": label,
             "next": rows[:10],

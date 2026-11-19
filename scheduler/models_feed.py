@@ -151,7 +151,7 @@ def extract_token(pasted: str) -> str:
     import re
 
     text = (pasted or "").strip()
-    match = re.search(r"/(?:room/ics|my/ics)/([^/?#\s]+)", text)
+    match = re.search(r"/(?:room/ics|my/ics|share)/([^/?#\s]+)", text)
     if match:
         return match.group(1)
     match = re.search(r"/widget/([^.?#\s]+)\.json", text)

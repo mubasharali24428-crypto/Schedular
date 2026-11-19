@@ -145,6 +145,7 @@ urlpatterns = [
     path("llm-keys/", views.llm_keys, name="llm_keys"),
     # Student ERP Integration (Phase 2)
     path("students/", student_views.student_list, name="student_list"),
+    path("share/<str:token>/", student_views.student_public, name="student_public"),
     path("students/me/", student_views.student_timetable, name="student_own"),
     path("students/<int:student_id>/", student_views.student_timetable, name="student_timetable"),
     path("students/<int:student_id>/courses/", student_views.student_courses, name="student_courses"),

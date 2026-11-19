@@ -35,6 +35,18 @@
             </p>
         </div>
 
+        {% if public_url %}
+        <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-2">Public link (no sign-in)</h3>
+            <input type="text" value="{{ public_url }}" readonly class="form-input w-full" aria-label="Public timetable link">
+            <p class="text-sm text-gray-500 mt-2">
+                Anyone holding this link sees this student's published times, courses and rooms —
+                no name or roll number. It expires with the feed TTL; an admin can cut it off at
+                <a href="{% url 'ui:settings_feeds' %}">Settings → Feeds</a>.
+            </p>
+        </div>
+        {% endif %}
+
         <div class="flex space-x-3">
             <a href="{% url 'ui:student_timetable' student.id %}" class="btn btn-primary">View Timetable</a>
             <a href="{% url 'ui:student_list' %}" class="btn btn-secondary">Back to Student List</a>
