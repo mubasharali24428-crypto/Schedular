@@ -79,6 +79,7 @@
   --tint-warn-border: #6b521c;
   --tint-danger-border: #7f2d2d;
   --tint-danger-bg-hover: #4a2629;
+  --tint-danger-fg-hover: var(--tint-danger-fg);
 }
 
 /* --- Base refinements ----------------------------------------------------- */
