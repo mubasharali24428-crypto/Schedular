@@ -193,6 +193,11 @@ body { text-rendering: optimizeLegibility; line-height: 1.5; }
 .text-blue-800, .text-indigo-600 { color: var(--primary-700); }
 .text-green-600, .text-green-800 { color: var(--tint-success-fg); }
 .text-red-800 { color: var(--tint-danger-fg); }
+.dark .text-red-600, .dark .text-red-700 { color: var(--tint-danger-fg); }
+.dark button.text-red-600, .dark button.text-red-700 {
+  background-color: var(--bg-secondary);
+  border-color: var(--border-color);
+}
 .text-yellow-600, .text-yellow-700, .text-amber-600 { color: var(--tint-warn-fg); }
 .bg-blue-100 { background: var(--tint-info-bg); }
 .bg-green-100 { background: var(--tint-success-bg); }
