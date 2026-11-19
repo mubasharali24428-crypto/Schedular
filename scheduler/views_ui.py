@@ -3741,6 +3741,28 @@ def room_features(request, pk: int):
 
 # --- Phase 5: analytics (5.4/5.5), captured errors (5.3), shadow compare (5.6)
 
+def metrics_page(request):
+    """Writer-only HTML view of the JSON probes `/metrics/` + `/metrics/db_size/`.
+
+    Calls the probe functions themselves, so the page cannot disagree with what a
+    scraper reads. The JSON routes stay anonymous (no PII); this page does not.
+    """
+    import json
+
+    from scheduler import health
+
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    probes = []
+    for title, probe in (("App metrics", health.metrics), ("Database size", health.db_size_estimate)):
+        response = probe(request)
+        probes.append({"title": title, "ok": response.status_code == 200,
+                       "rows": sorted(json.loads(response.content).items())})
+    return render(request, "metrics.html", {"probes": probes})
+
+
 def analytics_page(request):
     """5.4/5.5: utilization + request analytics for the latest published term
     (or ?department=CODE). ?format=csv returns the flat utilization export."""
