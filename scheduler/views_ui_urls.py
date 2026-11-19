@@ -65,6 +65,7 @@ urlpatterns = [
     path("schedule/edit/", views.term_editor, name="term_editor"),
     path("schedule/edit/term/save/", views.term_editor_save, name="term_edit_save"),
     path("schedule/edit/meeting/add/", views.meeting_add, name="meeting_add"),
+    path("schedule/edit/meeting/<int:pk>/save/", views.meeting_update, name="meeting_update"),
     path("schedule/edit/meeting/<int:pk>/delete/", views.meeting_delete, name="meeting_delete"),
     path("schedule/edit/exception/add/", views.exception_add, name="exception_add"),
     path("schedule/edit/exception/<int:pk>/delete/", views.exception_delete, name="exception_delete"),

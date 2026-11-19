@@ -89,6 +89,26 @@
         <td class="py-1">{{ m.start_date|date:'Y-m-d' }} → {{ m.end_date|date:'Y-m-d'|default:"term end" }}</td>
         {% if can_write %}
         <td class="py-1 text-right">
+          <details class="text-left">
+            <summary class="btn btn-outline">Edit</summary>
+            <form method="post" action="{% url 'ui:meeting_update' m.pk %}" class="mt-2">
+              {% csrf_token %}
+              <label class="form-label" for="mtg-{{ m.pk }}-room">Room</label>
+              <input id="mtg-{{ m.pk }}-room" name="room_code" class="form-input" list="te-room-options" value="{{ m.room.code|default:'' }}">
+              <label class="form-label" for="mtg-{{ m.pk }}-start">Start</label>
+              <input id="mtg-{{ m.pk }}-start" name="start" type="time" class="form-input" value="{{ m.start }}" required>
+              <label class="form-label" for="mtg-{{ m.pk }}-end">End</label>
+              <input id="mtg-{{ m.pk }}-end" name="end" type="time" class="form-input" value="{{ m.end }}" required>
+              <label class="form-label" for="mtg-{{ m.pk }}-sd">First date</label>
+              <input id="mtg-{{ m.pk }}-sd" name="start_date" type="date" class="form-input" value="{{ m.start_date|date:'Y-m-d' }}">
+              <label class="form-label" for="mtg-{{ m.pk }}-ed">Last date (blank = term end)</label>
+              <input id="mtg-{{ m.pk }}-ed" name="end_date" type="date" class="form-input" value="{{ m.end_date|date:'Y-m-d' }}">
+              <fieldset class="flex gap-2 my-2"><legend class="sr-only">Days</legend>
+                {% for d, label in day_choices %}<label class="text-sm"><input type="checkbox" name="days" value="{{ d }}"{% if d in m.days %} checked{% endif %}> {{ label }}</label>{% endfor %}
+              </fieldset>
+              <button type="submit" class="btn btn-primary">Save meeting</button>
+            </form>
+          </details>
           <form method="post" action="{% url 'ui:meeting_delete' m.pk %}">
             {% csrf_token %}
             <button type="submit" class="btn btn-outline">Delete</button>

@@ -2921,16 +2921,8 @@ def update_term(pk, *, name, start_date, end_date, timezone="", notes=""):
     return term
 
 
-def create_meeting(*, term_code, session_code, room_code="", days, start, end,
-                   start_date="", end_date=""):
-    """Validate and store one weekly meeting pattern inside a term."""
-    term = Term.objects.filter(code=(term_code or "").strip()).first()
-    if term is None:
-        raise NotFound(f"no term with code {term_code!r}")
-    errors = []
-    session = Session.objects.filter(code=(session_code or "").strip()).first()
-    if session is None:
-        errors.append(f"no session with code {session_code!r}")
+def _meeting_fields(term, room_code, days, start, end, start_date, end_date, errors):
+    """Shared create/update validation for a meeting; appends to `errors`."""
     try:
         day_list = sorted({int(d) for d in days if str(d).strip() != ""})
     except (TypeError, ValueError):
@@ -2953,6 +2945,21 @@ def create_meeting(*, term_code, session_code, room_code="", days, start, end,
     last = _iso_date(end_date, "end_date", errors) if (end_date or "").strip() else None
     if first and last and last < first:
         errors.append("end_date must be on or after start_date")
+    return day_list, room, first, last
+
+
+def create_meeting(*, term_code, session_code, room_code="", days, start, end,
+                   start_date="", end_date=""):
+    """Validate and store one weekly meeting pattern inside a term."""
+    term = Term.objects.filter(code=(term_code or "").strip()).first()
+    if term is None:
+        raise NotFound(f"no term with code {term_code!r}")
+    errors = []
+    session = Session.objects.filter(code=(session_code or "").strip()).first()
+    if session is None:
+        errors.append(f"no session with code {session_code!r}")
+    day_list, room, first, last = _meeting_fields(term, room_code, days, start, end,
+                                                  start_date, end_date, errors)
     if errors:
         raise DomainError(errors)
     meeting = RecurringMeeting.objects.create(
@@ -2961,6 +2968,25 @@ def create_meeting(*, term_code, session_code, room_code="", days, start, end,
         start_date=first, end_date=last, timezone=term.timezone)
     audit("create", "RecurringMeeting", meeting.code,
           f"{session.code} {day_list} {start}-{end} room={room.code if room else '-'}")
+    return meeting
+
+
+def update_meeting(pk, *, room_code="", days, start, end, start_date="", end_date=""):
+    """Edit one meeting's room, days, times and date range. Term and session are fixed:
+    moving a meeting to another session is a delete + add, so its exceptions never
+    silently re-attach to a different course."""
+    meeting = _get(RecurringMeeting, pk)
+    term = meeting.term
+    errors = []
+    day_list, room, first, last = _meeting_fields(term, room_code, days, start, end,
+                                                  start_date, end_date, errors)
+    if errors:
+        raise DomainError(errors)
+    meeting.room, meeting.days, meeting.start, meeting.end = room, day_list, start, end
+    meeting.start_date, meeting.end_date = first, last
+    meeting.save()
+    audit("update", "RecurringMeeting", meeting.code,
+          f"{meeting.session.code} {day_list} {start}-{end} room={room.code if room else '-'}")
     return meeting
 
 

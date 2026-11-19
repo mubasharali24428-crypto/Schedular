@@ -136,3 +136,46 @@ def test_delete_endpoints_reject_get(client, seeded):
     assert client.get(reverse("ui:meeting_delete", kwargs={"pk": 1})).status_code == 405
     assert client.get(reverse("ui:exception_delete", kwargs={"pk": 1})).status_code == 405
     assert client.get(reverse("ui:event_delete", kwargs={"pk": 1})).status_code == 405
+
+
+def test_edit_meeting_in_place_keeps_its_exceptions(client, seeded):
+    """B1-3: a meeting's room/days/time edit lands on the same row; exceptions stay."""
+    meeting = RecurringMeeting.objects.get(code="meet-cs101-lecture")
+    MeetingException.objects.create(meeting=meeting, date="2026-09-28", kind="cancelled")
+    exceptions = MeetingException.objects.filter(meeting=meeting).count()
+    response = client.post(reverse("ui:meeting_update", kwargs={"pk": meeting.pk}), {
+        "room_code": "room-science-202", "days": ["1", "3"],
+        "start": "13:00", "end": "14:15"})
+    assert response.status_code == 302
+    meeting.refresh_from_db()
+    assert (meeting.days, meeting.start, meeting.end) == ([1, 3], "13:00", "14:15")
+    assert meeting.room.code == "room-science-202"
+    assert MeetingException.objects.filter(meeting=meeting).count() == exceptions
+    body = client.get(reverse("ui:term_editor_term", kwargs={"code": "fall-2026"})).content.decode()
+    assert reverse("ui:meeting_update", kwargs={"pk": meeting.pk}) in body
+
+
+def test_invalid_meeting_edit_is_refused_and_row_unchanged(client, seeded):
+    meeting = RecurringMeeting.objects.get(code="meet-cs101-lecture")
+    before = (meeting.days, meeting.start, meeting.end)
+    response = client.post(reverse("ui:meeting_update", kwargs={"pk": meeting.pk}), {
+        "days": [], "start": "10:00", "end": "10:00"}, follow=True)
+    assert "Meeting not saved" in response.content.decode()
+    meeting.refresh_from_db()
+    assert (meeting.days, meeting.start, meeting.end) == before
+    assert client.post(reverse("ui:meeting_update", kwargs={"pk": 999999})).status_code == 404
+    assert client.get(reverse("ui:meeting_update", kwargs={"pk": meeting.pk})).status_code == 405
+
+
+def test_teacher_post_to_every_editor_write_is_403(seeded):
+    meeting = RecurringMeeting.objects.get(code="meet-cs101-lecture")
+    before = (meeting.days, meeting.start, meeting.end)
+    teacher = Client()
+    teacher.force_login(User.objects.create_user("editor-teacher", password="Editor-Teacher-2026!"))
+    for url in (reverse("ui:term_edit_save"), reverse("ui:meeting_add"),
+                reverse("ui:meeting_update", kwargs={"pk": meeting.pk}),
+                reverse("ui:meeting_delete", kwargs={"pk": meeting.pk}),
+                reverse("ui:exception_add"), reverse("ui:event_add")):
+        assert teacher.post(url, {"days": ["0"], "start": "08:00", "end": "09:00"}).status_code == 403, url
+    meeting.refresh_from_db()
+    assert (meeting.days, meeting.start, meeting.end) == before

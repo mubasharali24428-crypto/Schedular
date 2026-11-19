@@ -2456,6 +2456,7 @@ def term_editor(request, code=None):
         "terms": terms,
         "term": selected,
         "rooms": Room.objects.order_by("code"),
+        "day_choices": list(enumerate(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))),
         "meetings": [],
         "exceptions": [],
         "events": [],
@@ -2525,6 +2526,28 @@ def meeting_add(request):
         raise Http404(str(exc)) from None
     messages.success(request, f"Meeting added — {meeting.code}.")
     return _back_to_editor(meeting.term.code)
+
+
+@require_write_role(refusal="html")  # an edit moves every dated occurrence of the meeting
+def meeting_update(request, pk: int):
+    """POST: edit one meeting's room, days, times and date range in place."""
+    if request.method not in MUTATING:
+        return HttpResponseNotAllowed(["POST"])
+    from scheduler.models_recurrence import RecurringMeeting
+
+    term_code = get_object_or_404(RecurringMeeting.objects.select_related("term"), pk=pk).term.code
+    try:
+        meeting = services.update_meeting(
+            pk, room_code=request.POST.get("room_code", ""),
+            days=[d for d in request.POST.getlist("days") if str(d).strip()],
+            start=request.POST.get("start", ""), end=request.POST.get("end", ""),
+            start_date=request.POST.get("start_date", ""), end_date=request.POST.get("end_date", ""))
+    except services.DomainError as exc:
+        for error in exc.errors:
+            messages.error(request, f"Meeting not saved — {error}")
+        return _back_to_editor(term_code)
+    messages.success(request, f"Meeting saved — {meeting.code}.")
+    return _back_to_editor(term_code)
 
 
 @require_write_role(refusal="html")  # view-level gate, not only the middleware
