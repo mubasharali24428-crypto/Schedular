@@ -32,6 +32,7 @@
     <h3 class="font-medium mb-2">CSV</h3>
     <p class="text-sm text-gray-500 mb-4">Spreadsheet export</p>
     <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_csv' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML">Export CSV</button>
+    <button class="btn btn-secondary w-full mt-2" hx-get="{% url 'ui:export_csv_excel_safe' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML" title="Same rows; cells starting with = + - @ are prefixed with ' so a spreadsheet shows them as text">Excel-safe CSV</button>
   </div>
   <div class="card text-center">
     <h3 class="font-medium mb-2">PDF</h3>

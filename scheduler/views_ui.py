@@ -1383,6 +1383,23 @@ def export_csv(request):
     return response
 
 
+def export_csv_excel_safe(request):
+    """B1-4 (L-3): the `/export/csv/` download, cells escaped for spreadsheets.
+
+    Wraps `export_csv` so the rows, gates and audit row are the same; only the
+    bytes of a CSV answer change. A non-CSV answer (nothing published) passes through.
+    """
+    from export.formats import excel_safe_csv
+
+    response = export_csv(request)
+    if not response.get("Content-Type", "").startswith("text/csv"):
+        return response
+    response.content = excel_safe_csv(response.content.decode()).encode()
+    response["Content-Disposition"] = response["Content-Disposition"].replace(
+        '.csv"', '-excel-safe.csv"')
+    return response
+
+
 def export_pdf(request):
     """Print-ready HTML timetable from the saved published rows (browser prints
     it to PDF; a binary writer would need an A0 library sign-off)."""

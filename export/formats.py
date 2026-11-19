@@ -127,3 +127,22 @@ def build_pdf_html(assignments: list, version: str = "draft") -> str:
 </body>
 </html>
 """
+
+
+def excel_safe_csv(csv_text: str) -> str:
+    """L-3 companion: the same CSV with formula-leading cells read as text.
+
+    `to_csv` bytes stay frozen for machines (P55/P62); this re-writes them cell by
+    cell through the enhanced export's `_csv_safe`, so a human opening the file in a
+    spreadsheet never evaluates `=`, `+`, `-`, `@`, tab or CR at the start of a cell.
+    """
+    import csv
+    import io
+
+    from export.enhanced import _csv_safe
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    for row in csv.reader(io.StringIO(csv_text)):
+        writer.writerow([_csv_safe(cell) for cell in row])
+    return buffer.getvalue()

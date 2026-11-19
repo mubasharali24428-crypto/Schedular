@@ -78,6 +78,7 @@ urlpatterns = [
     path("publish/<int:pk>/validate/", views.validate_draft_page, name="validate_draft"),
     path("export/", views.export_page, name="export"),
     path("export/csv/", views.export_csv, name="export_csv"),
+    path("export/csv/excel-safe/", views.export_csv_excel_safe, name="export_csv_excel_safe"),
     path("export/pdf/", views.export_pdf, name="export_pdf"),
     path("export/pdf/enhanced/", views.export_pdf_enhanced, name="export_pdf_enhanced"),
     path("export/pdf/download/", views.export_pdf_download, name="export_pdf_download"),
