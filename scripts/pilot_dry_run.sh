@@ -13,13 +13,18 @@ for f in "$ROOMS" "$SESSIONS"; do
 done
 
 echo "== pilot dry-run: rooms ($ROOMS) =="
-ROOM_OUT="$("$SCHED_PY" manage.py import_rooms "$ROOMS" 2>&1)"
+# Capture, then ALWAYS show: a crashed import must not die silently under set -e
+# with its traceback locked inside a dead variable (that is how a CI-only
+# failure becomes undiagnosable — seen 2026-11-21, SQLite job).
+ROOM_OUT="$("$SCHED_PY" manage.py import_rooms "$ROOMS" 2>&1)" || {
+  echo "$ROOM_OUT"; echo "FAIL: rooms import exited non-zero"; exit 1; }
 echo "$ROOM_OUT"
 echo "$ROOM_OUT" | grep -qE '^[0-9]+ ok, 0 rejected of [1-9][0-9]* rows$' \
   || { echo "FAIL: rooms import dry-run did not report 0 rejected"; exit 1; }
 
 echo "== pilot dry-run: sessions ($SESSIONS) =="
-SESS_OUT="$("$SCHED_PY" manage.py import_sessions "$SESSIONS" 2>&1)"
+SESS_OUT="$("$SCHED_PY" manage.py import_sessions "$SESSIONS" 2>&1)" || {
+  echo "$SESS_OUT"; echo "FAIL: sessions import exited non-zero"; exit 1; }
 echo "$SESS_OUT"
 echo "$SESS_OUT" | grep -qE '^[0-9]+ ok, 0 rejected of [1-9][0-9]* rows$' \
   || { echo "FAIL: sessions import dry-run did not report 0 rejected"; exit 1; }
