@@ -1,0 +1,39 @@
+{% load static %}
+<table class="table text-sm">
+  <thead>
+    <tr><th>Profile</th><th>Weights</th><th>Placed</th><th>Conflicts</th><th>Score</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for row in pareto.rows %}
+    <tr>
+      <td>
+        {{ row.name }}
+        {% if row.name in pareto.front %}<span class="badge badge-ok">on frontier</span>{% endif %}
+      </td>
+      <td class="text-xs" style="color: var(--text-muted)">
+        {% if row.weights %}
+          {% for key, value in row.weights.items %}{{ key }}={{ value }}{% if not forloop.last %} · {% endif %}{% endfor %}
+        {% elif row.name != "draft (as stored)" %}pinned defaults{% else %}—{% endif %}
+      </td>
+      <td>{{ row.placed }}</td>
+      <td>{{ row.conflicts }}</td>
+      <td>{{ row.score }}</td>
+      <td>
+        {% if can_write and row.name != "current" and row.name != "draft (as stored)" %}
+        <form method="post" action="{% url 'ui:draft_weights' version.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ row.name }}">
+          <input type="hidden" name="expected_updated_at" value="{{ expected_updated_at }}">
+          <button class="btn btn-sm" type="submit">Use these weights</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="text-xs mt-2" style="color: var(--text-muted)">
+  From-scratch solves of the draft's request under each profile; nothing was stored.
+  "Use these weights" saves the profile through the audited weights panel — the next
+  solve/re-solve then uses it. Lower score is better; conflicts are hard refusals.
+</p>

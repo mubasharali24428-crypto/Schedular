@@ -3187,6 +3187,59 @@ WEIGHT_EXPLANATIONS = (
 )
 
 
+def pareto_proposals(version) -> dict:
+    """B4 — the Pareto proposal panel: every named profile plus the draft's own
+    weights, solved from scratch on the draft's request, reduced to the
+    non-dominated frontier on (conflicts, score).
+
+    Read-only: nothing is stored and the draft's rows are untouched — the
+    product is a CHOICE of weights, and applying a choice goes through the
+    existing audited weights endpoint. The draft-as-stored row is scored on
+    the same scale so a proposal has to beat something real.
+    """
+    if version.state != "draft":
+        raise DomainError([f"version {version.pk} is {version.state} — alternatives are a draft tool"])
+    from scheduler.assignments_api import solver_request_from_db
+    from solver.engine import _resolve, solve_current
+    from solver.score import total as score_total
+    from solver.soft import reset_weights, set_weights
+
+    request = solver_request_from_db()
+    engine_choice = _resolve(getattr(version, "engine", None) or None)
+    rows: list[dict] = []
+    try:
+        for name, weights in [("current", dict(version.weights or {}))] + list(SOLVER_PROFILES.items()):
+            reset_weights()
+            if weights:
+                set_weights(weights)
+            result = solve_current(request, engine_choice)
+            rows.append({"name": name, "weights": weights,
+                         "placed": len(result["assignments"]),
+                         "conflicts": len(result["conflicts"]),
+                         "score": result["score"]})
+    finally:
+        reset_weights()
+    draft_rows = [{"session_id": row.session_id, "day": row.day, "start": row.start,
+                   "end": row.end, "room_id": row.room_id}
+                  for row in version.assignments.all()]
+    unplaced = len(request["sessions"]) - len(draft_rows)
+    draft_score = score_total(request, {"assignments": draft_rows, "conflicts": []})
+    rows.append({"name": "draft (as stored)", "weights": None, "placed": len(draft_rows),
+                 "conflicts": unplaced, "score": draft_score})
+    front = []
+    for row in rows:
+        dominated = any(other is not row
+                        and other["conflicts"] <= row["conflicts"]
+                        and other["score"] <= row["score"]
+                        and (other["conflicts"] < row["conflicts"] or other["score"] < row["score"])
+                        for other in rows)
+        if not dominated:
+            front.append(row["name"])
+    audit("pareto_proposals", "TimetableVersion", version.pk,
+          f"{len(rows) - 1} profiles solved; frontier: {', '.join(front)}")
+    return {"rows": rows, "front": front, "draft_score": draft_score}
+
+
 def qualified_teachers(course: str) -> list[str]:
     """Teachers holding the skill for `course` (3.1) — the 3.2 gate list."""
     if not course:

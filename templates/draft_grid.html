@@ -13,6 +13,24 @@
 {% include "partials/draft_grid.html" %}
 
 <div class="card mt-6">
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+    <h3 class="font-medium">Alternative schedules (Pareto)</h3>
+    {% if can_write %}
+    <button class="btn btn-outline text-sm" hx-post="{% url 'ui:draft_pareto' version.pk %}"
+            hx-target="#pareto-panel" hx-swap="innerHTML" hx-disabled-elt="this">
+      Generate alternatives
+    </button>
+    {% endif %}
+  </div>
+  <p class="text-sm" style="color: var(--text-muted)">
+    Solves this draft's request under every named profile and its own weights, then marks the
+    non-dominated frontier. Read-only — nothing is stored until a profile is applied through the
+    weights panel.
+  </p>
+  <div id="pareto-panel" class="mt-2"></div>
+</div>
+
+<div class="card mt-6">
   <h3 class="font-medium mb-4">Solve history for this version</h3>
   {% if solve_runs %}
   <div class="table-scroll">

@@ -3748,6 +3748,27 @@ def _weights_from_form(form) -> tuple[dict, str | None]:
     return weights, None
 
 
+def draft_pareto(request, pk: int):
+    """B4 POST — solve the draft's request under every named profile and the
+    draft's own weights; return the frontier panel. Read-only: nothing is
+    stored; applying a profile goes through the weights panel (audited)."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    version = _visible_version(request, pk)
+    if not _can_write(request):
+        return _forbidden_response(request)
+    try:
+        pareto = services.pareto_proposals(version)
+    except services.DomainError as exc:
+        return HttpResponse("; ".join(exc.errors), status=400)
+    except Exception as exc:  # noqa: BLE001 — the panel must render, not 500
+        return HttpResponse(f"alternatives failed: {exc}", status=400)
+    return render(request, "partials/draft_pareto.html",
+                  {"pareto": pareto, "version": version,
+                   "expected_updated_at": version.updated_at.isoformat(),
+                   "can_write": _can_write(request)})
+
+
 def draft_resolve(request, pk: int):
     """3.6 POST — partial re-solve of one draft under a scope picker.
 
