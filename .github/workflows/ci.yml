@@ -56,6 +56,16 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
+      # Migrate the configured DB here too (the Postgres job does below): pytest-django's
+      # :memory: test DB never reaches subprocess-based tests — the pilot dry-run script and
+      # the backup drills shell out to `manage.py` against the configured database. Until
+      # 2026-11-21 the SQLite job had no migrate step: a fresh checkout carries no
+      # db.sqlite3 (makemigrations --check creates the file with zero tables), and
+      # test_pilot_dry_run_script failed with "no such table: scheduler_room" on CI only
+      # (run 44887080856, table-probe artifact showed tables=0 from the first test).
+      - name: Migrate the configured database
+        run: python manage.py migrate --noinput
+
       # Two explicit steps, not one expression. The old single step read
       # `${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}`, and an empty string is
       # falsy in the Actions expression language, so the fallback always won: the 100 slow solver
@@ -127,15 +137,6 @@ jobs:
       - name: Full suite including the slow solver matrix (nightly, or dispatch with full_suite)
         if: ${{ github.event_name == 'schedule' || inputs.full_suite == true }}
         run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py $PYTEST_COVERAGE
-
-      # TEMP CI DIAGNOSTIC (2026-11-21) — remove with the conftest probe block
-      - name: Upload table-probe log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: table-probe
-          path: ci_table_probe.log
-          if-no-files-found: ignore
 
   bench:
     name: Solver bench + artifact per push

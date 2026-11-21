@@ -58,6 +58,17 @@ def test_the_parser_sees_all_three_jobs():
     assert set(_jobs()) == {"test", "test-postgres", "bench"}
 
 
+def test_both_test_jobs_migrate_the_configured_db_before_the_suites():
+    """Subprocess-based tests (the pilot dry-run script, backup drills) shell
+    out to `manage.py` against the CONFIGURED database — pytest-django's
+    `:memory:` test DB never reaches them. The SQLite job ran with no migrate
+    step until 2026-11-21: a fresh checkout has no migrated db.sqlite3 and
+    test_pilot_dry_run_script failed with "no such table: scheduler_room" on
+    CI only (run 44887080856, table-probe artifact: tables=0 from test #1)."""
+    for name in ("test", "test-postgres"):
+        assert any("manage.py migrate --noinput" in line for line in _jobs()[name]), name
+
+
 # --- the slow matrix is actually run (P-gap-1, 2026-10-30) ------------------------------------
 # History: both test jobs used one expression to pick the marker —
 #     ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}
