@@ -3,6 +3,81 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-22 — the 20x batches: engine advancement (8.1-8.5), workflow automation (B1-B4), new surface (A6/D1/C1/C2) — all default-off or additive
+
+The owner approved the 16-item 20x map; every item shipped as a separate commit,
+each with its own tests, nothing pushed (owner gates unchanged). Heuristic goldens
+byte-identical throughout (pinned by the golden suite after every engine commit).
+
+**Batch 1 — the CP-SAT engine stops being a shadow (ROADMAP Phase 8, all env-gated
+default-off):**
+- **8.1 hints** (`SCHED_CPSAT_HINTS`, 7533f90): warm_starts become AddHint calls;
+  tolerant intake (minutes or HH:MM); bench evidence: pilot-week cpsat wall
+  0.555s -> **0.054s (10x)**.
+- **8.2 full objective** (`SCHED_CPSAT_FULL_OBJECTIVE`, 7533f90): all soft.py terms
+  mirrored — waste/availability per candidate, gap as span-minus-covered per
+  (resource, day), daily-cap as one final-state overrun var, room-change/buffer as
+  once-per-adjacent-pair cost vars with fixed rows as always-placed sides.
+  Measured: cse-dept score **76 -> 0** when hinted. Pinned caveat: on large
+  instances the full model needs a hint to reach feasibility inside the cap —
+  the 8.1 -> 8.2 dependency is real.
+- **8.3 workers/time** (`SCHED_CPSAT_WORKERS` clamped 1-8, `SCHED_CPSAT_MAX_S`):
+  default stays 1 worker + fixed seed (D3 determinism); sweep evidence: workers=4
+  cut the cse-dept wall 60s -> **21.7s** at a 60s cap.
+- **8.4 LNS** (`SCHED_LNS_PASSES`, 591fdcd): destroy one day/dept/room-type window,
+  re-optimize with the CP-SAT engine, keep only strict wins; seed conflicts carry
+  through. Parity on the light gen fixtures (never regresses); payoff case is
+  tight real-shaped instances.
+- **8.5 restarts** (`SCHED_RESTARTS`, 2311cf1): failure-driven reordering behind a
+  ContextVar seam in solver.py that is None by default (goldens cannot move);
+  crafted greedy-trap fixture: frozen order leaves the small lab-only session
+  unplaced, one restart resolves it.
+- Bench (ac29f17/431d080): every case records cpsat+hints evidence
+  (wall_vs_cpsat_s, hints_green) and an env-gated lns row; the all_green
+  promotion rule is unchanged and the engine default stays heuristic (ISSUE-9).
+
+**Batch 2 — workflow automation composed from shipped parts:**
+- **B1 auto-repair** (f1010c4): `services.disruption_auto_repair` + POST
+  `/reschedule/auto-apply/` — qualified, free substitutes chosen mechanically
+  (fewest same-day blocks, then name), draft minted, inbox receipt; uncoverable
+  blocks reported, never silent. Never publishes.
+- **B4 Pareto panel** (06d5066): `services.pareto_proposals` + POST
+  `/drafts/<pk>/pareto/` — every SOLVER_PROFILES preset plus the draft's own
+  weights solved from scratch, non-dominated frontier shown, "Use these weights"
+  rides the existing audited weights endpoint.
+- **B2 autopilot** (78b1d13): `manage.py autopilot_week` — per published
+  department: mint draft, solve, lint, scorecard, notify HODs (new `autopilot`
+  notify event under the NOTIFY_ON_REPAIR master). Evidence-only; skips
+  departments without a live snapshot; refuses under read-only mode.
+- **B3 onboarding** (dfeae7b): `manage.py onboard_department --dir <csvs> --
+  department <dept>` — the real importers dry-run first (ANY rejection stops the
+  line), `--apply --semester` imports, solves, lints, scorecards, prints the
+  go/no-go checklist. One command replaces the page-hopping pipeline.
+
+**Batch 3 — new surface:**
+- **A6 exam solver** (41e3691): `solver/exams.py` (pure dicts, W31-precedent
+  additive-experimental contract, A0 freeze pending) + `manage.py plan_exams`
+  (dry-run default; `--confirm` writes through the validated
+  create_exam_sitting). Hard capacity/type/window/room/section/invigilator
+  overlap; spread objective (a cohort sitting two exams in one day costs 5).
+- **D1 quality trend** (a76704c): QualitySnapshot (migration 0035) recorded
+  INSIDE the publish transaction; `manage.py quality_trend` prints the series
+  and exits 1 on a score drop beyond --alert-threshold (default 10) — the
+  numeric guard for the 4-week zero-violation clock.
+- **C1 copilot plumbing** (22ba0ac): deterministic `explain` topic in the
+  assistant bridge — "why is <code> ..." routes to the F1 explain sweep over
+  the caller's newest department draft; bare "why" never touches the engine.
+- **C2 PWA + push** (71dc7c5): installable manifest + minimal service worker +
+  PushSubscription (0036) + login-gated subscribe endpoints; the preference
+  matrix gains an opt-out `push` channel (0037); deliver_notification fans out
+  via `services.send_push`, which requires BOTH SCHED_VAPID_* keys and
+  pywebpush — without either it skips with an honest reason. **pywebpush is
+  deliberately NOT in requirements: adding it needs the A0 dependency sign;
+  until then the feature degrades to the in-app inbox.**
+
+**Docs:** `docs/p96_pilot_pack.md` section 4 now names the one-command onboarding
+path (B3) and the new weekly autopilot/quality-trend loop.
+
 ## 2026-11-21 — Stage 0 shipped: r0 pushed, full CI green on both DBs, merged to main, pilot-v0.1-rc1 tagged
 
 The 10x plan's biggest multiplier is done (`docs/STATUS_10X_PLAN.md` Stage 0). Two

@@ -26,10 +26,16 @@ to fill or sign; the formats are frozen and the importers are the acceptance tes
 
 ## 4. What happens once received (our side)
 
-1. Import dry-run on the real CSVs — 0 REJECTs required.
-2. Deploy preflight: `scripts/deploy.sh --check` on the target host.
+1. One command, CSVs to a reviewable draft: `manage.py onboard_department --dir
+   <csv-folder> --department <dept>` (strict dry-run first; `--apply --semester <term>`
+   imports, solves, lints, scorecards, and prints the human-inputs checklist). Any
+   rejection stops the line before a single write — fix the CSVs, re-run.
+2. Deploy preflight: `scripts/deploy.sh --check` on the target host (needs
+   `APP_RESTART_CMD` from the host config — currently the one blocking input).
 3. `manage.py rehearse_week --department <dept>`, then the real week-1 publish with
-   monitoring per `docs/week1_monitoring.md`.
+   monitoring per `docs/week1_monitoring.md`. From then on `manage.py autopilot_week`
+   (cron-able) mints the weekly draft with lint + scorecard + HOD notification, and
+   `manage.py quality_trend --department <dept>` guards the quality trend.
 4. P95 go/no-go signed in `docs/go_nogo_v2.md` — launch.
 
 A NO-GO by default is the safe posture: the system waits for a pilot, the pilot

@@ -95,6 +95,45 @@
 
 ## Handoff Notes
 
+- 2026-11-22 (20x batches 1-3 + Stage 1 prep, ZCode/GLM executor) — 14 feature commits;
+  two migrations (0035 QualitySnapshot + the additive notify choices, 0036/0037 push);
+  one dependency deliberately NOT added (pywebpush — A0 sign request recorded); no push/merge/tag.
+  - Did: ROADMAP Phase 8 engine advancement complete (8.1 hints, 8.2 full objective, 8.3
+    workers/time, 8.4 LNS, 8.5 restarts — all env-gated default-off, goldens byte-identical,
+    bench records hints/LNS evidence, measured: hints 10x wall cut on pilot-week, hints+full
+    objective cse-dept score 76->0, workers=4 60s->21.7s at a 60s cap); B1 disruption
+    auto-repair (mechanical qualified substitute choice + inbox receipt, never publishes),
+    B4 Pareto proposal panel (frontier + audited weights apply), B2 publish-day autopilot
+    (evidence-only command), B3 department onboarding (CSVs -> draft -> checklist, one
+    command, strict dry-run stops the line on any rejection); A6 exam-week solver
+    (solver/exams.py, additive-experimental per the W31 precedent — A0 freeze pending),
+    D1 publish-quality trend (snapshot per publish inside the transaction + regression
+    alert command), C1 assistant explain topic (deterministic, scoped, drafts only), C2
+    PWA + self-hosted web push (optional pywebpush; skips honestly when absent).
+  - Verify: per-commit test suites (13 new test files, ~90 new tests: solver 246 -> 271
+    with goldens green after every engine commit); full fast gate + check + makemigrations
+    drift + ruff run at handoff (result recorded below when complete); bench_engines green
+    with the new evidence columns; pilot_dry_run.sh PASS; deploy.sh --check fails closed
+    on APP_RESTART_CMD only (the known human input).
+  - Stage 1 of docs/STATUS_10X_PLAN.md: nothing codeable remained — the two verifiable
+    steps were run (dry-run PASS on bundled OFFICIAL-shaped CSVs; deploy check fails only
+    on the human input). docs/p96_pilot_pack.md section 4 updated to name the one-command
+    onboarding path and the new weekly autopilot/quality-trend loop. The pack is ready to
+    hand to the department; the remaining Stage 1 items are human inputs (real CSVs, lab
+    timings, ERP contact, BACKUP_REMOTE, APP_RESTART_CMD, signed go_nogo_v2).
+  - Next: owner decisions — push/merge/tag when satisfied; pywebpush dependency sign (C2
+    full delivery); A0 freeze of the exam contract (A6) if the surface is wanted in UI;
+    CP-SAT promotion stays an operator decision with the bench streak as evidence.
+  - Risk: 8.2 without 8.1 can time out below feasibility on large instances (pinned by
+    test, documented in both the docstring and the ADR-worthy CHANGELOG entry); LNS payoffs
+    need tight real-shaped fixtures (parity-only on the light gen fixtures, by design);
+    C2 without pywebpush stores subscriptions it cannot yet deliver (status endpoint and
+    settings card state this).
+  - Contract drift: none in the frozen surfaces (Session/Room/ChangeRequest/solver.solve/
+    export bytes untouched). Deliberate additive extensions: solver module-level option
+    env vars (engine.py precedent), ContextVar ordering seam in solver.py (inert at
+    default), notify matrix +1 event and +1 opt-out channel, QualitySnapshot/PushSubscription
+    as new models.
 - 2026-11-21 (Stage 0 shipped — push/CI/merge/tag, ZCode/GLM executor) — no code-contract change; two CI-infrastructure fixes; one release tag.
   - Did: pushed `r0-secure-baseline` (37 commits); root-caused the CI-only SQLite failures with a temporary table-count probe (removed after use); the SQLite CI job now migrates + seeds the configured DB and `pilot_dry_run.sh` surfaces crashed imports; both pinned in `tests_e2e/test_ci_workflow.py`; full CI green at `507481f` (run 44891125766); merged r0 → `main` (`d86909e`) with post-merge CI green (44893764152); tagged + pushed `pilot-v0.1-rc1` on the verified SHA. Wrote `docs/STATUS_10X_PLAN.md` (six-stage 10x plan) and `docs/p96_pilot_pack.md` (one-page P96 ask). Nightly full-suite automation created (02:30 local, evidence-only, never pushes).
   - Verify: full CI matrix green on the branch head AND on `main`; tag resolves on origin to `507481f`; `scripts/pilot_dry_run.sh` PASS; standard block clean.
