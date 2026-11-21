@@ -1,6 +1,6 @@
 # Batch 2 handoff — executor: Cursor Composer · verifier: Claude Opus 5.5
 
-**Branch:** `r0-secure-baseline` (local only unless user pushed). **Base at Batch 1:** `347f3be`.\
+**Branch:** `r0-secure-baseline` (local only unless user pushed). **Base at Batch 1:** `347f3be`.  
 **Merge:** **not executed** (requires operator `APPROVE MERGE r0 → main`).
 
 ## Assumptions

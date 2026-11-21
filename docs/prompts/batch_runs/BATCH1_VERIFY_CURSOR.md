@@ -1,8 +1,8 @@
 # Batch 1 verification — verifier: Cursor Composer
 
-**Date:** 2026-11-19\
-**Handoff:** `BATCH1_HANDOFF.md`\
-**Branch:** `r0-secure-baseline` @ `347f3be` (5 commits after base `5b726cb`)\
+**Date:** 2026-11-19  
+**Handoff:** `BATCH1_HANDOFF.md`  
+**Branch:** `r0-secure-baseline` @ `347f3be` (5 commits after base `5b726cb`)  
 **Python:** `SCHED_PYTHON=/Users/user/1/bin/python3` (required; bare `python3` has no Django)
 
 ## Verdict: **PASS** (Batch 1 complete — Batch 2 may start)

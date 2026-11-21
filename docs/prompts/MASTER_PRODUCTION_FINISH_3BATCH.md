@@ -1,8 +1,8 @@
 # MASTER PROMPT — Schedular production finish (3 batches, cross-verified)
 
-> **Audience:** Claude Code, model **Opus 4.5** (thinking: **medium**) for Batch 1 execution and Batch 2 verification.\
-> **Repo:** `/Users/user/scheduler` (GitHub: `mubasharali24428-crypto/Schedular`).\
-> **Working branch:** `r0-secure-baseline` (~89 commits ahead of `main` after Batch 1, 2026-11-19).\
+> **Audience:** Claude Code, model **Opus 4.5** (thinking: **medium**) for Batch 1 execution and Batch 2 verification.  
+> **Repo:** `/Users/user/scheduler` (GitHub: `mubasharali24428-crypto/Schedular`).  
+> **Working branch:** `r0-secure-baseline` (~89 commits ahead of `main` after Batch 1, 2026-11-19).  
 > **Do not** work in `harness-backups` — that directory is unrelated WAL-G storage.
 
 Copy everything from **§ PROMPT START** through **§ PROMPT END** into a new Claude Code session.
@@ -250,10 +250,10 @@ compare with BATCH3_HANDOFF.md, finalize BATCH3_DUAL_SIGNOFF.md PASS or FAIL.
 
 All of:
 
-1. `BATCH1_VERIFY_CURSOR.md` — all PASS\
-2. `BATCH2_VERIFY_OPUS.md` — all PASS\
-3. `BATCH3_DUAL_SIGNOFF.md` — dual PASS\
-4. User has `MERGE_PLAN.md`, `PILOT_ONBOARDING.md`, `PRODUCTION_GRADE_STATUS.md`\
+1. `BATCH1_VERIFY_CURSOR.md` — all PASS  
+2. `BATCH2_VERIFY_OPUS.md` — all PASS  
+3. `BATCH3_DUAL_SIGNOFF.md` — dual PASS  
+4. User has `MERGE_PLAN.md`, `PILOT_ONBOARDING.md`, `PRODUCTION_GRADE_STATUS.md`  
 5. Human gates still explicit: P96 blocked until department data — **expected**
 
 Report final line:
