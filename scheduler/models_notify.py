@@ -35,6 +35,7 @@ NOTIFY_EVENTS = (
     ("request_decided", "My request was decided"),
     ("request_comment", "Request thread activity"),
     ("repair", "Repair draft created"),
+    ("autopilot", "Weekly autopilot draft"),
     ("pending_reminder", "Pending request reminders"),
     ("weekly_digest", "Weekly digest email"),
 )

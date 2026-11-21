@@ -1302,6 +1302,7 @@ NOTIFY_EVENT_MASTER = {
     "request_decided": "NOTIFY_ON_REQUEST",
     "request_comment": "NOTIFY_ON_REQUEST",
     "repair": "NOTIFY_ON_REPAIR",
+    "autopilot": "NOTIFY_ON_REPAIR",  # B2: the autopilot draft is repair-class mail
     "pending_reminder": "NOTIFY_ON_REQUEST",
     "weekly_digest": "NOTIFY_ON_DIGEST",
 }
