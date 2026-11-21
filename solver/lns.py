@@ -85,7 +85,6 @@ def solve_lns(request: dict, passes: int | None = None) -> dict:
 
     best_rows = list(seed["assignments"])  # public rows: HH:MM strings
     best_conflicts = list(seed["conflicts"])
-    best_result = {"assignments": best_rows, "conflicts": best_conflicts, "score": seed["score"]}
     best_score = seed["score"]
 
     rounds = 0
