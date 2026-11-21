@@ -65,6 +65,7 @@
         <label class="text-sm block">Fewer room changes <input name="room_moves_strength" class="form-input" value="{{ weights.room_moves_strength }}" placeholder="0.0"></label>
         <label class="text-sm block">Room size fit <input name="waste_strength" class="form-input" value="{{ weights.waste_strength }}" placeholder="0.0"></label>
         <label class="text-sm block">Teacher buffer (minutes) <input name="teacher_buffer_min" class="form-input" value="{{ weights.teacher_buffer_min }}" placeholder="0"></label>
+        <label class="text-sm block">Daily teaching cap (minutes, 0 = none) <input name="teacher_daily_cap_min" class="form-input" value="{{ weights.teacher_daily_cap_min }}" placeholder="0"></label>
         <button class="btn btn-primary mt-2" type="submit">Save weights</button>
       </form>
       <ul class="text-sm mt-3 space-y-1" style="color: var(--text-muted)">

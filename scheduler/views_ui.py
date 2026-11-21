@@ -3643,6 +3643,12 @@ def _weights_from_form(form) -> tuple[dict, str | None]:
             weights["teacher_buffer_min"] = int(raw)
         except ValueError:
             return {}, "teacher_buffer_min must be a whole number of minutes"
+    raw = (form.get("teacher_daily_cap_min") or "").strip()
+    if raw:
+        try:
+            weights["teacher_daily_cap_min"] = int(raw)
+        except ValueError:
+            return {}, "teacher_daily_cap_min must be a whole number of minutes"
     return weights, None
 
 

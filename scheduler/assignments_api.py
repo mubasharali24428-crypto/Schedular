@@ -28,7 +28,8 @@ from scheduler.models_publish import SolveRun
 from scheduler.models_section import Section
 from scheduler.models_version import TimetableVersion
 from solver.soft import (
-    BUFFER_DEFAULT, BUFFER_KEY, WEIGHT_DEFAULTS, runtime_weights, set_weights,
+    BUFFER_DEFAULT, BUFFER_KEY, DAILY_CAP_DEFAULT, DAILY_CAP_KEY, DAILY_CAP_MAX,
+    WEIGHT_DEFAULTS, runtime_weights, set_weights,
 )
 
 
@@ -132,10 +133,16 @@ def resolve_weights(version: TimetableVersion) -> dict:
     raw = weights if isinstance(weights, dict) else {}
     resolved = dict(WEIGHT_DEFAULTS)
     resolved[BUFFER_KEY] = BUFFER_DEFAULT
+    resolved[DAILY_CAP_KEY] = DAILY_CAP_DEFAULT
     for key, default in resolved.items():
         value = raw.get(key, default)
         if key == BUFFER_KEY:
             if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 120:
+                continue
+            resolved[key] = value
+            continue
+        if key == DAILY_CAP_KEY:
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= DAILY_CAP_MAX:
                 continue
             resolved[key] = value
             continue

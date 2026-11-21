@@ -3131,6 +3131,7 @@ WEIGHT_EXPLANATIONS = (
     ("room_moves_strength", "Avoid same-day room switches between a teacher's consecutive blocks (5 points each)."),
     ("waste_strength", "Discourage oversized rooms (1 point per 10 empty seats)."),
     ("teacher_buffer_min", "Minimum minutes between a teacher's consecutive blocks (8 points per violation)."),
+    ("teacher_daily_cap_min", "Cap a teacher's total teaching minutes per day (8 points per full half-hour over the cap). 0 = no cap."),
 )
 
 
