@@ -2,7 +2,7 @@
 
 **Suggested tag:** `pilot-v0.1-rc1`
 
-**Candidate ref:** the verified `r0-secure-baseline` commit recorded in the [Batch 3 handoff](prompts/batch_runs/BATCH3_HANDOFF.md).
+**Candidate ref:** the verified `r0-secure-baseline` commit recorded in the [Batch 3 dual signoff](prompts/batch_runs/BATCH3_DUAL_SIGNOFF.md) and the [independent verify](prompts/batch_runs/BATCH3_VERIFY_OPUS.md).
 
 ## Changelog slice
 
