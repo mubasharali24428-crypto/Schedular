@@ -7,7 +7,7 @@
 <div class="container mx-auto px-4 py-8">
     <div class="mb-8">
         <h1 class="text-3xl font-bold text-gray-900 mb-2">Student timetable link</h1>
-        <p class="text-gray-600">A link back to this student's timetable inside the app</p>
+        <p class="text-gray-600">A signed, expiring share link for this student's published timetable</p>
     </div>
 
     <div class="bg-white rounded-lg shadow-md p-6 max-w-2xl">
@@ -24,31 +24,20 @@
         </div>
 
         <div class="mb-6">
-            <h3 class="text-lg font-semibold mb-2">Link to this timetable</h3>
+            <h3 class="text-lg font-semibold mb-2">Share link (no sign-in)</h3>
             <div class="flex items-center space-x-2">
-                <input type="text" value="{{ share_url }}" readonly class="form-input flex-1">
-                <button onclick="copyShareLink()" class="btn btn-primary">Copy</button>
+                <input type="text" value="{{ share_url }}" readonly class="form-input flex-1" aria-label="Timetable share link">
+                <button id="copy-share" onclick="copyShareLink()" class="btn btn-primary">Copy</button>
             </div>
             <p class="text-sm text-gray-500 mt-2">
-                Opens the timetable inside the app. The reader must be signed in and allowed to
-                see this student — it is not a public link.
-            </p>
-        </div>
-
-        {% if public_url %}
-        <div class="mb-6">
-            <h3 class="text-lg font-semibold mb-2">Public link (no sign-in)</h3>
-            <input type="text" value="{{ public_url }}" readonly class="form-input w-full" aria-label="Public timetable link">
-            <p class="text-sm text-gray-500 mt-2">
                 Anyone holding this link sees this student's published times, courses and rooms —
-                no name or roll number. It expires with the feed TTL; an admin can cut it off at
-                <a href="{% url 'ui:settings_feeds' %}">Settings → Feeds</a>.
+                no name or roll number. The link is signed and expires with the feed TTL; it can be
+                cut off any time at <a href="{% url 'ui:settings_feeds' %}">Settings → Feeds</a>.
             </p>
         </div>
-        {% endif %}
 
         <div class="flex space-x-3">
-            <a href="{% url 'ui:student_timetable' student.id %}" class="btn btn-primary">View Timetable</a>
+            <a href="{% url 'ui:student_timetable' student.id %}" class="btn btn-secondary">View Timetable</a>
             <a href="{% url 'ui:student_list' %}" class="btn btn-secondary">Back to Student List</a>
         </div>
     </div>
@@ -56,12 +45,12 @@
 
 <script>
 function copyShareLink() {
-    const input = document.querySelector('input[readonly]');
+    const input = document.querySelector('input[aria-label="Timetable share link"]');
     input.select();
     document.execCommand('copy');
-    
+
     // Show feedback
-    const button = document.querySelector('.btn-primary');
+    const button = document.getElementById('copy-share');
     const originalText = button.textContent;
     button.textContent = 'Copied!';
     setTimeout(() => {

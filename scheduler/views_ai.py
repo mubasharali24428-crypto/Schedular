@@ -23,19 +23,22 @@ from ai.providers import complete
 from django.contrib.auth.decorators import login_required
 from django.urls import path
 from ai.errors import server_error
-from scheduler.security import require_write_role  # P1.7: AI mutations are write-role only
+from scheduler.security import ai_tool_rate_limited, require_write_role  # P1.7: AI mutations are write-role only
 
 
 @login_required
 @require_POST
 @require_write_role
+@ai_tool_rate_limited
 def ai_assistant(request: HttpRequest) -> HttpResponse:
     """AI tool execution endpoint (the assistant page was removed, F-23).
 
     P1.7: gated on WRITE_ROLES in the view itself — `login_required` only
     proves identity, and every action under `handle_tool_execution` (tool
     execution, advanced tools, proposal review) is a scheduling mutation the
-    locked domain rule reserves for Admin/HR (HODs included)."""
+    locked domain rule reserves for Admin/HR (HODs included). 1.6: also
+    per-user throttled — this endpoint fronts paid provider calls, and the
+    throttle sits inside the role gate so refusals are free."""
     return handle_tool_execution(request)
 
 

@@ -1090,6 +1090,62 @@ def publish_scorecard_view(request, pk: int):
                   {"version": version, "card": card, "can_write": _can_write(request)})
 
 
+def lint_draft_page(request, pk: int):
+    """1.7 — the pre-publish lint results page for one version (full page).
+
+    Read-only, with the same scoping and audit precedent as Validate and
+    Readiness: a version a caller cannot see is a 404 (hide-don't-confirm),
+    and the run is recorded as the operator's pre-publish diligence. The
+    service runs recurrence.build_report over the draft's weekly pattern plus
+    the rules-API session validator; this view only renders it.
+    """
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    scope = _department_scope(getattr(request, "user", None))
+    if scope is not None and scope != (version.department or ""):
+        raise Http404("No TimetableVersion matches the given query.")
+    report = services.lint_draft(version)
+    counts = report["counts"]
+    issues = (counts["room_conflicts"] + counts["instructor_conflicts"]
+              + counts["student_conflicts"] + counts["warnings"]
+              + len(report["rule_issues"]))
+    audit("lint_draft", "TimetableVersion", pk, f"{issues} issues")
+    course_of = {s.code: s.course for s in Session.objects.all()}
+    teacher_of = {s.code: (s.teacher or "") for s in Session.objects.all()}
+    room_label = {r.code: (r.name or r.code) for r in Room.objects.all()}
+
+    def _pair_rows(pairs, lead):
+        # same row shape the term page renders, so lint reads like /schedule/
+        return [{"date": p["date"], "lead": lead(p),
+                 "a_course": course_of.get(p["a_session"], p["a_session"]),
+                 "b_course": course_of.get(p["b_session"], p["b_session"]),
+                 "a": f"{p['a_start']}\u2013{p['a_end']}",
+                 "b": f"{p['b_start']}\u2013{p['b_end']}"}
+                for p in pairs]
+
+    return render(request, "lint.html", {
+        "version": version, "report": report,
+        "course_of": course_of, "teacher_of": teacher_of, "room_label": room_label,
+        "conflict_rows": {
+            "room": _pair_rows(report["conflicts"]["room"],
+                               lambda p: room_label.get(p["a_room"] or "",
+                                                        p["a_room"] or "unassigned")),
+            "instructor": _pair_rows(report["conflicts"]["instructor"],
+                                     lambda p: p["detail"].removeprefix("instructor ")),
+            "student": _pair_rows(report["conflicts"]["student"],
+                                  lambda p: p["detail"].removeprefix("student ")),
+        },
+        "warning_rows": [
+            {"kind": w["kind"], "course": course_of.get(w["session_id"], w["session_id"]),
+             "room": room_label.get(w.get("room_id") or "", ""), "detail": w["detail"]}
+            for w in report["warnings"]
+        ],
+        "rule_rows": [{"session_id": r["session_id"],
+                       "course": course_of.get(r["session_id"], r["session_id"]),
+                       "errors": r["errors"]} for r in report["rule_issues"]],
+        "can_write": _can_write(request),
+    })
+
+
 @require_write_role(refusal="html")  # view-level gate, not only the middleware
 def archive_version(request, pk: int):
     if request.method not in MUTATING:
@@ -3496,7 +3552,11 @@ def draft_grid(request, pk: int):
     """3.3 — the drag-drop draft editor. Weights (3.4/3.5) and the scoped
     re-solve (3.6) live on this page too: one surface for reshaping a draft."""
     version = _visible_version(request, pk)
-    return render(request, "draft_grid.html", _draft_grid_context(request, version))
+    context = _draft_grid_context(request, version)
+    # P1.10: solve telemetry is visible where the solve happens — the
+    # per-version page. Newest first, bounded: history, not a dashboard.
+    context["solve_runs"] = version.solve_runs.order_by("-created_at")[:10]
+    return render(request, "draft_grid.html", context)
 
 
 def draft_move(request, pk: int):

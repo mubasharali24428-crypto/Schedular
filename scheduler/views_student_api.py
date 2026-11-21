@@ -25,12 +25,23 @@ def _api_login_required(view):
     `/api/` is exempt from the session gate (the Ninja API carries its own token auth), so
     these views must authenticate themselves -- and before they look anything up, so a
     stranger cannot probe which ids exist.
+
+    1.9: these paths are /api/v1/* too, so every response carries the same
+    Deprecation/Sunset marking as the ninja lane, and every authenticated call
+    counts toward the same per-version usage counter (the freeze decision's
+    input — the student lane must not become invisible usage).
     """
     @wraps(view)
     def wrapped(request, *args, **kwargs):
+        from scheduler.api import apply_v1_deprecation_headers, record_api_version_usage
+
         if not request.user.is_authenticated:
-            return JsonResponse({"success": False, "error": "Authentication required"}, status=401)
-        return view(request, *args, **kwargs)
+            response: JsonResponse = JsonResponse(
+                {"success": False, "error": "Authentication required"}, status=401)
+        else:
+            response = view(request, *args, **kwargs)
+            record_api_version_usage(request)
+        return apply_v1_deprecation_headers(response, request.path)
     return wrapped
 
 

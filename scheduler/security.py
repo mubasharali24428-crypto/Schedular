@@ -292,6 +292,65 @@ def _take_token(key: str) -> tuple[bool, int]:
         return True, 0
 
 
+def take_ai_tool_token(request) -> tuple[bool, int]:
+    """1.6 — sliding-window throttle for the mutating AI tool endpoints.
+
+    Same primitive as the login throttle (`_take_token`): a list of timestamps
+    in the cache, **fail-open** on any cache error — a limiter outage must
+    never take the AI surface down. Keyed per user; anonymous callers never
+    reach this because the role gate runs first (decorator order), so the key
+    always names a real principal. Tunables: `SCHED_AI_TOOL_RATE_LIMIT`
+    (default 30 calls) per `SCHED_AI_TOOL_RATE_WINDOW` (default 300 seconds).
+    """
+    limit = int(getattr(settings, "SCHED_AI_TOOL_RATE_LIMIT", 30))
+    window = int(getattr(settings, "SCHED_AI_TOOL_RATE_WINDOW", 300))
+    if getattr(settings, "SCHED_RATE_LIMIT_DISABLED", False) or limit <= 0 or window <= 0:
+        return True, 0
+    try:
+        from django.core.cache import cache
+
+        now = time.time()
+        key = f"ai_tool_rate:{getattr(request.user, 'pk', None) or 'anon'}"
+        raw = cache.get(key)
+        hits = [t for t in (raw or []) if t > now - window]
+        if len(hits) >= limit:
+            return False, max(1, int(window - (now - hits[0])))
+        hits.append(now)
+        cache.set(key, hits, window)
+        return True, 0
+    except Exception:  # noqa: BLE001 — fail open, exactly like the login throttle
+        return True, 0
+
+
+def ai_tool_rate_limited(view=None):
+    """1.6 — 429 + Retry-After when the per-user AI tool throttle is full.
+
+    Stacks BELOW `require_write_role` (closest to the view), so only an
+    authenticated write-role caller consumes a token — refusals are free, the
+    authorized surface is what gets bounded. The refusal is the standard AI
+    envelope shape (`{"success": False, "error": ...}`), not an opaque
+    server_error: the caller did nothing wrong but wait.
+    """
+    def decorator(func):
+        from functools import wraps
+
+        @wraps(func)
+        def wrapper(request, *args, **kwargs):
+            allowed, retry_after = take_ai_tool_token(request)
+            if not allowed:
+                response = JsonResponse(
+                    {"success": False,
+                     "error": f"Too many AI requests — try again in {retry_after}s."},
+                    status=429)
+                response["Retry-After"] = str(retry_after)
+                return response
+            return func(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator if view is None else decorator(view)
+
+
 def _unauthenticated_response(request):
     """Anonymous caller on a gated route: HTML gets the login redirect, HTMX
     gets an HX-Redirect so the swap lands on the login page instead of dying."""

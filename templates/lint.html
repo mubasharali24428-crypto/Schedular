@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block title %}Lint — {{ version.semester }}/{{ version.department }} — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between flex-wrap gap-2 mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Pre-publish lint — {{ version.semester }}/{{ version.department }}</h1>
+  <div class="flex gap-2">
+    <a class="btn btn-outline text-sm" href="{% url 'ui:draft_grid' version.pk %}">Draft grid</a>
+    <a class="btn btn-outline text-sm" href="{% url 'ui:publish_page' %}">← Publish</a>
+  </div>
+</div>
+
+<p class="text-sm mb-4" style="color: var(--text-muted)">
+  Week {{ report.week_start }} – {{ report.week_end }}: {{ report.counts.occurrences }} occurrences
+  from {{ report.meeting_count }} draft blocks. The recurrence report (room / instructor / student
+  overlaps, capacity, missing instructors) runs over the draft's weekly pattern, and every
+  scheduled session goes through the same rules the <code>/api/v1/rules/</code> surface enforces.
+  Read-only — nothing here mutates the draft.
+</p>
+
+<div class="grid grid-cols-1 gap-6 mb-6" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+  <div class="card">
+    <h3 class="font-medium mb-2">Room conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.room_conflicts %}text-red-600{% endif %}">{{ report.counts.room_conflicts }}</p>
+    <p class="text-gray-500 text-sm">overlapping bookings of one room</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Instructor conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.instructor_conflicts %}text-red-600{% endif %}">{{ report.counts.instructor_conflicts }}</p>
+    <p class="text-gray-500 text-sm">one teacher in two places at once</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Student conflicts</h3>
+    <p class="text-2xl font-bold {% if report.counts.student_conflicts %}text-red-600{% endif %}">{{ report.counts.student_conflicts }}</p>
+    <p class="text-gray-500 text-sm">enrolled in overlapping classes</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Warnings</h3>
+    <p class="text-2xl font-bold {% if report.counts.warnings %}text-amber-600{% endif %}">{{ report.counts.warnings }}</p>
+    <p class="text-gray-500 text-sm">capacity, missing room or teacher</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">Rule issues</h3>
+    <p class="text-2xl font-bold {% if rule_rows %}text-amber-600{% endif %}">{{ rule_rows|length }}</p>
+    <p class="text-gray-500 text-sm">sessions failing /api/v1/rules/</p>
+  </div>
+</div>
+
+{% if not conflict_rows.room and not conflict_rows.instructor and not conflict_rows.student and not warning_rows and not rule_rows %}
+<div class="card mb-6">
+  <p class="text-sm" style="color: var(--text-muted)">Clean — no recurrence conflicts, no warnings, no rule issues for this draft's weekly pattern.</p>
+</div>
+{% endif %}
+
+{% if conflict_rows.room or conflict_rows.instructor or conflict_rows.student %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Conflicts</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Kind</th><th>Date</th><th>Detail</th><th>Side A</th><th>Side B</th></tr></thead>
+      <tbody>
+        {% for row in conflict_rows.room %}<tr><td><span class="badge badge-conflict">Room</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>{% endfor %}
+        {% for row in conflict_rows.instructor %}<tr><td><span class="badge badge-conflict">Instructor</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>{% endfor %}
+        {% for row in conflict_rows.student %}<tr><td><span class="badge badge-conflict">Student</span></td><td>{{ row.date }}</td><td>{{ row.lead }}</td><td>{{ row.a_course }} ({{ row.a }})</td><td>{{ row.b_course }} ({{ row.b }})</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if warning_rows %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Warnings</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Kind</th><th>Course</th><th>Room</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for row in warning_rows %}<tr><td>{{ row.kind }}</td><td>{{ row.course }}</td><td>{{ row.room|default:"—" }}</td><td>{{ row.detail }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if rule_rows %}
+<div class="card mb-6">
+  <h3 class="font-medium mb-4">Rule issues</h3>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Session</th><th>Course</th><th>Errors</th></tr></thead>
+      <tbody>
+        {% for row in rule_rows %}<tr><td>{{ row.session_id }}</td><td>{{ row.course }}</td><td>{{ row.errors|join:"; " }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<p class="text-sm" style="color: var(--text-muted)">
+  This lint covers recurrence conflicts and rules. Snapshot integrity (the hard gate) and the
+  readiness score live on the <a class="text-blue-700 hover:underline" href="{% url 'ui:publish_page' %}">Publish page</a>
+  — Validate and Readiness sit beside each draft there.
+</p>
+{% endblock %}

@@ -32,7 +32,7 @@ from email.utils import format_datetime
 from functools import wraps
 
 from django.conf import settings
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import F, Q
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
@@ -41,7 +41,7 @@ from ninja.errors import HttpError
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.security import HttpBearer
 
-from scheduler.models_token import SCOPE_READ, SCOPE_WRITE, ApiToken, hash_token
+from scheduler.models_token import SCOPE_READ, SCOPE_WRITE, ApiToken, ApiVersionUsage, hash_token
 from scheduler.models_version import TimetableVersion
 from scheduler.models_windows import RoomWindow
 from scheduler.reschedule_api import published_version
@@ -252,6 +252,59 @@ def scoped(*required: str):
 # changed.
 
 
+def apply_v1_deprecation_headers(response: HttpResponse, path: str) -> HttpResponse:
+    """P1.10 stamp: `Deprecation: true` (plus `Sunset` when configured) on
+    every /api/v1/* response.
+
+    Shared by the ninja API and the session-auth student API (`views_student_api`)
+    so both /api/v1/ lanes mark identically. An invalid SCHED_API_V1_SUNSET
+    warns and skips only the Sunset header — fail-soft, pinned in test_phase1_api.
+    """
+    if "v1" in path.lstrip("/").split("/"):
+        response["Deprecation"] = "true"
+        sunset = str(getattr(settings, "SCHED_API_V1_SUNSET", "") or "").strip()
+        if sunset:
+            try:
+                when = datetime.fromisoformat(sunset).replace(tzinfo=dt_timezone.utc)
+                response["Sunset"] = format_datetime(when, usegmt=True)
+            except ValueError:
+                v1_log.warning(
+                    "SCHED_API_V1_SUNSET %r is not ISO YYYY-MM-DD; no Sunset header", sunset)
+    return response
+
+
+def record_api_version_usage(request, *, path: str = "") -> None:
+    """1.9 — one durable count per authenticated API request, per version-day.
+
+    Counts only versioned paths (/api/v1/*, /api/v2/* — segment match, ninja's
+    TestClient may see /v1/*) and only authenticated callers: an anonymous 401
+    is a probe, not version usage. Best-effort exactly like the per-token
+    `request_count` increment below: telemetry never fails the call."""
+    version = next((s for s in (path or request.path).lstrip("/").split("/")
+                    if s in ("v1", "v2")), None)
+    if version is None:
+        return
+    if not (getattr(request, "auth", None)
+            or getattr(getattr(request, "user", None), "is_authenticated", False)):
+        return
+    try:
+        with transaction.atomic():
+            counted = ApiVersionUsage.objects.filter(
+                version=version, day=timezone.localdate()).update(count=F("count") + 1)
+            if not counted:
+                ApiVersionUsage.objects.create(
+                    version=version, day=timezone.localdate(), count=1)
+    except IntegrityError:
+        # create() raced a concurrent first call; still count this request.
+        try:
+            ApiVersionUsage.objects.filter(
+                version=version, day=timezone.localdate()).update(count=F("count") + 1)
+        except DatabaseError:
+            v1_log.warning("api version usage increment failed (version=%s)", version)
+    except DatabaseError:
+        v1_log.warning("api version usage increment failed (version=%s)", version)
+
+
 def v1_deprecated(view):
     """Instrument a v1 endpoint: one structured usage line per call."""
     @wraps(view)
@@ -295,16 +348,11 @@ class V1AwareNinjaAPI(NinjaAPI):
         # Segment match, not a prefix: production mounts this API at /api/ so a
         # real request path is /api/v1/... while ninja's TestClient sees /v1/...
         # (the prefix check matched only the test client — the audit caught it).
-        if "v1" in request.path.lstrip("/").split("/"):
-            response["Deprecation"] = "true"
-            sunset = str(getattr(settings, "SCHED_API_V1_SUNSET", "") or "").strip()
-            if sunset:
-                try:
-                    when = datetime.fromisoformat(sunset).replace(tzinfo=dt_timezone.utc)
-                    response["Sunset"] = format_datetime(when, usegmt=True)
-                except ValueError:
-                    v1_log.warning(
-                        "SCHED_API_V1_SUNSET %r is not ISO YYYY-MM-DD; no Sunset header", sunset)
+        apply_v1_deprecation_headers(response, request.path)
+        # 1.9: the freeze decision needs a durable per-version counter, not
+        # just log lines — every authenticated versioned request counts here,
+        # the one place ninja builds responses.
+        record_api_version_usage(request)
         return response
 
 

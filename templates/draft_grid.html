@@ -4,10 +4,37 @@
 {% block content %}
 <div class="flex items-center justify-between flex-wrap gap-2 mb-6">
   <h1 class="text-2xl font-bold text-gray-900">Draft editor — {{ version.semester }}/{{ version.department }}</h1>
-  <a class="btn btn-outline text-sm" href="{% url 'ui:publish_page' %}">← Publish</a>
+  <div class="flex gap-2">
+    <a class="btn btn-outline text-sm" href="{% url 'ui:lint_draft' version.pk %}">Lint</a>
+    <a class="btn btn-outline text-sm" href="{% url 'ui:publish_page' %}">← Publish</a>
+  </div>
 </div>
 
 {% include "partials/draft_grid.html" %}
+
+<div class="card mt-6">
+  <h3 class="font-medium mb-4">Solve history for this version</h3>
+  {% if solve_runs %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Engine</th><th>Status</th><th>Placed</th><th>Conflicts</th><th>Score</th><th>Runtime</th><th>Inputs</th></tr></thead>
+    <tbody>{% for r in solve_runs %}
+      <tr>
+        <td class="text-xs">{{ r.created_at|date:"Y-m-d H:i" }}</td>
+        <td><span class="badge badge-mock">{{ r.engine }}</span></td>
+        <td>{{ r.status }}{% if r.error %} <span class="text-xs" title="{{ r.error }}">⚠</span>{% endif %}</td>
+        <td>{{ r.placed }}</td><td>{{ r.conflicts }}</td>
+        <td>{{ r.score|default:"—" }}</td>
+        <td class="text-xs">{{ r.runtime_ms }} ms</td>
+        <td class="text-xs" title="{{ r.input_hash }}">{{ r.input_hash|slice:":8" }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No solve runs recorded for this version yet — a resolve or publish solve will record one here.</p>
+  {% endif %}
+</div>
 
 {% if can_write %}
 <script>

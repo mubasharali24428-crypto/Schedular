@@ -338,6 +338,32 @@ def test_telemetry_failure_never_breaks_the_solve(monkeypatch):
     assert placed == 1 and version.assignments.count() == 1
 
 
+def test_draft_grid_shows_solve_run_history(monkeypatch):
+    """P1.10 — telemetry is not just recorded, it is readable where the solve
+    happens: the per-version draft page lists the runs with outcome and
+    reproducibility data, and an honest empty state before any run exists."""
+    from django.contrib.auth.models import User
+    from django.test import Client
+
+    version = _seed()
+    client = Client()
+    client.force_login(User.objects.create_superuser("p18-grid-admin", password="x"))
+    response = client.get(f"/drafts/{version.pk}/")
+    assert response.status_code == 200
+    assert "No solve runs recorded" in response.content.decode()
+
+    rows = [{"session_id": PREFIX + "S1", "day": 0, "start": "09:00",
+             "end": "10:00", "room_id": PREFIX + "R1"}]
+    monkeypatch.setattr("solver.engine.solve_current",
+                        lambda request, engine=None: {"assignments": rows, "conflicts": []})
+    solve_and_store(version)
+    run = SolveRun.objects.get(version=version)
+    body = client.get(f"/drafts/{version.pk}/").content.decode()
+    assert "Solve history for this version" in body
+    assert run.engine in body and run.status in body
+    assert run.input_hash[:8] in body
+
+
 # --- P1.5 end-to-end: an applied extra class leaves the right paper trail ----
 
 def test_applied_extra_class_persists_rows_and_records_its_own_event_type():

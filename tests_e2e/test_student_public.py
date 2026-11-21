@@ -70,4 +70,7 @@ def test_share_page_offers_the_public_link_to_writers_only():
     client = Client()
     client.force_login(admin)
     body = client.get(reverse("ui:student_share", kwargs={"student_id": student.pk})).content.decode()
-    assert "/share/" in body and "Public link" in body
+    # 1.8 reworded the card ("Share link (no sign-in)") but the contract holds:
+    # a writer's share page hands out the signed /share/ token URL, not a raw ID.
+    assert "/share/" in body and "Share link" in body
+    assert f"value=\"/students/{student.pk}/\"" not in body

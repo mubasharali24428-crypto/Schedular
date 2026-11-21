@@ -15,7 +15,12 @@ from django.views.decorators.http import require_http_methods
 from ai.errors import server_error
 from scheduler import services
 from scheduler.ai_scope import scope_advanced_call
-from scheduler.security import require_write_role, role_of, WRITE_ROLES  # P1.7: AI mutations are write-role only
+from scheduler.security import (  # P1.7: AI mutations are write-role only
+    WRITE_ROLES,
+    ai_tool_rate_limited,
+    require_write_role,
+    role_of,
+)
 
 from ai import advanced_scheduling as adv
 from scheduler.views_ui import list_filter_options
@@ -45,12 +50,14 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
 @require_http_methods(["POST"])
 @login_required
 @require_write_role
+@ai_tool_rate_limited
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
     """Execute an advanced AI scheduling tool.
 
     P1.7 (audit): this route is mounted directly in config/urls.py outside the
     /api/ lane, so the token scope gate never sees it — login + WRITE_ROLES are
-    the only things in front of a scheduling mutation, and they must both hold."""
+    the only things in front of a scheduling mutation, and they must both hold.
+    1.6: per-user throttled too (paid provider calls behind the role gate)."""
     try:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")

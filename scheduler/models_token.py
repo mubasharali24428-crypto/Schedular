@@ -205,3 +205,30 @@ class ApiToken(models.Model):
         makes it useful for "is this the token I think it is?".
         """
         return f"{TOKEN_PREFIX}...{(self.token_hash or '')[-4:]}"
+
+
+class ApiVersionUsage(models.Model):
+    """1.9 — durable per-version API usage, one row per (version, day).
+
+    The v1 freeze decision must be measured, not guessed: this counter totals
+    authenticated requests per API version per local day, across both lanes —
+    the token-auth ninja API (`V1AwareNinjaAPI.create_temporal_response`) and
+    the session-auth student API (`views_student_api`). Best-effort by the
+    same contract as `ApiToken.request_count`: a counting failure is logged
+    and swallowed, never fails the call. v1's row is the freeze input; v2's
+    row is the migration signal — the consumer inventory decides, not hope.
+    """
+
+    version = models.CharField(max_length=8)
+    day = models.DateField()
+    count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("version", "day"),
+                                    name="unique_apiusage_version_day"),
+        ]
+
+    def __str__(self) -> str:
+        return f"api {self.version} {self.day.isoformat()}: {self.count}"

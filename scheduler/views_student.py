@@ -25,7 +25,6 @@ from scheduler.student_identity import (
 )
 from scheduler.student_timetable import student_timetable_data
 from scheduler import services
-from scheduler.security import WRITE_ROLES, role_of
 
 
 @login_required
@@ -73,6 +72,10 @@ def student_timetable(request: HttpRequest, student_id: int = None) -> HttpRespo
         "weekly_hours": divmod(sum(int(course["duration_min"] or 0) for course in courses), 60),
         "timetable": timetable,
         "can_edit": can_edit,
+        # 1.8: a self-view offers "Share my timetable" (the /my/ics pattern —
+        # the owner mints their own signed link); an admin-specified view
+        # (students/<id>/) does not.
+        "is_self": student_id is None,
         "semester": student.semester,
         "department": student.department,
         "version": version,
@@ -248,32 +251,24 @@ def student_courses(request: HttpRequest, student_id: int) -> HttpResponse:
 
 @login_required
 def student_schedule_share(request: HttpRequest, student_id: int) -> HttpResponse:
-    """The link to this student's timetable — an in-app link, not a public one.
+    """The share link for this student's timetable: a signed, expiring token.
 
-    L-10: this page used to promise "anyone with this link can view the
-    timetable" and hand out the ordinary `/students/<id>/` URL, which redirects
-    to login. The in-app link stays; writers also get the sessionless
-    `/share/<token>/` link (B1-2, `student_public`), labelled as public.
+    1.8: the raw-ID placeholder is gone — the only link this page hands out is
+    the sessionless `/share/<token>/` URL (B1-2, `student_public`), minted the
+    same way as `/my/ics/<token>/`: salted TimestampSigner, the feed TTL, and
+    revocation at Settings → Feeds. Whoever `can_view_student` admits may mint
+    (admin, the student's own HOD, or the linked student themselves) — the
+    token encodes nothing those viewers don't already see, and the public page
+    shows no name. Minting is an audited act either way.
     """
     student = get_object_or_404(Student, id=student_id)
     if not AppUser.can_view_student(request.user, student):
         raise Http404  # a hidden row looks exactly like a missing one
 
-    share_url = request.build_absolute_uri(
-        reverse("ui:student_timetable", kwargs={"student_id": student_id})
-    )
-    public_url = None
-    if role_of(request.user) in WRITE_ROLES:
-        # B1-2: minting a no-login link is a writer's act, revocable at /settings/feeds/.
-        from scheduler.widget_tokens import student_token
+    from scheduler.widget_tokens import student_token
 
-        public_url = request.build_absolute_uri(reverse(
-            "ui:student_public", kwargs={"token": student_token(student.roll_number)}))
-
-    context = {
-        "student": student,
-        "share_url": share_url,
-        "public_url": public_url,
-    }
-    
-    return render(request, "student_share.html", context)
+    share_url = request.build_absolute_uri(reverse(
+        "ui:student_public", kwargs={"token": student_token(student.roll_number)}))
+    services.audit("student_share_mint", "Student", student.roll_number,
+                   f"share link minted by {request.user.username}")
+    return render(request, "student_share.html", {"student": student, "share_url": share_url})

@@ -3668,6 +3668,78 @@ def publish_scorecard(version: TimetableVersion) -> dict:
             "waste_total": capacity_waste_report(version)["total"]}
 
 
+def lint_draft(version: TimetableVersion) -> dict:
+    """1.7 — the pre-publish lint: `recurrence.build_report` over the draft's
+    weekly pattern plus the rules-API session validator, read-only.
+
+    The draft is a weekly pattern, not dated rows: every assignment becomes a
+    one-week recurring meeting (Mon..Sun of the current local week), so a
+    room/instructor/student overlap or a capacity/missing-instructor problem
+    is reported exactly as a term page would report it — but for the snapshot
+    the operator is about to publish, not for RecurringMeeting rows. The rules
+    half runs each scheduled session through the same validator the
+    /api/v1/rules/ surface serves (`rules_api.validate_session`). Deterministic
+    output (recurrence sorts its rows; rule issues sort by session code).
+    No writes, no audit rows — the view audits the run like Validate does.
+    """
+    from scheduler.models import Room, Session, StudentEnrollment
+    from scheduler.recurrence import build_report
+
+    today = timezone.localdate()
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+    tzname = str(getattr(dj_settings, "TIME_ZONE", "") or "UTC")
+    term = {"name": f"{version.semester}/{version.department}",
+            "start_date": week_start, "end_date": week_end, "timezone": tzname}
+    meetings = []
+    used_ids: set[str] = set()
+    for index, row in enumerate(
+            version.assignments.order_by("session_id", "part_index", "day", "start")):
+        natural = f"{row.session_id}@p{row.part_index or 0}"
+        meeting_id = natural if natural not in used_ids else f"{natural}@{index}"
+        used_ids.add(meeting_id)
+        meetings.append({
+            "id": meeting_id, "session_id": row.session_id, "room_id": row.room_id,
+            "days": [row.day], "start": row.start, "end": row.end,
+            "start_date": week_start, "end_date": week_end, "timezone": tzname,
+        })
+    sessions = {s.code: {"teacher": s.teacher or "", "strength": s.combined_strength}
+                for s in Session.objects.all()}
+    rooms = {r.code: {"capacity": r.capacity, "name": r.name or r.code}
+             for r in Room.objects.all()}
+    enrollments: dict = {}
+    for enr in StudentEnrollment.objects.filter(is_active=True).select_related("student"):
+        enrollments.setdefault(enr.student.erp_id, []).append(enr.session.code)
+
+    report = build_report(term, meetings, sessions=sessions, rooms=rooms,
+                          enrollments=enrollments)
+
+    rule_issues = []
+    seen: set[str] = set()
+    for row in version.assignments.order_by("session_id"):
+        code = row.session_id
+        if code in seen:
+            continue
+        seen.add(code)
+        session = sessions.get(code)
+        if session is None:
+            rule_issues.append({"session_id": code, "errors": ["session row missing"]})
+            continue
+        session_row = Session.objects.filter(code=code).first()
+        errors = validate_session({
+            "code": code, "course": session_row.course if session_row else "",
+            "duration_min": session_row.duration_min if session_row else None,
+            "section_ids": session_row.section_ids if session_row else [],
+            "required_room_type": session_row.required_room_type if session_row else None,
+        })
+        if errors:
+            rule_issues.append({"session_id": code, "errors": errors})
+    report["rule_issues"] = rule_issues
+    report["week_start"], report["week_end"] = week_start, week_end
+    report["meeting_count"] = len(meetings)
+    return report
+
+
 def honor_rate(teacher: str, version: TimetableVersion | None = None) -> float | None:
     """Share of a teacher's published blocks that dodge their avoided windows (3.9).
 

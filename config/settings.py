@@ -444,6 +444,12 @@ SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
 SCHED_API_V1_SUNSET = _env("SCHED_API_V1_SUNSET", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
+# 1.6: per-user throttle on the mutating AI tool endpoints (/ai/ai/,
+# /ai/advanced/execute/, /ai/advanced/api/tools/) — 30 calls per 5 minutes,
+# fail-open like the login throttle. Refusals are free; only authorized
+# write-role calls consume the budget.
+SCHED_AI_TOOL_RATE_LIMIT = _env_int("SCHED_AI_TOOL_RATE_LIMIT", 30)
+SCHED_AI_TOOL_RATE_WINDOW = _env_int("SCHED_AI_TOOL_RATE_WINDOW", 300)
 # Per-account daily model-call budget shared by every chat surface
 # (assistant workspace, BYOK console, legacy /ai/ai/). 0 = unlimited. Calls,
 # not tokens, are the counter: token accounting is provider-specific and would

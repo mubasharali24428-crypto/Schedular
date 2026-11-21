@@ -179,3 +179,46 @@ def test_endpoints_declare_scopes():
     # P1.10 markers sit on every v1 endpoint in this file's contract
     for view in (list_room_windows, validate_session_rules):
         assert view.__wrapped__ is not None or getattr(view, "__module__", "")
+
+
+# --- 1.9: per-version usage counters (the freeze decision's input) ------------
+
+@override_settings(SCHED_API_TOKEN="")
+def test_authenticated_v1_calls_count_toward_v1_usage(published):
+    from django.utils import timezone as tz
+
+    from scheduler.models_token import ApiVersionUsage
+
+    client.get("/v1/versions", headers=_headers())
+    client.get("/v1/versions", headers=_headers())
+    row = ApiVersionUsage.objects.get(version="v1")
+    assert row.count == 2 and row.day == tz.localdate()
+
+
+@override_settings(SCHED_API_TOKEN="")
+def test_v2_calls_count_separately_from_v1(published):
+    from scheduler.models_token import ApiVersionUsage
+
+    client.get("/v2/versions", headers=_headers())
+    client.get("/v1/versions", headers=_headers())
+    assert ApiVersionUsage.objects.get(version="v2").count == 1
+    assert ApiVersionUsage.objects.get(version="v1").count == 1
+
+
+def test_unauthenticated_calls_are_not_usage(published):
+    from scheduler.models_token import ApiVersionUsage
+
+    assert client.get("/v1/versions").status_code == 401
+    assert not ApiVersionUsage.objects.exists(), "an anonymous 401 is a probe, not usage"
+
+
+def test_api_usage_command_prints_the_inventory(capsys):
+    from django.core.management import call_command
+
+    from scheduler.models_token import ApiVersionUsage
+
+    ApiVersionUsage.objects.create(version="v1", count=5, day="2027-01-01")
+    ApiVersionUsage.objects.create(version="v2", count=2, day="2027-01-01")
+    call_command("api_usage")
+    out = capsys.readouterr().out
+    assert "total v1: 5" in out and "total v2: 2" in out and "2027-01-01" in out

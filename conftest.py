@@ -8,6 +8,21 @@ os.environ.setdefault("DJANGO_LOG_DIR", __import__("tempfile").mkdtemp(prefix="s
 # Shared fixtures will be added by the next agent
 
 
+@pytest.fixture(autouse=True)
+def _clean_cache_per_test():
+    """Every test starts from an empty cache, matching the DB's per-test reset.
+
+    The default cache is a file cache under .cache/ and outlives every test DB
+    (see the note in test_phase5_hardening): state left by a previous test or
+    run — login-throttle lists, AI tool tokens, LLM budgets — is keyed by
+    repeating primary keys and sliding windows measured in wall-clock seconds,
+    so it would throttle tests that never touched the feature. Tests may still
+    clear explicitly for self-documentation."""
+    from django.core.cache import cache
+
+    cache.clear()
+
+
 @pytest.fixture
 def live_db():
     """Path of the dev db.sqlite3, but only when it is migrated.

@@ -297,3 +297,53 @@ def test_published_immutable_error_is_a_value_error():
     # Existing callers catching ValueError for D2 refusals keep working.
     assert issubclass(PublishedImmutableError, ValueError)
     assert issubclass(PublishedImmutableError, ValidationError) is False
+
+
+# --- 3b. 1.6: the mutating AI endpoints are per-user throttled ----------------
+
+def _ai_client(name):
+    client = Client()
+    client.force_login(User.objects.create_superuser(name))
+    return client
+
+
+@override_settings(SCHED_AI_TOOL_RATE_LIMIT=2, SCHED_AI_TOOL_RATE_WINDOW=300)
+def test_ai_tool_endpoints_throttle_per_user():
+    """1.6 — inside the window, calls past the limit answer 429 with
+    Retry-After in the standard envelope, on every mutating AI lane. The
+    bucket is per user across lanes: one budget, not one per endpoint."""
+
+    for url_name in ("ai_assistant", "execute_advanced_tool", "api_execute_advanced_tool"):
+        client = _ai_client(f"p16-throttle-{url_name}")
+        body = "{}" if url_name != "ai_assistant" else '{"action": "nope"}'
+        first = client.post(reverse(url_name), data=body, content_type="application/json")
+        second = client.post(reverse(url_name), data=body, content_type="application/json")
+        third = client.post(reverse(url_name), data=body, content_type="application/json")
+        assert first.status_code != 429 and second.status_code != 429
+        assert third.status_code == 429, (url_name, third.status_code)
+        assert third.json()["success"] is False
+        assert third.headers.get("Retry-After")
+
+
+@override_settings(SCHED_AI_TOOL_RATE_LIMIT=1, SCHED_AI_TOOL_RATE_WINDOW=300)
+def test_ai_throttle_is_per_user_not_global():
+    _ai_client("p16-user-a")  # burns its own budget below
+    client = _ai_client("p16-user-b")
+    assert client.post(reverse("execute_advanced_tool"), data="{}",
+                       content_type="application/json").status_code == 400
+
+
+@override_settings(SCHED_AI_TOOL_RATE_LIMIT=1, SCHED_AI_TOOL_RATE_WINDOW=300)
+def test_ai_throttle_refusals_are_free_and_escape_hatch_holds():
+    teacher = User.objects.create_user("p16-throttled-teacher", password="T!cher-Pass-9")
+    refused = Client()
+    refused.force_login(teacher)
+    for _ in range(5):  # 403s must not consume tokens
+        assert refused.post(reverse("execute_advanced_tool"), data="{}",
+                            content_type="application/json").status_code == 403
+    admin = _ai_client("p16-throttled-admin")
+    assert admin.post(reverse("execute_advanced_tool"), data="{}",
+                      content_type="application/json").status_code == 400
+    with override_settings(SCHED_RATE_LIMIT_DISABLED=True):
+        assert admin.post(reverse("execute_advanced_tool"), data="{}",
+                          content_type="application/json").status_code == 400
