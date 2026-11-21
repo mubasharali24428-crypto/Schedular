@@ -108,12 +108,20 @@ def test_bench_engine_deltas_records_both_engines(tmp_path, monkeypatch):
                 "wall_s": 0.1}
 
     monkeypatch.setattr(bench, "_run_engine_once", fake_run)
+    # 8.1: the hints evidence run is a separate seam — the fake summaries above
+    # carry no assignment rows to seed hints from.
+    monkeypatch.setattr(bench, "_hint_row",
+                        lambda request, heuristic: {"engine": "cpsat", "placed": 10,
+                                                    "conflicts": 0, "score": 0,
+                                                    "wall_s": 0.1,
+                                                    "wall_vs_cpsat_s": None})
     run = bench.record_engine_deltas(
         cases=[("fake-case", {"sessions": [1, 2, 3]})], out_dir=tmp_path)
     assert run["all_green"] is True
     row = run["cases"][0]
     assert row["cpsat_better"] is True
     assert row["deltas"]["placed"] == 1
+    assert row["hints_green"] is True
     history = json.loads((tmp_path / "engine-deltas-latest.json").read_text())
     assert history["cases"][0]["engines"]["cpsat"]["placed"] == 10
     assert (tmp_path / "engine-deltas.jsonl").read_text().count("\n") == 1
@@ -128,6 +136,11 @@ def test_bench_engine_deltas_flags_a_cpsat_regression(tmp_path, monkeypatch):
                 "wall_s": 0.1}
 
     monkeypatch.setattr(bench, "_run_engine_once", fake_run)
+    monkeypatch.setattr(bench, "_hint_row",
+                        lambda request, heuristic: {"engine": "cpsat", "placed": 9,
+                                                    "conflicts": 0, "score": 0,
+                                                    "wall_s": 0.1,
+                                                    "wall_vs_cpsat_s": None})
     run = bench.record_engine_deltas(
         cases=[("regressing", {"sessions": [1]})], out_dir=tmp_path)
     assert run["all_green"] is False
