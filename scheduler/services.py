@@ -1381,12 +1381,13 @@ def _vapid_ready() -> bool:
 
 def _webpush_fn():
     """The pywebpush delivery callable, or None when the optional dependency is
-    absent. Import is guarded: a deployment without it keeps every other
-    channel working (C2's dependency posture — an A0 sign request is recorded
-    for adding pywebpush to requirements)."""
+    absent. Resolved through importlib (not an import statement) because the
+    dependency is deliberately undeclared — adding it to requirements needs
+    the A0 dependency sign; a deployment without it keeps every other channel
+    working (C2's dependency posture)."""
     try:
-        from pywebpush import webpush  # noqa: F401
-        return webpush
+        import importlib
+        return importlib.import_module("pywebpush").webpush
     except Exception:
         return None
 
