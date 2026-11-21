@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-10-25T07:57:22+00:00",
+ "generated_at": "2026-11-21T19:05:08+00:00",
  "all_green": true,
  "cases": [
   {
@@ -11,14 +11,30 @@
      "placed": 7,
      "conflicts": 1,
      "score": 10,
-     "wall_s": 0.013
+     "wall_s": 0.015
     },
     "cpsat": {
      "engine": "cpsat",
      "placed": 7,
      "conflicts": 1,
      "score": 10,
-     "wall_s": 0.529
+     "wall_s": 0.101
+    },
+    "cpsat_hints": {
+     "engine": "cpsat",
+     "placed": 7,
+     "conflicts": 1,
+     "score": 10,
+     "wall_s": 0.054,
+     "wall_vs_cpsat_s": -0.047
+    },
+    "lns": {
+     "engine": "lns",
+     "placed": 7,
+     "conflicts": 1,
+     "score": 10,
+     "wall_s": 0.049,
+     "lns_rounds": 2
     }
    },
    "deltas": {
@@ -26,7 +42,9 @@
     "conflicts": 0,
     "score": 0
    },
-   "cpsat_better": true
+   "cpsat_better": true,
+   "hints_green": true,
+   "lns_green": true
   },
   {
    "case": "sample-mock-lab-windows",
@@ -44,7 +62,23 @@
      "placed": 5,
      "conflicts": 1,
      "score": 6,
-     "wall_s": 0.011
+     "wall_s": 0.01
+    },
+    "cpsat_hints": {
+     "engine": "cpsat",
+     "placed": 5,
+     "conflicts": 1,
+     "score": 6,
+     "wall_s": 0.011,
+     "wall_vs_cpsat_s": 0.001
+    },
+    "lns": {
+     "engine": "lns",
+     "placed": 5,
+     "conflicts": 1,
+     "score": 0,
+     "wall_s": 0.015,
+     "lns_rounds": 2
     }
    },
    "deltas": {
@@ -52,7 +86,9 @@
     "conflicts": 0,
     "score": 6
    },
-   "cpsat_better": true
+   "cpsat_better": true,
+   "hints_green": true,
+   "lns_green": true
   },
   {
    "case": "sample-change-request",
@@ -63,14 +99,30 @@
      "placed": 2,
      "conflicts": 2,
      "score": 0,
-     "wall_s": 0.007
+     "wall_s": 0.009
     },
     "cpsat": {
      "engine": "cpsat",
      "placed": 2,
      "conflicts": 2,
      "score": 0,
-     "wall_s": 0.027
+     "wall_s": 0.035
+    },
+    "cpsat_hints": {
+     "engine": "cpsat",
+     "placed": 2,
+     "conflicts": 2,
+     "score": 0,
+     "wall_s": 0.028,
+     "wall_vs_cpsat_s": -0.007
+    },
+    "lns": {
+     "engine": "lns",
+     "placed": 2,
+     "conflicts": 2,
+     "score": 0,
+     "wall_s": 0.066,
+     "lns_rounds": 2
     }
    },
    "deltas": {
@@ -78,7 +130,9 @@
     "conflicts": 0,
     "score": 0
    },
-   "cpsat_better": true
+   "cpsat_better": true,
+   "hints_green": true,
+   "lns_green": true
   },
   {
    "case": "sample-cse-dept",
@@ -89,14 +143,30 @@
      "placed": 35,
      "conflicts": 0,
      "score": 0,
-     "wall_s": 0.157
+     "wall_s": 0.174
     },
     "cpsat": {
      "engine": "cpsat",
      "placed": 35,
      "conflicts": 0,
      "score": 76,
-     "wall_s": 10.196
+     "wall_s": 10.224
+    },
+    "cpsat_hints": {
+     "engine": "cpsat",
+     "placed": 35,
+     "conflicts": 0,
+     "score": 74,
+     "wall_s": 10.209,
+     "wall_vs_cpsat_s": -0.015
+    },
+    "lns": {
+     "engine": "lns",
+     "placed": 35,
+     "conflicts": 0,
+     "score": 0,
+     "wall_s": 1.195,
+     "lns_rounds": 2
     }
    },
    "deltas": {
@@ -104,7 +174,9 @@
     "conflicts": 0,
     "score": 76
    },
-   "cpsat_better": true
+   "cpsat_better": true,
+   "hints_green": true,
+   "lns_green": true
   }
  ]
 }
