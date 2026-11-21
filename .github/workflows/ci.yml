@@ -128,6 +128,15 @@ jobs:
         if: ${{ github.event_name == 'schedule' || inputs.full_suite == true }}
         run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py $PYTEST_COVERAGE
 
+      # TEMP CI DIAGNOSTIC (2026-11-21) — remove with the conftest probe block
+      - name: Upload table-probe log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: table-probe
+          path: ci_table_probe.log
+          if-no-files-found: ignore
+
   bench:
     name: Solver bench + artifact per push
     runs-on: ubuntu-24.04

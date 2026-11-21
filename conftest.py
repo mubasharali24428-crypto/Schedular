@@ -5,6 +5,39 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings_dev")
 # Tests must not append to the real logs/ (it grew to 26 MB): log into a throwaway dir.
 os.environ.setdefault("DJANGO_LOG_DIR", __import__("tempfile").mkdtemp(prefix="sched-test-logs-"))
 
+# --- TEMP CI DIAGNOSTIC (2026-11-21) — REMOVE AFTER ROOT-CAUSE ----------------
+# The CI SQLite job loses db.sqlite3's tables somewhere mid-suite (the pilot
+# dry-run script then crashes with "no such table: scheduler_room"), but the
+# loss never reproduces locally. This watcher logs the repo-root db's table
+# count at every test boundary, only when it changes; ci.yml uploads the log
+# as an artifact. Delete this block + the upload step once the culprit is named.
+import sqlite3 as _sqlite3
+from pathlib import Path as _Path
+
+_PROBE_DB = _Path(__file__).resolve().parent / "db.sqlite3"
+_probe_state = {"count": None}
+
+
+def _probe_tables(label: str) -> None:
+    try:
+        con = _sqlite3.connect(str(_PROBE_DB))
+        row = con.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()
+        con.close()
+        count = row[0] if row else -1
+    except Exception as exc:  # noqa: BLE001 — diagnostics only
+        count = f"err:{type(exc).__name__}"
+    if count != _probe_state["count"]:
+        _probe_state["count"] = count
+        with open("ci_table_probe.log", "a") as fh:
+            fh.write(f"PROBE tables={count} at {label}\n")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):  # noqa: ARG001
+    _probe_tables(item.nodeid)
+    yield
+# --- END TEMP CI DIAGNOSTIC ---------------------------------------------------
+
 # Shared fixtures will be added by the next agent
 
 
