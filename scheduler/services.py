@@ -4059,6 +4059,106 @@ def consent_swap(user, pk: int) -> "ChangeRequest":
     return change
 
 
+_SWAP_CANDIDATE_LIMIT = 12
+
+
+def swap_candidates(user, session_id: str, *, version: "TimetableVersion | None" = None,
+                    limit: int = _SWAP_CANDIDATE_LIMIT) -> dict:
+    """Council F3 — the swap marketplace: who can take my block, and whose
+    block can I take?
+
+    A colleague qualifies only when (a) they hold another block in the same
+    published snapshot, (b) both sides are free at the other's slot, and (c)
+    both directions pass the TeacherSkill matrix WHEN the matrix is in use at
+    all — an empty matrix carries no data to check against, so qualification
+    is vacuously satisfied there (the honor_rate precedent: never fake data).
+    Read-only: no writes, no audit rows. Deterministic: same inputs, same
+    list. The caller posts the chosen pair through the existing two-party
+    `request_swap` — this function never creates a ChangeRequest.
+    """
+    names = [name for name in teacher_names(user) if name]
+    if not names:
+        raise DomainError(["no teacher account is linked to this login"])
+    if version is None:
+        version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if version is None:
+        raise DomainError(["no published timetable yet"])
+    sessions = {s.code: s for s in Session.objects.all()}
+    owned = set(names)
+
+    def _holder(row) -> str:
+        return (row.substitute_teacher or sessions[row.session_id].teacher
+                if row.session_id in sessions else row.substitute_teacher or "")
+
+    all_rows = [row for row in version.assignments.all() if row.session_id in sessions]
+    my_rows = [row for row in all_rows
+               if row.session_id == session_id and _holder(row) in owned]
+    if not my_rows:
+        raise DomainError(["that block is not yours on the published timetable"])
+    my_row = sorted(my_rows, key=lambda row: (row.day, minutes(row.start)))[0]
+    my_session = sessions[my_row.session_id]
+    my_duration = minutes(my_row.end) - minutes(my_row.start)
+
+    busy: dict[str, list[tuple[int, int, int]]] = {}
+    for row in all_rows:
+        holder = _holder(row)
+        if holder:
+            busy.setdefault(holder, []).append(
+                (row.day, minutes(row.start), minutes(row.end)))
+
+    def _free(teacher: str, day: int, start_min: int, end_min: int) -> bool:
+        return not any(b_day == day and b_start < end_min and start_min < b_end
+                       for b_day, b_start, b_end in busy.get(teacher, []))
+
+    skills_in_use = TeacherSkill.objects.exists()
+    qualified: dict[tuple[str, str], bool] = {}
+
+    def _skilled(teacher: str, course: str) -> bool:
+        if not skills_in_use:
+            return True
+        key = (teacher, course)
+        if key not in qualified:
+            qualified[key] = TeacherSkill.objects.filter(
+                teacher=teacher, course=course).exists()
+        return qualified[key]
+
+    candidates = []
+    for row in all_rows:
+        holder = _holder(row)
+        if not holder or holder in owned or row.session_id == my_row.session_id:
+            continue
+        other = sessions[row.session_id]
+        if not _free(holder, my_row.day, minutes(my_row.start), minutes(my_row.end)):
+            continue
+        # "Me free at theirs" spans every name linked to this login: my own
+        # block is in the busy map too, so a candidate teaching at my slot
+        # time is refused — I cannot take a class while I am teaching.
+        if not all(_free(name, row.day, minutes(row.start), minutes(row.end))
+                   for name in names):
+            continue
+        if not _skilled(holder, my_session.course) or not _skilled(my_session.teacher, other.course):
+            continue
+        candidates.append({
+            "teacher": holder, "session_id": row.session_id, "course": other.course,
+            "day": row.day, "day_name": DAY_NAMES[row.day] if 0 <= row.day <= 6 else row.day,
+            "start": row.start, "end": row.end, "room": row.room_id,
+            "same_day": row.day == my_row.day,
+        })
+    candidates.sort(key=lambda c: (not c["same_day"],
+                                   abs(minutes(c["start"]) - minutes(my_row.start)),
+                                   c["teacher"], c["session_id"]))
+    return {
+        "block": {"session_id": my_row.session_id, "course": my_session.course,
+                  "teacher": _holder(my_row),
+                  "day": my_row.day, "day_name": DAY_NAMES[my_row.day] if 0 <= my_row.day <= 6 else my_row.day,
+                  "start": my_row.start, "end": my_row.end, "room": my_row.room_id,
+                  "duration": my_duration},
+        "candidates": candidates[:limit],
+        "total": len(candidates),
+        "skills_checked": skills_in_use,
+    }
+
+
 # --- 6.10: write-API session update (mirror of the UI edit path) ----------------------
 
 @transaction.atomic
