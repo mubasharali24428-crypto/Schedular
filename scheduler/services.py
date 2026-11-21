@@ -3621,6 +3621,52 @@ def delete_availability(user, pk: int) -> None:
     window.delete()
 
 
+def publish_scorecard(version: TimetableVersion) -> dict:
+    """Council F5 — the publish-readiness scorecard: one number plus the
+    checklist behind it, computed read-only from the existing validators.
+
+    Score = 100 * (0.4*coverage + 0.3*warning_free + 0.3*honor), renormalized
+    over the components that have data: coverage is placed schedulable
+    sessions over the whole registry; warning_free = max(0, 1 - 0.2 per
+    warning); honor = mean honor_rate over teachers who have avoid windows AND
+    blocks in this version (excluded entirely when no teacher does — never a
+    fake 100%). Any hard violation blocks: score 0, exactly matching
+    validate_draft's blocking semantics. Wastes seats are shown, not scored
+    (waste is a preference, not correctness). No writes, no audit rows.
+    """
+    checks = validate_draft(version)
+    hard, warnings = checks["hard"], checks["warnings"]
+    blocked = bool(hard)
+    session_codes = set(Session.objects.values_list("code", flat=True))
+    placed_ids = set(version.assignments.values_list("session_id", flat=True))
+    placed_count = len(placed_ids & session_codes)
+    coverage_ratio = (placed_count / len(session_codes)) if session_codes else 0.0
+
+    teachers = dict(Session.objects.values_list("code", "teacher"))
+    names = set()
+    for row in version.assignments.all():
+        name = row.substitute_teacher or teachers.get(row.session_id)
+        if name:
+            names.add(name)
+    rates = [{"teacher": name, "rate": honor_rate(name, version)}
+             for name in sorted(names)]
+    honored = [entry["rate"] for entry in rates if entry["rate"] is not None]
+    honor_mean = (round(sum(honored) / len(honored)) if honored else None)
+
+    parts = [("coverage", 0.4, coverage_ratio),
+             ("warning_free", 0.3, max(0.0, 1.0 - 0.2 * len(warnings)))]
+    if honor_mean is not None:
+        parts.append(("honor", 0.3, honor_mean / 100))
+    weight_sum = sum(weight for _, weight, _ in parts)
+    score = 0 if blocked else round(100 * sum(weight * value for _, weight, value in parts) / weight_sum)
+
+    return {"version": version.pk, "blocked": blocked, "score": score,
+            "hard": hard, "warnings": warnings,
+            "coverage": {"placed": placed_count, "total": len(session_codes)},
+            "honor": {"rates": rates, "mean": honor_mean},
+            "waste_total": capacity_waste_report(version)["total"]}
+
+
 def honor_rate(teacher: str, version: TimetableVersion | None = None) -> float | None:
     """Share of a teacher's published blocks that dodge their avoided windows (3.9).
 
