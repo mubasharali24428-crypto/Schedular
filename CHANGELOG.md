@@ -3,6 +3,32 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-21 — Five-agent council ranks the 10x backlog; ships F1 explainability + F5 readiness scorecard
+
+A five-seat agent council (product/UX, engineering feasibility, correctness & safety,
+daily-user, strategy) ranked ten candidate features against the frozen contracts.
+Unanimous top pick: explainability. Approved order: F1 explainability, F5 publish-readiness
+scorecard, F3 swap marketplace, F4 CP-SAT promotion dashboard, F10 rule-builder.
+Vetoed: multi-campus tenancy (frozen model shapes), W31 wiring (ADR stands). Deferred:
+NL copilot (no edit-plan seam yet), calendar write-back + PWA push (dependency policy).
+
+- **F1 — "Why can't this block go here?"** `services.explain_block` sweeps the solver's own
+  `_State` read-only: per-room verdicts verbatim from `can_place` (first failing constraint,
+  fixed label map — no paraphrasing layer), nearest legal alternatives capped at 12, split
+  parts refuse their sibling's day. GET `drafts/<pk>/explain/` renders the panel; a failed
+  drop offers "Why? Show reasons & free slots" instead of dying silently; `draft_move` now
+  honors an explicit `to_room` first when legal. Zero writes, zero audit rows, deterministic.
+  Pinned in `tests_e2e/test_draft_explain.py`.
+- **F5 — Publish-readiness scorecard** `services.publish_scorecard`: score =
+  100 × (0.4·coverage + 0.3·warning_free + 0.3·honor), renormalized when honor has no data;
+  any hard violation blocks at score 0 exactly like `validate_draft`. GET
+  `publish/<pk>/scorecard/` + a Readiness link in the draft table, scoped and audited like
+  the Validate Draft page beside it. Golden scores pinned (0 blocked / 51 clean / 53
+  honor-less) in `tests_e2e/test_publish_scorecard.py`.
+
+Named verify: check, `makemigrations --check`, `ruff`, `git diff --check` clean; fast gate
+**2184 passed / 10 skipped** (12 F1 + 6 F5 new tests, zero regressions).
+
 ## 2026-11-21 — Reconcile the verified Batch 2+3 tree into the canonical checkout
 
 Housekeeping after the dual signoff: `r0-secure-baseline` fast-forwarded `347f3be` → `f9133b6`
