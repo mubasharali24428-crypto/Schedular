@@ -69,6 +69,19 @@ def test_both_test_jobs_migrate_the_configured_db_before_the_suites():
         assert any("manage.py migrate --noinput" in line for line in _jobs()[name]), name
 
 
+def test_the_sqlite_job_also_seeds_the_configured_db_for_the_drills():
+    """The live_db drills assert a SEEDED configured DB (test_backup_restore_parity:
+    "no published version in backup" once migrate landed on CI without a seed —
+    run 44889386572). A real dev checkout is migrated AND seeded; CI must mirror
+    that or the drills must skip — running them against an empty DB is a lie."""
+    lines = _jobs()["test"]
+    migrate = next((i for i, line in enumerate(lines)
+                    if "manage.py migrate --noinput" in line), None)
+    assert migrate is not None, "sqlite job has no migrate step"
+    assert any("manage.py seed_mock" in line for line in lines[migrate:migrate + 5]), \
+        "sqlite job does not seed right after migrating"
+
+
 # --- the slow matrix is actually run (P-gap-1, 2026-10-30) ------------------------------------
 # History: both test jobs used one expression to pick the marker —
 #     ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}

@@ -56,15 +56,20 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      # Migrate the configured DB here too (the Postgres job does below): pytest-django's
-      # :memory: test DB never reaches subprocess-based tests — the pilot dry-run script and
-      # the backup drills shell out to `manage.py` against the configured database. Until
-      # 2026-11-21 the SQLite job had no migrate step: a fresh checkout carries no
-      # db.sqlite3 (makemigrations --check creates the file with zero tables), and
-      # test_pilot_dry_run_script failed with "no such table: scheduler_room" on CI only
-      # (run 44887080856, table-probe artifact showed tables=0 from the first test).
-      - name: Migrate the configured database
-        run: python manage.py migrate --noinput
+      # Migrate + seed the configured DB here too (the Postgres job migrates below):
+      # pytest-django's :memory: test DB never reaches subprocess-based tests — the pilot
+      # dry-run script and the live_db backup/migration drills shell out to `manage.py` or
+      # copy the configured database, and the drills assert a SEEDED shape (a published
+      # snapshot must exist in the backup). Until 2026-11-21 the SQLite job had neither
+      # step: a fresh checkout carries no db.sqlite3, so the dry-run import crashed with
+      # "no such table: scheduler_room" (run 44887080856, table-probe artifact: tables=0
+      # from the first test), and once migrate landed the drills ran against an empty DB
+      # and failed on "no published version in backup" (run 44889386572). A real dev/pilot
+      # checkout has a migrated, seeded DB — mirror that.
+      - name: Migrate and seed the configured database
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_mock
 
       # Two explicit steps, not one expression. The old single step read
       # `${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}`, and an empty string is
