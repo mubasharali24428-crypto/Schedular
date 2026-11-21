@@ -54,9 +54,11 @@ def test_validate_weights_refuses_unknown_keys_and_bad_values():
 
 
 def test_runtime_weights_default_to_historical_behavior():
+    # teacher_daily_cap_min joins the pinned surface with council F10 (rule-builder
+    # v1): default 0 keeps every golden byte-identical, exactly like the buffer did.
     assert runtime_weights() == {"home_strength": 1.0, "gap_strength": 1.0,
                                  "waste_strength": 0.0, "room_moves_strength": 0.0,
-                                 "teacher_buffer_min": 0}
+                                 "teacher_buffer_min": 0, "teacher_daily_cap_min": 0}
 
 
 @pytest.mark.parametrize("field,value", [
