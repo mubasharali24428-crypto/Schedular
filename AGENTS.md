@@ -95,6 +95,13 @@
 
 ## Handoff Notes
 
+- 2026-11-21 (post-signoff reconcile, ZCode/GLM executor) — fast-forward only; no merge to `main`, no migration, no contract change.
+  - Did: fast-forwarded `r0-secure-baseline` `347f3be` → `f9133b6` from the isolated Batch 2/3 clone after proving the uncommitted Batch 2 artifacts here matched the clone (stash backup `pre-reconcile backup before ff to f9133b6`); restored + committed the Batch 3 verify/signoff docs; fixed the last O1 citation in `RELEASE_RC.md`; O3 header-wrap + O4 `?v=3` cache-bust. Commits `5f3bbc0`, `31ef169`.
+  - Verify: standard block all green — check, `makemigrations --check`, `ruff`, `git diff --check`; fast gate **2166 passed / 10 skipped** (matches `BATCH3_DUAL_SIGNOFF.md`); 76 batch-acceptance + 51 UI/term tests; `pilot_dry_run.sh` PASS.
+  - Next: owner decisions — `APPROVE MERGE r0 → main`, push, tag `pilot-v0.1-rc1`; then human P96 gates (department CSVs, lab timings, ERP contact, `BACKUP_REMOTE`, signed P95).
+  - Risk: `main` still 89 commits behind; origin not yet pushed.
+  - Contract drift: none.
+
 - 2026-11-19 (Batch 2 — integration + pilot rehearsal, Cursor executor) — A5 docs + scripts; no merge, no migration.
   - Did: `MERGE_PLAN.md`, `pilot_dry_run.sh`, `fixtures/pilot_rehearsal/`, `BACKUP_REMOTE.template`, `go_nogo_v2_EVIDENCE.md`, `deploy_staging.md` §7 + `test_pilot_dry_run_script.py`.
   - Verify: `BATCH2_HANDOFF.md` (standard block + deploy/pilot tests).

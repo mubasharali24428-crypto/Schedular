@@ -3,6 +3,25 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-21 — Reconcile the verified Batch 2+3 tree into the canonical checkout
+
+Housekeeping after the dual signoff: `r0-secure-baseline` fast-forwarded `347f3be` → `f9133b6`
+(the verified tree from the isolated Batch 2/3 clone), so the canonical checkout now contains
+every batch deliverable. The Batch 3 verify/signoff docs that only existed untracked here are
+restored and committed. No migrations, no contract changes, no solver or export-path bytes touched.
+
+- Restored the final batch-run docs (`docs/prompts/batch_runs/BATCH3_DUAL_SIGNOFF.md`,
+  `docs/prompts/batch_runs/BATCH3_VERIFY_OPUS.md`, and the whitespace-clean MASTER /
+  BATCH1_VERIFY / BATCH2_HANDOFF files the clone had snapshotted earlier).
+- Fixed the last dangling O1 citation: `docs/RELEASE_RC.md` now cites the dual signoff and
+  the independent verify instead of a never-written Batch 3 executor handoff.
+- O3/O4 polish: the Term Schedule header wraps on 360px viewports; `ui-polish.css` cache-bust
+  bumped to `?v=3` after Batch 3 changed the sheet.
+
+Named verify: `manage.py check` clean, `makemigrations --check` clean, `ruff` clean,
+fast gate **2166 passed / 10 skipped** (matches the dual signoff), 76 batch-acceptance tests,
+51 UI/term tests, `scripts/pilot_dry_run.sh` PASS (2 ok, 0 rejected).
+
 ## 2026-11-19 — Batch 2: merge plan, pilot dry-run, deploy preflight record, ops templates
 
 Integration and pilot-rehearsal prep (no merge, no P96). No migrations or contract changes.
