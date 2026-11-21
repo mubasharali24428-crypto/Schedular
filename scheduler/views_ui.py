@@ -3878,6 +3878,21 @@ def metrics_page(request):
     return render(request, "metrics.html", {"probes": probes})
 
 
+def bench_promotion_page(request):
+    """Council F4 — the CP-SAT shadow→champion promotion dashboard, writer-only
+    like the metrics page. Reads the append-only bench JSONL and reports the
+    trailing all-green streak. Provenance stays honest: bench evidence comes
+    from fixture runs, and the heuristic remains the default engine until the
+    operator flips it — this page shows receipts, never a flip."""
+    from scheduler.bench_engines import promotion_status
+
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if not _can_write(request):
+        return _forbidden_response(request)
+    return render(request, "bench_promotion.html", {"status": promotion_status()})
+
+
 def analytics_page(request):
     """5.4/5.5: utilization + request analytics for the latest published term
     (or ?department=CODE). ?format=csv returns the flat utilization export."""

@@ -124,6 +124,7 @@ urlpatterns = [
     # (5.3), shadow engine comparison (5.6).
     path("analytics/", views.analytics_page, name="analytics_page"),
     path("metrics/html/", views.metrics_page, name="metrics_page"),
+    path("bench/", views.bench_promotion_page, name="bench_promotion"),
     path("errors/", views.errors_page, name="errors_page"),
     path("shadow/", views.shadow_page, name="shadow_page"),
     # Phase 5.8: explicit student identity links.

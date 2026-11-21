@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Engine promotion — Scheduler{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Engine promotion — shadow → champion evidence</h1>
+<div class="card mb-4">
+  <p class="text-sm mb-2" style="color: var(--text-muted)">
+    Bench evidence from fixture runs (<strong>MOCK data</strong>, never labeled OFFICIAL).
+    The <strong>heuristic remains the default engine</strong>; a promotion is an operator
+    decision gated on this history — this page shows the receipts, it does not flip anything.
+  </p>
+  {% if status.note %}
+    <p class="text-sm">{{ status.note }}</p>
+  {% else %}
+    <p class="text-sm mb-2">
+      Trailing all-green streak: <strong>{{ status.streak }}</strong> of
+      <strong>{{ status.required }}</strong> required runs ·
+      {{ status.runs }} run{{ status.runs|pluralize }} recorded ·
+      last run {{ status.last_run }}
+    </p>
+    <p class="text-sm mb-2">
+      {% if status.eligible %}
+        <span class="badge badge-ok">Evidence complete</span> — the operator may now weigh the flip (stays manual, ISSUE-9 gate).
+      {% else %}
+        <span class="badge badge-mock">Collecting evidence</span> — {{ status.required }} consecutive green fixture runs earn a promotion review.
+      {% endif %}
+    </p>
+    <div class="table-scroll">
+      <table class="table">
+        <thead><tr><th>Run</th><th>Result</th><th>Cases</th></tr></thead>
+        <tbody>
+          {% for run in status.recent %}
+          <tr><td>{{ run.generated_at }}</td>
+              <td>{% if run.all_green %}<span class="badge badge-ok">all green</span>{% else %}<span class="badge badge-mock">not green</span>{% endif %}</td>
+              <td>{{ run.cases }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
