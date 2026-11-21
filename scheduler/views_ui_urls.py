@@ -57,6 +57,7 @@ urlpatterns = [
     path("requests/<int:pk>/approve/", views.request_decide, {"status": "approved"}, name="request_approve"),
     path("requests/<int:pk>/reject/", views.request_decide, {"status": "rejected"}, name="request_reject"),
     path("my/", views.my_timetable, name="my_timetable"),
+    path("my/swaps/candidates/", views.swap_candidates_view, name="swap_candidates"),
     path("grid/", views.timetable_grid, name="timetable_grid"),
     path("schedule/", views.term_schedule, name="term_schedule"),
     path("schedule/export.csv", views.term_export_csv, name="term_export_csv"),

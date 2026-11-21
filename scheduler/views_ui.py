@@ -2289,7 +2289,8 @@ def my_timetable(request):
             session = sessions.get(a.session_id)
             if session is not None and (session.teacher or "") in owned:
                 rows.append({"day": DAY_NAMES[a.day] if 0 <= a.day <= 6 else a.day, "start": a.start,
-                             "end": a.end, "room": a.room_id, "course": session.course})
+                             "end": a.end, "room": a.room_id, "course": session.course,
+                             "session_id": a.session_id})
                 grid_rows.append({"session_id": a.session_id, "day": a.day, "start": a.start,
                                   "end": a.end, "room_id": a.room_id,
                                   "substitute_teacher": a.substitute_teacher})
@@ -2301,10 +2302,20 @@ def my_timetable(request):
     # 3.9: how often the published week dodges this teacher's avoided windows;
     # None (no prefs or no blocks) hides the line instead of faking 100%.
     honor = services.honor_rate(names[0]) if names else None
+    # Council F3: live swap status on My timetable itself — the caller's own
+    # swaps (either side), including unconsented ones, exactly like the
+    # requests page shows them. Read-only.
+    my_swaps = []
+    if names:
+        my_swaps = list(ChangeRequest.objects.filter(kind="swap", teacher__in=names)
+                        | ChangeRequest.objects.filter(kind="swap", counterpart_teacher__in=names))[:5]
+        for swap in my_swaps:
+            swap.can_consent = swap.status == "pending" and swap.counterpart_teacher in names
     return render(request, "my_timetable.html", {"can_write": _can_write(request), "version": version,
                                                 "rows": rows, "grid": grid,
                                                 "honor": honor,
-                                                "teacher_name": names[0] if names else ""})
+                                                "teacher_name": names[0] if names else "",
+                                                "my_swaps": my_swaps})
 
 
 # --- Term schedule (/ui/schedule/): dated recurrence view ----------------------
@@ -4118,6 +4129,22 @@ def swap_consent_view(request, pk: int):
         return redirect("ui:requests")
     messages.success(request, f"Swap #{change.pk} consented — it is in the admin queue now.")
     return redirect("ui:requests")
+
+
+def swap_candidates_view(request):
+    """Council F3 GET — the swap marketplace panel for one of the caller's
+    published blocks: qualified, free colleagues whose block the caller can
+    take in return. Read-only discovery; the card's Request button posts the
+    chosen pair through the existing two-party swap_request_view, which
+    notifies the counterpart and lands the caller on /requests/ where the
+    live status (awaiting consent / consented / queued) is already shown."""
+    session_id = request.GET.get("session_id", "")
+    try:
+        data = services.swap_candidates(getattr(request, "user", None), session_id)
+    except services.DomainError as exc:
+        return render(request, "partials/swap_candidates.html",
+                      {"error": exc.errors[0], "session_id": session_id})
+    return render(request, "partials/swap_candidates.html", {"data": data})
 
 
 def student_calendar(request, student_id: int):

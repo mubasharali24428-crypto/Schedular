@@ -24,15 +24,34 @@
   {% if rows %}
   <div class="table-scroll">
 <table class="table">
-    <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Room</th><th>Course</th></tr></thead>
+    <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Room</th><th>Course</th><th></th></tr></thead>
     <tbody>{% for r in rows %}
-      <tr><td>{{ r.day }}</td><td>{{ r.start }}</td><td>{{ r.end }}</td><td>{{ r.room }}</td><td>{{ r.course }}</td></tr>{% endfor %}
+      <tr><td>{{ r.day }}</td><td>{{ r.start }}</td><td>{{ r.end }}</td><td>{{ r.room }}</td><td>{{ r.course }}</td>
+        <td><button class="text-blue-700 text-sm hover:underline" title="Who can take this block, and whose can you take?"
+             hx-get="{% url 'ui:swap_candidates' %}?session_id={{ r.session_id|urlencode }}"
+             hx-target="#swap-panel" hx-swap="innerHTML">Find swap candidates</button></td></tr>{% endfor %}
     </tbody>
   </table>
 </div>
+  <div id="swap-panel" class="mt-4"></div>
   {% else %}
   <p class="text-gray-500 text-sm">No blocks assigned to you in the published timetable.</p>
   {% endif %}
 </div>
+{% if my_swaps %}
+<div class="card mt-4">
+  <h3 class="font-medium mb-2">Your swap proposals</h3>
+  <ul class="text-sm">
+    {% for s in my_swaps %}
+    <li>#{{ s.pk }} {{ s.teacher }} ↔ {{ s.counterpart_teacher }} —
+      {% if s.status == 'pending' and s.counterpart_consent_at is None %}awaiting counterpart consent
+      {% elif s.status == 'pending' %}consented — in the admin queue
+      {% else %}{{ s.status }}{% endif %}
+      {% if s.can_consent %}(<a class="text-blue-700 hover:underline" href="{% url 'ui:requests' %}">consent on the requests page</a>){% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}
