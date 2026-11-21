@@ -77,7 +77,7 @@ from scheduler.logfields import request_id
 from scheduler.models_audit import AuditLog, audit_entry
 from scheduler.models_assignments import Assignment
 from scheduler.models_llm import PROVIDERS, LLMCredential
-from scheduler.models_power import TeacherAvailability, TeacherSkill
+from scheduler.models_power import QualitySnapshot, TeacherAvailability, TeacherSkill
 from scheduler.models_section import Section
 from scheduler.models_version import AppUser, TimetableVersion
 from scheduler.models_publish import PublishEvent, WebhookDelivery
@@ -1139,6 +1139,9 @@ def publish_version(pk, *, expected_updated_at: str | None = None,
                     "revision": version.updated_at.isoformat(),
                 },
             )
+            # D1: every publish is a trend point, same transaction as the flip
+            # — a rolled-back publish leaves no snapshot, like it leaves no event.
+            record_quality_snapshot(version)
             audit("publish", "TimetableVersion", version.pk,
                   f"{placed} assignments persisted, {conflicts} conflicts ({how})")
             # An enclosing transaction can still roll back. Register inside
@@ -3772,6 +3775,36 @@ def publish_scorecard(version: TimetableVersion) -> dict:
             "coverage": {"placed": placed_count, "total": len(session_codes)},
             "honor": {"rates": rates, "mean": honor_mean},
             "waste_total": capacity_waste_report(version)["total"]}
+
+
+def record_quality_snapshot(version) -> "QualitySnapshot":
+    """D1 — one quality point-in-time for a version: the scorecard's numbers,
+    frozen into a row. publish_version calls this inside the publish
+    transaction (every publish becomes a trend point); the trend command
+    backfills standalone runs through the same function."""
+    from scheduler.models_power import QualitySnapshot
+    card = publish_scorecard(version)
+    return QualitySnapshot.objects.create(
+        version=version, semester=version.semester, department=version.department,
+        score=card["score"], blocked=card["blocked"],
+        hard=len(card["hard"]), warnings=len(card["warnings"]),
+        coverage=card["coverage"]["placed"])
+
+
+def quality_trend(department: str, semester: str | None = None) -> dict:
+    """D1 — the trailing quality series for a term, oldest first, with the
+    delta of the two most recent points. Read-only; the alert rule (a score
+    drop beyond the threshold between consecutive non-blocked publishes)
+    lives in the command so evidence and enforcement stay separate."""
+    snapshots = QualitySnapshot.objects.filter(department=department)
+    if semester:
+        snapshots = snapshots.filter(semester=semester)
+    rows = list(snapshots.order_by("created_at"))
+    delta = None
+    if len(rows) >= 2:
+        delta = rows[-1].score - rows[-2].score
+    return {"rows": rows, "delta": delta,
+            "term": f"{semester or '*'}/{department}"}
 
 
 def lint_draft(version: TimetableVersion) -> dict:

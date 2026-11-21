@@ -65,3 +65,33 @@ class TeacherAvailability(models.Model):
 
     def __str__(self) -> str:
         return f"{self.teacher} {self.kind} {self.day} {self.start}-{self.end}"
+
+
+class QualitySnapshot(models.Model):
+    """D1 — one quality point-in-time for a version (the publish-trend series).
+
+    Recorded on every publish (inside the publish transaction) and runnable
+    standalone via record_quality_snapshot for backfills; the trend command
+    and the regression alert read these rows read-only. Denormalized
+    semester/department so a trend query never joins.
+    """
+    version = models.ForeignKey("scheduler.TimetableVersion", on_delete=models.CASCADE,
+                                related_name="quality_snapshots")
+    semester = models.CharField(max_length=64)
+    department = models.CharField(max_length=64)
+    score = models.IntegerField()  # publish_scorecard's 0-100
+    blocked = models.BooleanField(default=False)
+    hard = models.PositiveIntegerField(default=0)
+    warnings = models.PositiveIntegerField(default=0)
+    coverage = models.PositiveIntegerField(default=0)  # placed, same units as scorecard
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("department", "semester", "-created_at"),
+                         name="quality_trend_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.semester}/{self.department} score {self.score} @ {self.created_at:%Y-%m-%d %H:%M}"
