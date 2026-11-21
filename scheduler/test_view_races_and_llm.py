@@ -189,24 +189,40 @@ def test_sessions_view_creates_under_the_derived_code(migrated, actors):
 def _version(semester, department, state="draft"):
     """A version carrying its own snapshot, so publishing takes the
     'stored repaired snapshot kept' branch and never runs the solver."""
-    version = TimetableVersion.objects.create(semester=semester, department=department, state=state)
+    # P1.3: publish validates the snapshot against Session/Room, so seed them.
+    from scheduler.models import Room, Session
+    Session.objects.get_or_create(code=PREFIX + "S-PUB", defaults={
+        "course": PREFIX + "course", "duration_min": 60,
+        "combined_strength": 30, "section_ids": ["SEC"]})
+    Room.objects.get_or_create(code=PREFIX + "R1", defaults={
+        "capacity": 60, "type": "theory", "home_dept": department})
+    # Rows are written while the version is still a draft — the model-level D2
+    # guard (audit fix) refuses Assignment writes on a published version.
+    version = TimetableVersion.objects.create(semester=semester, department=department, state="draft")
     Assignment.objects.create(version=version, session_id=PREFIX + "S-PUB", day=0,
                               start="09:00", end="10:00", room_id=PREFIX + "R1")
+    if state != "draft":
+        version.state = state
+        version.save(update_fields=["state"])
     return version
 
 
 def _conflicting_save(monkeypatch):
-    """Make the state write trip unique_published_per_term, exactly as a second
-    admin's publish does. Patching the one save() call is the only way to produce
-    a genuine constraint violation without a second live connection."""
-    original = TimetableVersion.save
+    """Make the publish flip trip unique_published_per_term, exactly as a second
+    admin's publish does. The flip is a conditional queryset UPDATE (audit fix:
+    save() + auto_now would move the revision), so the constraint is simulated
+    at that seam — the only way to produce a genuine constraint violation
+    without a second live connection."""
+    from django.db.models.query import QuerySet
 
-    def conflict(self, *args, update_fields=None, **kwargs):
-        if update_fields and "state" in update_fields:
+    original = QuerySet.update
+
+    def conflict(self, **kwargs):
+        if self.model is TimetableVersion and kwargs.get("state") == "published":
             raise IntegrityError("UNIQUE constraint failed: unique_published_per_term")
-        return original(self, *args, update_fields=update_fields, **kwargs)
+        return original(self, **kwargs)
 
-    monkeypatch.setattr(TimetableVersion, "save", conflict)
+    monkeypatch.setattr(QuerySet, "update", conflict)
 
 
 def test_publish_conflict_is_a_friendly_error_not_a_500(migrated, actors, monkeypatch):

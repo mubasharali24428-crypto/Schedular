@@ -179,9 +179,22 @@ def test_a_lost_race_is_retried_and_a_hopeless_one_gives_up():
 
 
 def _version(state="draft"):
-    version = TimetableVersion.objects.create(semester=PREFIX + "SEM", department=PREFIX + "DEPT", state=state)
+    # P1.3: publishing now validates the snapshot against Session/Room, so the
+    # fixture creates the rows the assignment references.
+    if not Session.objects.filter(code=PREFIX + "S1").exists():
+        Session.objects.create(code=PREFIX + "S1", course=PREFIX + "course",
+                               duration_min=60, combined_strength=30, section_ids=["SEC"])
+    if not Room.objects.filter(code=PREFIX + "R1").exists():
+        Room.objects.create(code=PREFIX + "R1", capacity=60, type="theory",
+                            home_dept=PREFIX + "DEPT")
+    # Rows are written while the version is still a draft — the model-level D2
+    # guard (audit fix) refuses Assignment writes on a published version.
+    version = TimetableVersion.objects.create(semester=PREFIX + "SEM", department=PREFIX + "DEPT", state="draft")
     Assignment.objects.create(version=version, session_id=PREFIX + "S1", day=0,
                               start="09:00", end="10:00", room_id=PREFIX + "R1")
+    if state != "draft":
+        version.state = state
+        version.save(update_fields=["state"])
     return version
 
 
@@ -215,19 +228,23 @@ def test_publishing_an_unpublished_term_archives_nothing():
 
 def test_a_publish_lost_to_another_publisher_rolls_back_and_says_so():
     draft = _version()
-    original = TimetableVersion.save
+    from django.db.models.query import QuerySet
 
-    def conflict(self, *args, update_fields=None, **kwargs):
-        if update_fields and "state" in update_fields:
+    original = QuerySet.update
+
+    def conflict(self, **kwargs):
+        # The publish flip is a conditional queryset UPDATE (audit fix), so the
+        # simulated constraint fires at that seam, not at save().
+        if self.model is TimetableVersion and kwargs.get("state") == "published":
             raise IntegrityError("UNIQUE constraint failed: unique_published_per_term")
-        return original(self, *args, update_fields=update_fields, **kwargs)
+        return original(self, **kwargs)
 
-    TimetableVersion.save = conflict
+    QuerySet.update = conflict
     try:
         with pytest.raises(services.PublishConflict):
             services.publish_version(draft.pk)
     finally:
-        TimetableVersion.save = original
+        QuerySet.update = original
     draft.refresh_from_db()
     assert draft.state == "draft", "the atomic block rolled back: nothing half-published"
     assert AuditLog.objects.filter(action="publish_conflict").exists()

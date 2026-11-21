@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Feed links — Scheduler{% endblock %}
+{% block content %}
+<header class="workspace-heading">
+  <div><span class="eyebrow">SETTINGS · INTEGRATIONS</span><h1>Feed links</h1></div>
+  <a class="btn" href="{% url 'ui:settings' %}">← Settings</a>
+</header>
+
+<div class="card">
+  <h2 class="section-title">Cut off a leaked link</h2>
+  <p class="settings-hint">
+    A subscription link (<code>/my/ics/…</code>, <code>/room/ics/…</code>,
+    <code>/widget/….json</code>) is a signed credential that stays valid for a year with no
+    login. Paste the URL exactly as it was copied — the token inside it works too — and that
+    one link stops resolving immediately. Only its digest is stored, never the link, so this
+    page cannot hand the credential back. The room or teacher is not punished: the next link
+    minted for them works, a minute later or later.
+  </p>
+  <form method="post" class="token-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="revoke">
+    <label class="form-label" for="feed-token">Leaked link or token</label>
+    <textarea class="form-input" id="feed-token" name="token" rows="3" required
+      placeholder="https://host/room/ics/room:CSE-101:…/"></textarea>
+    <label class="form-label" for="feed-reason">Why (optional)</label>
+    <input class="form-input" id="feed-reason" name="reason" maxlength="200"
+      placeholder="printed on a wall display in the atrium">
+    <div class="settings-actions"><button class="btn btn-primary" type="submit">Revoke link</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2 class="section-title">Cut off so far</h2>
+  <p class="settings-hint">Newest first, last 50. Rows are kept, not deleted, so a cutoff stays attributable.</p>
+  <div class="table-scroll">
+    <table class="table">
+      <caption class="sr-only">Revoked feed links</caption>
+      <thead><tr><th scope="col">Feed</th><th scope="col">Subject</th><th scope="col">Link tail</th><th scope="col">By</th><th scope="col">When</th><th scope="col">Reason</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><span class="badge">{{ row.kind }}</span></td>
+          <td><strong>{{ row.subject|default:"—" }}</strong></td>
+          <td class="text-sm">{{ row.masked_token }}</td>
+          <td class="text-sm">{{ row.created_by.get_username|default:"system" }}</td>
+          <td class="text-sm">{{ row.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="text-sm">{{ row.reason|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-gray-500">Nothing revoked yet — every feed link issued is still live.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

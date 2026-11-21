@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Audit log — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Audit log</h1>
+  {% if chain_checked %}
+  <span class="badge {% if chain_ok %}badge-ok{% else %}badge-conflict{% endif %}">
+    {% if chain_ok %}chain verified ✓{% else %}chain broken at row #{{ break_pk }} — {{ break_reason }}{% endif %}
+  </span>
+  {% else %}
+  <span class="badge badge-mock" title="The log is larger than the page-verification ceiling ({{ log_rows }} rows).">
+    chain not checked — {{ log_rows }} rows · run <code>manage.py verify_audit</code>
+  </span>
+  {% endif %}
+</div>
+
+<div class="card mb-4">
+  <form method="get" action="{% url 'ui:audit_page' %}" class="flex items-end gap-3 flex-wrap">
+    <div>
+      <label class="form-label" for="audit-q">Search</label>
+      <input id="audit-q" class="form-input" name="q" value="{{ q }}" placeholder="actor, action, entity, note…">
+    </div>
+    <div>
+      <label class="form-label" for="audit-entity">Entity</label>
+      <select id="audit-entity" class="form-input" name="entity">
+        <option value="">all</option>
+        {% for e in entities %}<option value="{{ e }}" {% if e == entity %}selected{% endif %}>{{ e }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label" for="audit-dept">Department</label>
+      <select id="audit-dept" class="form-input" name="dept">
+        <option value="">all</option>
+        {% for d in depts %}<option value="{{ d }}" {% if d == dept %}selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Filter</button>
+    <a class="btn btn-outline text-sm" href="{% url 'ui:audit_page' %}">Clear</a>
+    <a class="btn text-sm" href="?format=csv&amp;q={{ q|urlencode }}&amp;entity={{ entity|urlencode }}&amp;dept={{ dept|urlencode }}">Export CSV</a>
+  </form>
+</div>
+
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-medium">{{ total }} matching entr{{ total|pluralize:"y,ies" }}</h3>
+    <div class="flex items-center gap-2 text-sm">
+      {% if page > 1 %}<a class="btn btn-outline text-xs" href="?q={{ q|urlencode }}&entity={{ entity|urlencode }}&dept={{ dept|urlencode }}&page={{ page|add:"-1" }}">← Newer</a>{% endif %}
+      <span>page {{ page }}/{{ pages }}</span>
+      {% if page < pages %}<a class="btn btn-outline text-xs" href="?q={{ q|urlencode }}&entity={{ entity|urlencode }}&dept={{ dept|urlencode }}&page={{ page|add:"1" }}">Older →</a>{% endif %}
+    </div>
+  </div>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th>Ref</th><th>Note</th><th>Request</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr {% if r.suspect %}class="suspect-row" title="at or after the first chain break"{% endif %}>
+        <td class="text-xs">{{ r.at|date:"Y-m-d H:i:s" }}</td>
+        <td>{{ r.actor }}</td>
+        <td><span class="badge badge-mock">{{ r.action }}</span></td>
+        <td>{{ r.entity }}</td>
+        <td class="text-xs">{{ r.entity_id }}</td>
+        <td class="text-xs">{{ r.note|truncatechars:120 }}</td>
+        <td class="text-xs">{{ r.request_id|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No audit entries match.</p>
+  {% endif %}
+</div>
+{% endblock %}

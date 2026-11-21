@@ -30,12 +30,15 @@ def term():
         StudentEnrollment.objects.create(student=student, section=section, session=s)
     Room.objects.create(code="R101", type="theory", capacity=60)
     Room.objects.create(code="L201", type="lab", capacity=30)
-    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="published")
+    # Rows are written while the version is still a draft — the model-level D2
+    # guard (audit fix) refuses Assignment writes on a published version.
+    version = TimetableVersion.objects.create(semester="Fall 2026", department="CSE", state="draft")
     Assignment.objects.bulk_create([
         Assignment(version=version, session_id="CS101-lab", day=2, start="14:30", end="16:30", room_id="L201"),
         Assignment(version=version, session_id="CS101-th", day=0, start="09:00", end="10:00", room_id="R101"),
         Assignment(version=version, session_id=other.code, day=1, start="09:00", end="10:00", room_id="R101"),
     ])
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     return student
 
 
@@ -99,7 +102,6 @@ def test_student_list_page_refuses_non_staff(term):
 def test_a_student_finds_their_own_timetable_by_erp_id_but_a_name_match_alone_is_refused(term):
     """No route passes student_id=None, so the "my own" lookup is exercised by calling the views.
     A username that merely equals the student's name is found but not authorized (R0.2): 404."""
-    from django.http import Http404
     from django.test import RequestFactory
 
     from scheduler.views_student import student_timetable
@@ -117,10 +119,18 @@ def test_a_student_finds_their_own_timetable_by_erp_id_but_a_name_match_alone_is
 
     assert student_timetable_api(request_for(by_erp)).status_code == 200
     assert student_timetable(request_for(by_erp)).status_code == 200
-    with pytest.raises(Http404):
-        student_timetable_api(request_for(by_name))
-    with pytest.raises(Http404):
-        student_timetable(request_for(by_name))
+    # 5.8 changed the name-match refusal shape: the UI answers with the
+    # "request a link" page instead of a bare 404; the API answers 404 JSON
+    # (returned, not raised).
+    assert student_timetable_api(request_for(by_name)).status_code == 404
+    # The UI refusal needs the messages middleware (it explains the fix), so
+    # exercise it through the stack rather than a bare RequestFactory call.
+    from django.test import Client
+
+    client = Client()
+    client.force_login(by_name)
+    page = client.get("/students/me/")
+    assert b"linked to your account" in page.content
     assert student_timetable_api(request_for(stranger)).status_code == 404  # no record at all
 
 
@@ -133,3 +143,85 @@ def test_courses_api_groups_by_course(term, admin):
     data = admin.get(f"/api/v1/students/{term.id}/courses/").json()
     assert [c["course"] for c in data["courses"]] == ["Algorithms", "Algorithms Lab"]
     assert data["courses"][0]["sections"] == ["S1"] and data["courses"][0]["teachers"] == ["Dr A"]
+
+
+# --- 1.8: the share page mints a signed expiring token; the raw-ID placeholder is gone ---
+
+def _minted_token(response) -> str:
+    return response.context["share_url"].rstrip("/").rsplit("/", 1)[-1]
+
+
+def test_share_page_mints_a_signed_token_not_a_raw_id(term, admin):
+    from scheduler.models_audit import AuditLog
+    from scheduler.widget_tokens import resolve
+
+    response = admin.get(reverse("ui:student_share", args=[term.id]))
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert f'value="/students/{term.id}/"' not in body, "raw-ID placeholder input must be gone"
+    assert "/share/" in body, "the signed token link is the only link handed out"
+    assert resolve(_minted_token(response)) == ("student", term.roll_number)
+    assert AuditLog.objects.filter(action="student_share_mint",
+                                   entity_id=term.roll_number).exists()
+
+
+def test_minted_share_token_serves_the_public_page(term, admin):
+    token = _minted_token(admin.get(reverse("ui:student_share", args=[term.id])))
+    public = admin.get(reverse("ui:student_public", kwargs={"token": token}))
+    assert public.status_code == 200
+    body = public.content.decode()
+    assert "Algorithms" in body
+    assert term.name not in body, "the public page shows no name"
+
+
+def test_linked_student_mints_their_own_share_link(term):
+    from scheduler.models_version import AppUser
+
+    user = get_user_model().objects.create_user("own-stu")
+    AppUser.objects.create(user=user, name="own-stu", erp_id=term.erp_id)
+    client = Client()
+    client.force_login(user)
+    response = client.get(reverse("ui:student_share", args=[term.id]))
+    assert response.status_code == 200
+    # and "my timetable" offers the path to it — the /my/ics owner-mint pattern
+    mine = client.get(reverse("ui:student_own"))
+    assert mine.status_code == 200
+    assert reverse("ui:student_share", args=[term.id]) in mine.content.decode()
+
+
+def test_foreign_student_share_is_a_bare_404(term):
+    stranger = get_user_model().objects.create_user("not-stu")
+    AppUser.objects.create(user=stranger, name="not-stu", erp_id="E-OTHER")
+    client = Client()
+    client.force_login(stranger)
+    response = client.get(reverse("ui:student_share", args=[term.id]))
+    assert response.status_code == 404
+    assert term.roll_number not in response.content.decode()
+
+
+# --- 1.9: the student lane is /api/v1/* too — marked and counted like the ninja lane ---
+
+def test_student_api_carries_v1_marking_and_counts_usage(term, admin):
+    from scheduler.models_token import ApiVersionUsage
+
+    response = admin.get(f"/api/v1/students/{term.id}/")
+    assert response.status_code == 200
+    assert response.headers["Deprecation"] == "true"
+    assert ApiVersionUsage.objects.get(version="v1").count == 1
+
+
+def test_student_api_sunset_header_when_configured(term, admin):
+    from django.test import override_settings
+
+    with override_settings(SCHED_API_V1_SUNSET="2027-06-30"):
+        response = admin.get(f"/api/v1/students/{term.id}/")
+    assert response.headers["Sunset"] == "Wed, 30 Jun 2027 00:00:00 GMT"
+
+
+def test_student_api_401_is_marked_but_not_counted(term):
+    from scheduler.models_token import ApiVersionUsage
+
+    response = Client().get(f"/api/v1/students/{term.id}/")
+    assert response.status_code == 401
+    assert response.headers["Deprecation"] == "true"
+    assert not ApiVersionUsage.objects.exists()

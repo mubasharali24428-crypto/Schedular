@@ -6,11 +6,19 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, r0-secure-baseline]
   pull_request:
-  workflow_dispatch:   # manual re-run: gh workflow run CI
+  workflow_dispatch:   # manual re-run: gh workflow run CI [--ref BRANCH] [-f full_suite=true]
+    inputs:
+      full_suite:
+        description: Also run the 100 `slow` solver tests (matrix, dual-engine, goldens, properties)
+        type: boolean
+        default: false
   schedule:
-    - cron: "0 3 * * *"   # nightly: the full suite, slow solver-matrix tests included
+    # A schedule event always checks out the DEFAULT branch, so this nightly proves `main` only.
+    # To prove the slow matrix on a feature branch: gh workflow run CI --ref r0-secure-baseline
+    # -f full_suite=true  (docs/runbook.md).
+    - cron: "0 3 * * *"
 
 jobs:
   test:
@@ -18,6 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       DJANGO_DEBUG: "1"          # dev posture; prod posture is covered by unit tests
+      PYTEST_SUITES: tests_e2e/ solver/ ai/ scheduler/ export/
+      PYTEST_COVERAGE: --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
 
     steps:
       - uses: actions/checkout@v5
@@ -46,14 +56,41 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q --ignore=tests_e2e/test_bench_harness.py ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }} --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
+      # Migrate + seed the configured DB here too (the Postgres job migrates below):
+      # pytest-django's :memory: test DB never reaches subprocess-based tests — the pilot
+      # dry-run script and the live_db backup/migration drills shell out to `manage.py` or
+      # copy the configured database, and the drills assert a SEEDED shape (a published
+      # snapshot must exist in the backup). Until 2026-11-21 the SQLite job had neither
+      # step: a fresh checkout carries no db.sqlite3, so the dry-run import crashed with
+      # "no such table: scheduler_room" (run 44887080856, table-probe artifact: tables=0
+      # from the first test), and once migrate landed the drills ran against an empty DB
+      # and failed on "no published version in backup" (run 44889386572). A real dev/pilot
+      # checkout has a migrated, seeded DB — mirror that.
+      - name: Migrate and seed the configured database
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_mock
+
+      # Two explicit steps, not one expression. The old single step read
+      # `${{ github.event_name == 'schedule' && '' || '-m "not slow"' }}`, and an empty string is
+      # falsy in the Actions expression language, so the fallback always won: the 100 slow solver
+      # tests were deselected on every event, including the nightly whose comment claimed they ran.
+      # Verified in the run-41032874179 log. Pinned by tests_e2e/test_ci_workflow.py.
+      - name: Fast suites (push, pull_request, dispatch without full_suite)
+        if: ${{ github.event_name != 'schedule' && inputs.full_suite != true }}
+        run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py -m "not slow" $PYTEST_COVERAGE
+
+      - name: Full suite including the slow solver matrix (nightly, or dispatch with full_suite)
+        if: ${{ github.event_name == 'schedule' || inputs.full_suite == true }}
+        run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py $PYTEST_COVERAGE
 
   test-postgres:
     name: Django checks + pytest (Postgres)
     runs-on: ubuntu-24.04
     env:
       DJANGO_DEBUG: "1"
+      PYTEST_SUITES: tests_e2e/ solver/ ai/ scheduler/ export/
+      PYTEST_COVERAGE: --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/scheduler_test
     services:
       postgres:
@@ -89,8 +126,22 @@ jobs:
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Contract, solver, AI, UI and backend suites
-        run: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q --ignore=tests_e2e/test_bench_harness.py ${{ github.event_name == 'schedule' && '' || '-m "not slow"' }} --cov=scheduler --cov=solver --cov=export --cov=ai --cov-branch --cov-fail-under=80
+      - name: Migrate the configured database
+        # The Postgres backup drill (test_pg_backup_drill_roundtrip) shells out to
+        # `manage.py verify_backup`, whose success path audits into the *configured*
+        # DATABASE_URL target. pytest-django only migrates its own test_* database,
+        # leaving scheduler_test empty; a live audit write then fails with
+        # "relation scheduler_auditlog does not exist". Production always has a
+        # migrated configured DB, so mirror that before the suite runs.
+        run: python manage.py migrate --noinput
+
+      - name: Fast suites (push, pull_request, dispatch without full_suite)
+        if: ${{ github.event_name != 'schedule' && inputs.full_suite != true }}
+        run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py -m "not slow" $PYTEST_COVERAGE
+
+      - name: Full suite including the slow solver matrix (nightly, or dispatch with full_suite)
+        if: ${{ github.event_name == 'schedule' || inputs.full_suite == true }}
+        run: python -m pytest $PYTEST_SUITES -q --ignore=tests_e2e/test_bench_harness.py $PYTEST_COVERAGE
 
   bench:
     name: Solver bench + artifact per push
@@ -116,11 +167,16 @@ jobs:
       - name: Performance regression check
         # No `|| echo` fallback: exit 2 (regression) must turn the step red. Compared with the
         # committed baseline (a fresh runner has no history, which compares against nothing).
-        # ponytail: 100% tolerates runner-vs-laptop speed; tighten once CI timings are known.
-        run: python scripts/bench_alert.py --baseline --threshold=100
+        # Median-normalised (2026-10-23): each case is judged against the median case's slowdown,
+        # not the baseline directly, because the runner is 1.25-1.76x slower than the machine that
+        # recorded the baseline and drifts run to run (2026-10-17: an admin-only commit showed all
+        # six cases +60-80%, run 39027845407 red, green on both sides of it). Over 10 real runs the
+        # worst case ran +11.3% slower than its peers; 50 is ~4x that. A median slowdown past 3x
+        # fails on its own ("WHOLE-SUITE SLOWDOWN" in the log).
+        run: python scripts/bench_alert.py --baseline --threshold=50
 
       - name: Upload bench artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bench-latest
           path: bench/bench-latest.json

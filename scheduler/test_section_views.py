@@ -21,9 +21,11 @@ def setup():
     Session.objects.create(code="SV-S1", course="SV-Algebra", duration_min=60, section_ids=["SV-A"], combined_strength=20)
     Session.objects.create(code="SV-S2", course="SV-Calculus", duration_min=60, section_ids=["SV-B"], combined_strength=20)
     Session.objects.create(code="SV-S3", course="SV-DraftOnly", duration_min=60, section_ids=["SV-A"], combined_strength=20)
-    pub = TimetableVersion.objects.create(semester="SV-TERM", department="SV", state="published")
+    # Rows first while draft, then publish — the D2 model guard refuses otherwise.
+    pub = TimetableVersion.objects.create(semester="SV-TERM", department="SV", state="draft")
     Assignment.objects.create(version=pub, session_id="SV-S1", day=0, start="09:00", end="10:00", room_id="SV-R1")
     Assignment.objects.create(version=pub, session_id="SV-S2", day=1, start="09:00", end="10:00", room_id="SV-R1")
+    TimetableVersion.objects.filter(pk=pub.pk).update(state="published")
     draft = TimetableVersion.objects.create(semester="SV-TERM", department="SV", state="draft")
     Assignment.objects.create(version=draft, session_id="SV-S3", day=3, start="09:00", end="10:00", room_id="SV-R1")
     return Client()

@@ -32,7 +32,7 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit, urlunsplit
 
-__all__ = ["UrlNotAllowed", "validate_url"]
+__all__ = ["UrlNotAllowed", "is_loopback_url", "validate_url"]
 
 DEFAULT_PORTS = {"https": 443, "http": 80}
 
@@ -203,3 +203,27 @@ def validate_url(url: str, *, allow_http: bool = False) -> str:
     if port is not None and port != DEFAULT_PORTS[scheme]:
         netloc = f"{netloc}:{port}"
     return urlunsplit((scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+def is_loopback_url(url: str) -> bool:
+    """True when `url` names this machine only: a loopback IP literal or `localhost`.
+
+    Deliberately literal-only (no DNS): a hostname that merely *resolves* to
+    loopback could resolve to something else a moment later, and the one name
+    allowed here, `localhost`, is loopback by RFC 6761. This is the narrow
+    exception behind `ALLOW_PRIVATE_LLM_BASE_URL`; RFC1918 and the metadata
+    address are refused by `validate_url` with or without that setting.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if (parts.scheme or "").lower() not in ("http", "https"):
+        return False
+    host = (parts.hostname or "").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False

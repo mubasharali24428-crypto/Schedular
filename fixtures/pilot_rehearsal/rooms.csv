@@ -1,0 +1,3 @@
+room_id,erp_id,capacity,type,home_dept,windows
+R101,,60,theory,CSE,"OFFICIAL:freshers Mon 09:00-12:00|Wed 09:00-12:00|Fri 09:00-12:00"
+LAB1,ERP-LAB1,30,lab,CSE,"OFFICIAL:lab-a Mon 14:00-17:00|Wed 14:00-17:00"

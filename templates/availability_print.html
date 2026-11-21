@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+
+{% block title %}Room availability — Scheduler{% endblock %}
+
+{% block content %}
+<div class="print-toolbar">
+  <button class="btn btn-primary" type="button" onclick="window.print()">Print</button>
+  <a class="btn" href="{% url 'ui:assistant' %}">Back to assistant</a>
+</div>
+
+<h1 class="text-2xl font-bold text-gray-900">Room availability</h1>
+{% if schedule %}
+<p class="text-sm">
+  Published snapshot <strong>{{ schedule.label }}</strong>
+  · {{ range_label }} · generated {{ generated|date:"j M Y H:i" }}
+</p>
+<p class="text-xs" style="color: var(--text-muted)">
+  Free time = the room's stored window minus blocks placed in the published snapshot.
+  This is a planning sheet, not a booking; apply changes in Reschedule.
+</p>
+
+<div class="table-scroll">
+<table class="table availability-schedule">
+  <thead>
+    <tr>
+      <th scope="col">Room</th>
+      <th scope="col">Type</th>
+      <th scope="col">Seats</th>
+      {% for day in schedule.days %}<th scope="col">{{ day.label }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for room in schedule.rooms %}
+    <tr>
+      <td><strong>{{ room.code }}</strong>{% if room.name and room.name != room.code %}<br><span class="text-xs">{{ room.name }}</span>{% endif %}</td>
+      <td>{{ room.type }}</td>
+      <td>{{ room.capacity }}</td>
+      {% for cell in room.cells %}<td>{{ cell|default:"—" }}</td>{% endfor %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="{{ schedule.days|length|add:3 }}" class="text-gray-500 text-sm">No room has free time in this range.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<p class="availability-caveat">
+  Published snapshot: {{ schedule.published_placements }} placed blocks for
+  {{ schedule.sessions_visible }} visible sessions.
+  {% if schedule.published_placements < schedule.sessions_visible %}<strong>Most sessions are unplaced in the published week</strong> — free time below may not reflect a newer draft.{% endif %}
+</p>
+{% else %}
+<p class="text-sm">Nothing is published yet, so there is no availability to print. Publish a draft first.</p>
+{% endif %}
+{% endblock %}

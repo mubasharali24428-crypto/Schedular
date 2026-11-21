@@ -10,6 +10,12 @@ URL = "https://erp.example.test/hook"
 SECRET = "s3cret"
 
 
+class _Opener:
+    """Stands in for `webhooks._OPENER`; only `.open()` is used."""
+    def __init__(self, fn):
+        self.open = fn
+
+
 class _Resp:
     def __init__(self, status=200):
         self.status = status
@@ -31,7 +37,7 @@ def test_sends_signed_post(monkeypatch):
     def fake(req, timeout=None):
         seen.update(req=req, timeout=timeout)
         return _Resp(200)
-    monkeypatch.setattr(webhooks.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(fake))
     assert webhooks.fire_publish("2026S1/CSE", 20, 20, 0) is True
     req, h, body = seen["req"], _hdrs(seen["req"]), seen["req"].data
     assert req.full_url == URL and seen["timeout"] == 5
@@ -45,13 +51,13 @@ def test_sends_signed_post(monkeypatch):
 
 @override_settings(SCHED_WEBHOOK_URL="", SCHED_WEBHOOK_SECRET=SECRET)
 def test_disabled_no_send(monkeypatch):
-    monkeypatch.setattr(webhooks.urllib.request, "urlopen", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(lambda *a, **k: 1 / 0))
     assert webhooks.fire_publish("L", 1, 1, 0) is False
 
 
 @override_settings(SCHED_WEBHOOK_URL=URL, SCHED_WEBHOOK_SECRET="")
 def test_secret_blank_raises(monkeypatch):
-    monkeypatch.setattr(webhooks.urllib.request, "urlopen", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(lambda *a, **k: 1 / 0))
     with pytest.raises(ValueError):
         webhooks.fire_publish("L", 1, 1, 0)
 
@@ -60,11 +66,32 @@ def test_secret_blank_raises(monkeypatch):
 def test_network_error_false(monkeypatch):
     def boom(*a, **k):
         raise OSError("down")
-    monkeypatch.setattr(webhooks.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(boom))
     assert webhooks.fire_publish("L", 1, 1, 0) is False
 
 
 @override_settings(SCHED_WEBHOOK_URL=URL, SCHED_WEBHOOK_SECRET=SECRET)
 def test_non_2xx_false(monkeypatch):
-    monkeypatch.setattr(webhooks.urllib.request, "urlopen", lambda *a, **k: _Resp(500))
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(lambda *a, **k: _Resp(500)))
     assert webhooks.fire_publish("L", 1, 1, 0) is False
+
+
+@override_settings(SCHED_WEBHOOK_URL=URL, SCHED_WEBHOOK_SECRET=SECRET)
+def test_redirect_is_refused_not_followed(monkeypatch):
+    """M-2: a permitted receiver must not bounce the signed body to an internal
+    host. The opener's redirect handler aborts the delivery instead."""
+
+    def redirecting(req, timeout=None):
+        # This is exactly what urllib calls on a 302; the handler must raise.
+        webhooks._NoRedirect().redirect_request(
+            req, None, 302, "Found", {"Location": "http://127.0.0.1:8000/admin/"}, None
+        )
+        raise AssertionError("redirect_request returned instead of raising")
+
+    monkeypatch.setattr(webhooks, "_OPENER", _Opener(redirecting))
+    assert webhooks.fire_publish("L", 1, 1, 0) is False
+
+
+def test_default_opener_does_not_follow_redirects():
+    handlers = [type(handler) for handler in webhooks._OPENER.handlers]
+    assert webhooks._NoRedirect in handlers

@@ -11,12 +11,14 @@ from scheduler.models_version import TimetableVersion
 
 @pytest.fixture
 def client(db):
-    version = TimetableVersion.objects.create(semester="FB-TEST", department="FB", state="published")
+    version = TimetableVersion.objects.create(semester="FB-TEST", department="FB", state="draft")
     Assignment.objects.create(version=version, session_id="FB-S1", day=1, start="09:00", end="10:30",
                               room_id="FB-R1")
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")  # D2 guard: rows first
     yield Client()
-    # pytest-django rolls back the transaction, but explicit cleanup for safety
-    TimetableVersion.objects.filter(semester="FB-TEST").delete()
+    # pytest-django rolls back the transaction; a bulk delete of a published
+    # version would now (correctly) trip the D2 model guard, so no manual
+    # teardown of versions here.
     ChangeRequest.objects.filter(teacher__startswith="FB-T").delete()
 
 
@@ -71,3 +73,27 @@ def test_login_gate_redirects_anonymous_flag_calls(client):
     response = client.post(reverse("ui:request_create"), _payload())
     assert response.status_code == 302 and reverse("login") in response["Location"]
     assert not ChangeRequest.objects.filter(teacher="FB-T1").exists()
+
+
+@override_settings(SCHED_REQUIRE_LOGIN=True)
+def test_teacher_reaches_the_flag_form_through_the_login_gate(client, django_user_model):
+    """L-7: the role gate blocked every POST outside its allow-list, so the one
+    write a teacher IS allowed to make — filing a request — was a 403 in prod.
+
+    The file is still pinned to the caller's own name, never the posted one.
+    """
+    from django.contrib.auth.models import Group
+    from scheduler.models_version import AppUser
+
+    group, _ = Group.objects.get_or_create(name="teacher")
+    user = django_user_model.objects.create_user("fb-teacher", password="Fb-Teacher-2026!")
+    user.groups.add(group)
+    AppUser.objects.create(user=user, name="FB-OWNER", role="teacher", department="FB")
+    client.force_login(user)
+    response = client.post(reverse("ui:request_create"), _payload(teacher="FB-T1"))
+    assert response.status_code == 302
+    change = ChangeRequest.objects.get(reason__contains="FB-S1")
+    try:
+        assert change.teacher == "FB-OWNER"
+    finally:
+        change.delete()

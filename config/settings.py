@@ -159,7 +159,9 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "scheduler.context_processors.breadcrumbs",
                 "scheduler.security.current_role",  # role shown in the sidebar card
+                "scheduler.notify_context.unread_notifications",  # 2.1 bell badge
             ]
         },
     }
@@ -213,6 +215,19 @@ DATA_UPLOAD_MAX_NUMBER_OF_FIELDS = _env_int("DJANGO_DATA_UPLOAD_MAX_NUMBER_OF_FI
 # Error-mail recipients ("a@x.edu, Name <b@x.edu>"); empty = unset (default).
 ADMINS = _admin_list(_env("DJANGO_ADMINS", ""))
 MANAGERS = _admin_list(_env("DJANGO_MANAGERS", ""))
+
+# SMTP configuration must reach the actual container process, not just tests
+# using override_settings. Defaults match Django; credentials stay in the env.
+EMAIL_BACKEND = _env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = _env("EMAIL_HOST", "localhost")
+EMAIL_PORT = _env_int("EMAIL_PORT", 25)
+EMAIL_HOST_USER = _env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = _env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = _env_int("EMAIL_TIMEOUT", 30) if _env("EMAIL_TIMEOUT") else None
+DEFAULT_FROM_EMAIL = _env("DEFAULT_FROM_EMAIL", "webmaster@localhost")
+SERVER_EMAIL = _env("SERVER_EMAIL", "root@localhost")
 
 # --- Trusted Proxy Configuration (Fix #40) -----------------------------------
 # Proxies whose X-Forwarded-* headers this app is allowed to believe: a
@@ -323,10 +338,19 @@ def _build_logging(log_path, level, max_bytes, backup_count,
             "formatter": "mail",
             "filters": ["request_id", "require_debug_false"],
         }
+    # 5.3: ERROR+ records on the app's loggers become ErrorEvent rows,
+    # correlated by the same request_id filter every other handler runs.
+    # Never fatal by construction (error_report.ErrorReportHandler swallows).
+    handlers["error_report"] = {
+        "class": "scheduler.error_report.ErrorReportHandler",
+        "level": "ERROR",
+        "filters": ["request_id"],
+    }
     # django.request and django.security are NOT on by default in Django, so
     # they are pinned here; propagate=False stops one record being emitted
     # twice on its way up to root.
     base = ["console"] + (["file"] if file_ok else [])
+    captured = ["error_report"]
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -336,9 +360,9 @@ def _build_logging(log_path, level, max_bytes, backup_count,
         "loggers": {
             "django": {"level": "INFO", "propagate": True},  # no handlers -> root
             "django.server": {"handlers": base, "level": "INFO", "propagate": False},
-            "django.request": {"handlers": base + mail, "level": "ERROR", "propagate": False},
+            "django.request": {"handlers": base + mail + captured, "level": "ERROR", "propagate": False},
             "django.security": {"handlers": base + mail, "level": "WARNING", "propagate": False},
-            "scheduler": {"level": level, "propagate": True},
+            "scheduler": {"level": level, "handlers": captured, "propagate": True},
         },
         "root": {"handlers": base, "level": level},
     }
@@ -398,11 +422,43 @@ LOGOUT_REDIRECT_URL = "login"
 # Access gate: enforced in production, off while DEBUG so the pilot/dev loop
 # and the existing suite behave exactly as before. Env can force either way.
 SCHED_REQUIRE_LOGIN = _env_bool("SCHED_REQUIRE_LOGIN", not DEBUG)
+# Read-only maintenance mode (4.10): unsafe methods get 503, health/exports/
+# login stay up. Read per-request so flipping the env + restart takes effect.
+SCHED_READ_ONLY = _env_bool("SCHED_READ_ONLY", False)
+SCHED_API_RATE_LIMIT = int(_env("SCHED_API_RATE_LIMIT", "120"))
+SCHED_API_RATE_WINDOW = int(_env("SCHED_API_RATE_WINDOW", "60"))
+# External audit anchor file (4.8): where anchor_audit appends the chain head.
+# Empty = <BASE_DIR>/var/audit_anchor.jsonl.
+SCHED_AUDIT_ANCHOR_PATH = _env("SCHED_AUDIT_ANCHOR_PATH", "")
 # Published-read API v1 (P49 A0 wiring): bearer token for ERP callers.
 # Empty default = fail-closed (every API request 401s until configured).
 SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
+# Publish webhook (P53): URL + secret = HMAC-signed POST on publish; URL set
+# without a secret refuses to send (fail-closed); blank URL = no sends. Read
+# from the environment like every other deploy value (they were settings-only,
+# so no deployment could actually configure the webhook).
+SCHED_WEBHOOK_URL = _env("SCHED_WEBHOOK_URL", "")
+SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
+# P1.10: API v1 deprecation. Empty = no Sunset header (Deprecation header still
+# emitted); an ISO date like "2027-04-30" is emitted as an RFC 8594 HTTP-date.
+SCHED_API_V1_SUNSET = _env("SCHED_API_V1_SUNSET", "")
 # FaceScope RATE_LIMIT_DISABLED escape hatch (tests / trusted networks).
 SCHED_RATE_LIMIT_DISABLED = _env_bool("SCHED_RATE_LIMIT_DISABLED", False)
+# 1.6: per-user throttle on the mutating AI tool endpoints (/ai/ai/,
+# /ai/advanced/execute/, /ai/advanced/api/tools/) — 30 calls per 5 minutes,
+# fail-open like the login throttle. Refusals are free; only authorized
+# write-role calls consume the budget.
+SCHED_AI_TOOL_RATE_LIMIT = _env_int("SCHED_AI_TOOL_RATE_LIMIT", 30)
+SCHED_AI_TOOL_RATE_WINDOW = _env_int("SCHED_AI_TOOL_RATE_WINDOW", 300)
+# Per-account daily model-call budget shared by every chat surface
+# (assistant workspace, BYOK console, legacy /ai/ai/). 0 = unlimited. Calls,
+# not tokens, are the counter: token accounting is provider-specific and would
+# need a new dependency, while a call cap already bounds runaway spend.
+SCHED_LLM_DAILY_CALLS = _env_int("SCHED_LLM_DAILY_CALLS", 200)
+# Archived assistant conversations older than this many days are eligible for
+# `manage.py prune_conversations`. 0 = keep forever (the default; deletion is
+# opt-in). Active conversations are never eligible.
+SCHED_CONVERSATION_RETENTION_DAYS = _env_int("SCHED_CONVERSATION_RETENTION_DAYS", 0)
 
 # BYOK outbound policy (ai/providers.py + ai/netguard.py), read by
 # scheduler/views_ui.py. Default off (strict): a stored `base_url` that is not a

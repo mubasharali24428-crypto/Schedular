@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from scheduler.models import Student, StudentEnrollment
+from scheduler.student_identity import linked_student
 from scheduler.models_version import AppUser
 from scheduler.student_timetable import student_timetable_data
 from django.urls import path
@@ -24,12 +25,23 @@ def _api_login_required(view):
     `/api/` is exempt from the session gate (the Ninja API carries its own token auth), so
     these views must authenticate themselves -- and before they look anything up, so a
     stranger cannot probe which ids exist.
+
+    1.9: these paths are /api/v1/* too, so every response carries the same
+    Deprecation/Sunset marking as the ninja lane, and every authenticated call
+    counts toward the same per-version usage counter (the freeze decision's
+    input — the student lane must not become invisible usage).
     """
     @wraps(view)
     def wrapped(request, *args, **kwargs):
+        from scheduler.api import apply_v1_deprecation_headers, record_api_version_usage
+
         if not request.user.is_authenticated:
-            return JsonResponse({"success": False, "error": "Authentication required"}, status=401)
-        return view(request, *args, **kwargs)
+            response: JsonResponse = JsonResponse(
+                {"success": False, "error": "Authentication required"}, status=401)
+        else:
+            response = view(request, *args, **kwargs)
+            record_api_version_usage(request)
+        return apply_v1_deprecation_headers(response, request.path)
     return wrapped
 
 
@@ -45,23 +57,14 @@ def student_timetable_api(request: HttpRequest, student_id: int = None) -> JsonR
     if student_id:
         student = get_object_or_404(Student, id=student_id)
     else:
-        # Try to find student by user's erp_id or name
-        user = request.user
-        student = None
-        
-        if hasattr(user, 'app_profile') and user.app_profile.erp_id:
-            student = Student.objects.filter(erp_id=user.app_profile.erp_id).first()
-        
-        if not student:
-            student = Student.objects.filter(
-                Q(name__iexact=user.get_full_name()) |
-                Q(name__iexact=user.username)
-            ).first()
-        
+        # 5.8: explicit bindings only (approved link or operator-set ERP id);
+        # the name__iexact fallback is removed.
+        student = linked_student(request.user)
+
         if not student:
             return JsonResponse({
                 "success": False,
-                "error": "No student record found"
+                "error": "No student record is linked to this account"
             }, status=404)
     
     if not AppUser.can_view_student(request.user, student):

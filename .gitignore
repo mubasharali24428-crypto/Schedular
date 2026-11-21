@@ -33,3 +33,6 @@ backups/
 
 .coverage
 .coverage.*
+
+# Agent-local session state (not project content)
+.qoder/

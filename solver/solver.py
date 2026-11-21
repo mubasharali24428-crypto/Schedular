@@ -49,12 +49,18 @@ class _State:
         self.rooms = {room["id"]: room for room in payload["rooms"]}
         self.room_order = [room["id"] for room in payload["rooms"]]
         self.busy = {"room": {}, "teacher": {}, "section": {}}
+        # P3 room-change term: busy maps carry (start, end) only; this parallel
+        # map keeps the room so soft.room_change_cost can compare rooms. Only
+        # the teacher kind is read today.
+        self.block_room = {}
+        for row in payload.get("fixed_assignments", []):
+            self.add(row, row["day"], row["start"], row["end"], row["room_id"])
 
     def resources(self, session: dict, room_id: str):
         return resources(session, room_id)
 
     def room_fit(self, session: dict, room_id: str):
-        """Structural fit: room type + capacity. Soft fit (home dept) lives in soft.py."""
+        """Structural fit: room type + capacity + required features. Soft fit (home dept) lives in soft.py."""
         room = self.rooms.get(room_id)
         if room is None:
             return "room_overlap"
@@ -63,6 +69,9 @@ class _State:
             return "room_type_mismatch"
         if room["capacity"] < capacity_needed(session):
             return "capacity_exceeded"
+        needed = session.get("required_features") or []
+        if needed and not set(needed) <= set(room.get("features") or []):
+            return "feature_mismatch"
         return None
 
     def can_place(self, session: dict, day: int, start: int, end: int, room_id: str):
@@ -83,10 +92,14 @@ class _State:
     def add(self, session: dict, day: int, start: int, end: int, room_id: str) -> None:
         for kind, key in self.resources(session, room_id):
             self.busy[kind].setdefault((key, day), []).append((start, end))
+            if kind == "teacher":
+                self.block_room.setdefault((kind, key, day), []).append((start, end, room_id))
 
     def remove(self, session: dict, day: int, start: int, end: int, room_id: str) -> None:
         for kind, key in self.resources(session, room_id):
             self.busy[kind].get((key, day), []).remove((start, end))
+            if kind == "teacher":
+                self.block_room.get((kind, key, day), []).remove((start, end, room_id))
 
 
 def capacity_needed(session: dict) -> int:

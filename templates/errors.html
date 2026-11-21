@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block title %}Captured errors — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Captured errors</h1>
+  <span class="badge badge-mock">{{ errors|length }} recent</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    ERROR+ records on the app's loggers, captured with the same request_id as
+    the access log and audit chain (5.3). Identical events inside one minute
+    collapse into the first row. Join a row to its log line by request_id.
+  </p>
+</div>
+
+<div class="card">
+  {% if errors %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Logger</th><th>Type</th><th>Status</th><th>Path</th><th>Message</th><th>Request</th></tr></thead>
+    <tbody>
+      {% for e in errors %}
+      <tr>
+        <td class="text-xs">{{ e.at|date:"Y-m-d H:i:s" }}</td>
+        <td class="text-xs">{{ e.logger_name }}</td>
+        <td>{{ e.exc_type|default:"—" }}</td>
+        <td>{{ e.status|default:"—" }}</td>
+        <td class="text-xs">{{ e.path|default:"—" }}</td>
+        <td class="text-xs">{{ e.message|truncatechars:100 }}</td>
+        <td class="text-xs">{{ e.request_id|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No captured errors — either nothing has failed, or the failure never reached an app logger.</p>
+  {% endif %}
+</div>
+{% endblock %}

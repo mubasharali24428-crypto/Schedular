@@ -28,13 +28,14 @@ def student_timetable_data(student):
         session, room = sessions[a.session_id], rooms.get(a.room_id)
         courses.append({
             "session_id": session.id, "session_code": session.code, "course": session.course,
-            "teacher": session.teacher, "duration_min": session.duration_min, "day": a.day,
+            "teacher": a.substitute_teacher or session.teacher, "duration_min": session.duration_min, "day": a.day,
             "start": a.start, "end": a.end, "room": a.room_id,
             "room_type": room.type if room else None, "part_index": a.part_index,
         })
         timetable.append({
+            "session_code": session.code,
             "day": a.day, "day_name": DAY_NAMES[a.day], "start": a.start, "end": a.end,
-            "course": session.course, "teacher": session.teacher, "room": a.room_id or "TBD",
+            "course": session.course, "teacher": a.substitute_teacher or session.teacher, "room": a.room_id or "TBD",
             "room_type": room.type if room else "theory",
         })
     return version, courses, timetable

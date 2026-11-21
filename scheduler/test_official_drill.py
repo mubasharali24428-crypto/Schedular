@@ -1,5 +1,6 @@
 """P16 — OFFICIAL timings drill: MOCK->OFFICIAL replacement through the editor write path."""
 import pytest
+from django.contrib.auth.models import User
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import RequestFactory
@@ -16,6 +17,11 @@ def _post(data):
     req = RequestFactory().post("/windows/", data)
     req.session = SessionStore()
     req._messages = FallbackStorage(req)
+    # The editor's write path is role-gated at the view since the live run found a
+    # teacher could add and delete windows (H-5); this drill exercises it as the
+    # operator who actually would, so the request carries a writer.
+    req.user = User.objects.filter(is_superuser=True).first() or \
+        User.objects.create_superuser("drill-operator", password="Drill-Op-2026!")
     return req
 
 

@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}ERP drift — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">ERP drift</h1>
+  <span class="badge badge-mock">{{ drifts|length }} open</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Findings from <code>erp_sync_check --record</code> (schedule it with cron).
+    "missing" = we have no erp_id yet; "mismatch" = ERP says X / we say Y;
+    "orphan" = the ERP export has a code we've never seen. Taking the ERP value
+    writes it onto our row; ignore closes the item. Orphans can't be applied —
+    there's no row to write to.
+  </p>
+</div>
+
+<div class="card">
+  {% if drifts %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Entity</th><th>Code</th><th>Kind</th><th>We say</th><th>ERP says</th><th>Detected</th><th>Resolve</th></tr></thead>
+    <tbody>
+      {% for d in drifts %}
+      <tr>
+        <td>{{ d.entity }}</td>
+        <td>{{ d.code }}</td>
+        <td><span class="badge {% if d.kind == 'orphan' %}badge-conflict{% else %}badge-mock{% endif %}">{{ d.kind }}</span></td>
+        <td class="text-xs">{{ d.db_value|default:"—" }}</td>
+        <td class="text-xs">{{ d.erp_value|default:"—" }}</td>
+        <td class="text-xs">{{ d.detected_at|date:"Y-m-d H:i" }}</td>
+        <td>
+          {% if can_write %}
+          <div class="flex items-center gap-1">
+            {% if d.kind != 'orphan' %}
+            <form method="post" action="{% url 'ui:erp_drift_resolve' d.pk %}">
+              {% csrf_token %}<input type="hidden" name="action" value="apply">
+              <button class="btn btn-primary text-xs" type="submit">Take ERP value</button>
+            </form>
+            {% endif %}
+            <form method="post" action="{% url 'ui:erp_drift_resolve' d.pk %}">
+              {% csrf_token %}<input type="hidden" name="action" value="ignore">
+              <button class="btn btn-outline text-xs" type="submit">Ignore</button>
+            </form>
+          </div>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No open drift — either no scan has run with --record, or ERP and the DB agree.</p>
+  {% endif %}
+</div>
+{% endblock %}

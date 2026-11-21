@@ -23,6 +23,9 @@ SEM = "P26-TEST"
 def seeded(db):
     call_command("seed_mock")
     yield
+    # Unpublish first: the D2 model guard refuses deleting a published
+    # version's rows out from under it (audit fix).
+    TimetableVersion.objects.filter(semester=SEM).update(state="draft")
     TimetableVersion.objects.filter(semester=SEM).delete()
 
 

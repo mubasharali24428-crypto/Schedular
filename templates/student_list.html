@@ -91,12 +91,66 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% include "partials/pager.html" %}
         </div>
     </div>
 
     <!-- Pagination info -->
     <div class="mt-4 text-sm text-gray-600">
         Total students: {{ students|length }}
+    </div>
+
+    <!-- 5.8: explicit identity links — request yours, admins decide -->
+    <div class="bg-white rounded-lg shadow-md p-6 mb-8 mt-8">
+        <h2 class="text-xl font-semibold mb-3">Identity links (explicit binding only)</h2>
+        <p class="text-sm text-gray-600 mb-4">Accounts reach a student record only through an
+        approved link or an operator-set ERP id — name matching is gone.</p>
+        {% if my_link %}
+        <p class="text-sm mb-4">Your request for <strong>{{ my_link.student.roll_number }}</strong> is {{ my_link.status }}.</p>
+        {% else %}
+        <form method="post" action="{% url 'ui:student_link_request' %}" class="flex items-end gap-3 flex-wrap mb-4">
+            {% csrf_token %}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="link-student">Your roll number</label>
+                <input id="link-student" class="form-input" name="roll_number" required
+                       placeholder="Your university roll number">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="link-note">Note</label>
+                <input id="link-note" class="form-input" name="note" placeholder="roll number / ERP id proof"
+                       aria-label="Note for the admin reviewing this link request">
+            </div>
+            <button class="btn btn-primary" type="submit">Request link</button>
+        </form>
+        {% endif %}
+        {% if pending_links %}
+        <div class="table-scroll">
+        <table class="table">
+            <thead><tr><th>Account</th><th>Student</th><th>Requested</th><th>Note</th><th>Decide</th></tr></thead>
+            <tbody>{% for link in pending_links %}
+                <tr>
+                    <td>{{ link.user.username }}</td>
+                    <td>{{ link.student.roll_number }} ({{ link.student.name }})</td>
+                    <td class="text-xs">{{ link.requested_at|date:"Y-m-d H:i" }}</td>
+                    <td class="text-xs">{{ link.note }}</td>
+                    <td>
+                    {% if can_decide %}
+                    <div class="flex items-center gap-1">
+                        <form method="post" action="{% url 'ui:student_link_decide' link.pk %}">
+                            {% csrf_token %}<input type="hidden" name="action" value="approve">
+                            <button class="btn btn-primary text-xs" type="submit">Approve</button>
+                        </form>
+                        <form method="post" action="{% url 'ui:student_link_decide' link.pk %}">
+                            {% csrf_token %}<input type="hidden" name="action" value="deny">
+                            <button class="btn btn-outline text-xs" type="submit">Deny</button>
+                        </form>
+                    </div>
+                    {% else %}—{% endif %}
+                    </td>
+                </tr>{% endfor %}</tbody>
+        </table>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

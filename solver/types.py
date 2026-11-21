@@ -28,7 +28,7 @@ CHANGE_REQUEST_STATUSES = ("pending", "approved", "rejected")
 CAPACITY_BUFFER = 0.10
 CAPACITY_BUFFER_PERCENT = 10
 
-_REQUEST_KEYS = ("sessions", "rooms", "change_requests", "warm_starts")
+_REQUEST_KEYS = ("sessions", "rooms", "change_requests", "warm_starts", "fixed_assignments")
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -60,6 +60,55 @@ def _time(value: Any) -> bool:
 def _minutes(hhmm: str) -> int:
     hh, mm = hhmm.split(":")
     return int(hh) * 60 + int(mm)
+
+
+def _string_list(raw, what: str, problems: list) -> list:
+    """A list of non-empty strings (equipment tags, feature codes); absent => []."""
+    value = raw if raw is not None else []
+    if not isinstance(value, (list, tuple)):
+        problems.append(f"{what} must be a list")
+        return []
+    cleaned: list = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            problems.append(f"{what} entries must be non-empty strings")
+            return []
+        cleaned.append(item)
+    return cleaned
+
+
+def _window_minutes(value) -> int | None:
+    """A window bound as HH:MM or minutes-since-midnight (idempotent: the
+    normalized session carries minutes, and it must survive a re-normalize)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if 0 <= value <= 24 * 60 else None
+    return _minutes(value) if _time(value) else None
+
+
+def _slot_windows(raw, what: str, problems: list) -> list:
+    """Availability windows (3.9): [{day 0-6, start, end}]; absent => []."""
+    value = raw if raw is not None else []
+    if not isinstance(value, (list, tuple)):
+        problems.append(f"{what} must be a list")
+        return []
+    cleaned: list = []
+    for window in value:
+        if not isinstance(window, dict):
+            problems.append(f"each {what} entry must be a dict")
+            return []
+        day = _as_int(window.get("day"))
+        start = _window_minutes(window.get("start"))
+        end = _window_minutes(window.get("end"))
+        if day is None or not 0 <= day <= 6 or start is None or end is None:
+            problems.append(f"{what} entry needs day 0-6 and HH:MM start/end, got {window!r}")
+            return []
+        if start >= end:
+            problems.append(f"{what} entry start must be before end")
+            return []
+        cleaned.append({"day": day, "start": start, "end": end})
+    return cleaned
 
 
 def normalize_window(raw: dict) -> dict:
@@ -105,6 +154,7 @@ def normalize_room(raw: dict) -> dict:
     windows = raw.get("windows", [])
     if not isinstance(windows, (list, tuple)):
         problems.append("windows must be a list")
+    features = _string_list(raw.get("features"), "features", problems)
     _fail("Room", problems)
     return {
         "id": raw["id"],
@@ -112,6 +162,8 @@ def normalize_room(raw: dict) -> dict:
         "capacity": capacity,
         "type": room_type,
         "home_dept": raw.get("home_dept"),
+        # P3 (3.7): equipment tags the feature match reads. Absent => [].
+        "features": features,
         "windows": [normalize_window(w) for w in windows],
     }
 
@@ -142,6 +194,9 @@ def normalize_session(raw: dict) -> dict:
     parts = _normalize_parts(raw.get("parts"), duration, problems)
     if is_merged and parts:
         problems.append("a merged session cannot be split (merge is opt-in and atomic)")
+    required_features = _string_list(raw.get("required_features"), "required_features", problems)
+    prefer = _slot_windows(raw.get("prefer"), "prefer", problems)
+    avoid = _slot_windows(raw.get("avoid"), "avoid", problems)
     _fail("Session", problems)
     return {
         "id": raw["id"],
@@ -161,6 +216,11 @@ def normalize_session(raw: dict) -> dict:
         # A2 S5 additive-optional proposal: owning department, driving the soft
         # home-room preference. Absent => no home preference applied.
         "dept": raw.get("dept"),
+        # P3 (3.7): equipment the room must have (hard match). Absent => [].
+        "required_features": required_features,
+        # P3 (3.9): the owning teacher's preferred/avoided windows (soft). Absent => [].
+        "prefer": prefer,
+        "avoid": avoid,
         # A2 S6 additive-optional proposal: Admin/HOD split spec; solver only places it.
         "parts": parts,
     }
@@ -255,6 +315,7 @@ def normalize_request(raw: dict) -> dict:
     rooms = raw.get("rooms", [])
     changes = raw.get("change_requests", [])
     warm_starts = raw.get("warm_starts", [])
+    fixed = raw.get("fixed_assignments", [])
     problems: list[str] = []
     if not isinstance(rooms, (list, tuple)):
         problems.append("rooms must be a list")
@@ -262,12 +323,35 @@ def normalize_request(raw: dict) -> dict:
         problems.append("change_requests must be a list")
     if not isinstance(warm_starts, (list, tuple)):
         problems.append("warm_starts must be a list")
+    if not isinstance(fixed, (list, tuple)):
+        problems.append("fixed_assignments must be a list")
+    _fail("SolverRequest", problems)
+    normalized_fixed = []
+    room_ids = {room.get("id") for room in rooms}
+    for row in fixed:
+        if not isinstance(row, dict):
+            problems.append("each fixed assignment must be a dict")
+            continue
+        day = _as_int(row.get("day"))
+        start, end = _window_minutes(row.get("start")), _window_minutes(row.get("end"))
+        sections = _string_list(row.get("section_ids"), "fixed section_ids", problems)
+        teacher = row.get("teacher_id")
+        if (day is None or not 0 <= day <= 6 or start is None or end is None
+                or not 8 * 60 <= start < end <= 18 * 60 or start % SLOT_MIN or end % SLOT_MIN
+                or row.get("room_id") not in room_ids
+                or (teacher is not None and not isinstance(teacher, str))):
+            problems.append(f"invalid fixed assignment {row!r}")
+            continue
+        normalized_fixed.append({"day": day, "start": start, "end": end,
+                                 "room_id": row["room_id"], "teacher_id": teacher,
+                                 "section_ids": sections})
     _fail("SolverRequest", problems)
     return {
         "sessions": [normalize_session(s) for s in sessions],
         "rooms": [normalize_room(r) for r in rooms],
         "change_requests": [normalize_change_request(c) for c in changes],
         "warm_starts": warm_starts,
+        "fixed_assignments": normalized_fixed,
     }
 
 

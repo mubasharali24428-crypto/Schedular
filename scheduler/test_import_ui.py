@@ -83,3 +83,39 @@ def test_published_guard_is_a_clean_message(client):
     follow = client.post(reverse("ui:import_apply", args=["sessions"]), {"token": _token(body)}, follow=True)
     assert "Import refused" in follow.content.decode() and "published version exists" in follow.content.decode()
     assert not Session.objects.filter(code="IMP-S1").exists()  # refusal: zero writes
+
+
+def test_xlsx_upload_is_converted_and_previewed(client):
+    import io
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["room_id", "erp_id", "capacity", "type", "home_dept", "windows"])
+    ws.append(["IMP-R1", "", 40, "theory", "CSE", "MOCK:freshers Mon 11:00-13:00"])
+    ws.append(["IMP-BAD", "", 0, "theory", "CSE", "MOCK:freshers Mon 11:00-13:00"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    upload = SimpleUploadedFile(
+        "rooms.xlsx", buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": upload}).content.decode()
+    assert "1 ok, 1 rejected" in body and 'name="token"' in body
+
+
+def test_executable_upload_is_refused(client):
+    upload = SimpleUploadedFile("setup.exe", b"MZ\x90\x00", content_type="application/octet-stream")
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": upload}).content.decode()
+    assert "Executable" in body and 'name="token"' not in body
+
+
+def test_preview_diff_counts_new_rows(client):
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": _file(ROOM_CSV)}).content.decode()
+    assert "Dry-run diff: 1 new · 0 update existing" in body
+
+
+def test_preview_diff_counts_updates_for_existing_codes(client):
+    Room.objects.create(code="IMP-R1", capacity=40, type="theory")
+    body = client.post(reverse("ui:import_preview", args=["rooms"]), {"csv": _file(ROOM_CSV)}).content.decode()
+    assert "Dry-run diff: 0 new · 1 update existing" in body
+

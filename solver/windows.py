@@ -21,9 +21,9 @@ def is_mock(window: dict) -> bool:
     return window["applies_to"].strip().lower().startswith(MOCK_PREFIX)
 
 
-def group_of(window: dict) -> str:
-    """Window group with provenance prefixes stripped, for matching."""
-    label = window["applies_to"].strip()
+def _strip_provenance(label: str) -> str:
+    """MOCK:/OFFICIAL: prefix removed, lowercased — group identity for matching."""
+    label = (label or "").strip()
     if label.lower().startswith(MOCK_PREFIX):
         label = label[len(MOCK_PREFIX):]
     if label.lower().startswith(OFFICIAL_PREFIX):
@@ -31,16 +31,28 @@ def group_of(window: dict) -> str:
     return label.strip().lower()
 
 
+def group_of(window: dict) -> str:
+    """Window group with provenance prefixes stripped, for matching."""
+    return _strip_provenance(window["applies_to"])
+
+
 def window_allows(window: dict, day: int, start: int, end: int) -> bool:
     return day in window["days"] and to_minutes(window["start"]) <= start and end <= to_minutes(window["end"])
 
 
 def allows(windows: list, day: int, start: int, end: int, group: str | None = None) -> bool:
-    """Is this slot inside a matching window? Empty window list = no restriction."""
+    """Is this slot inside a matching window? Empty window list = no restriction.
+
+    Matching strips provenance prefixes on BOTH sides: a session stored with the
+    importer-enforced verbatim label ("OFFICIAL:freshers") matches an
+    "OFFICIAL:freshers" (or "MOCK:freshers") window. Comparing the raw session
+    label against the stripped window group (the old behavior) made every
+    imported prefixed session unplaceable.
+    """
     if not windows:
         return True
     for window in windows:
-        if group is not None and group_of(window) != group.strip().lower():
+        if group is not None and group_of(window) != _strip_provenance(group):
             continue
         if window_allows(window, day, start, end):
             return True

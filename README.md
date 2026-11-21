@@ -6,10 +6,12 @@ HTMX UI, Django Ninja API, OR-Tools CP-SAT solver, SQLite pilot stack.
 ## Quickstart (dev)
 
 ```
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + pytest/ruff for the test suite
 python manage.py migrate
 python manage.py seed_mock      # MOCK fixtures only
 python manage.py seed_department --dept all   # MOCK CSE+ECE+MECH pilot data (105 sessions, 18 rooms)
+python manage.py seed_faculty_rooms           # 7 first-floor rooms + 5 labs (MOCK 11:00-17:30)
+python manage.py seed_nust_fall2026 --solve   # realistic 2026-FALL data (306 sessions, CSE+ECE) — see docs/nust_fall2026_dataset.md
 python manage.py runserver 127.0.0.1:8001
 ```
 
@@ -59,10 +61,24 @@ hot-copies the database any more. Runbook and honest RPO/RTO:
 
 ## Tests
 
+Install the test tools with `pip install -r requirements-dev.txt`; the pinned
+resolutions remain in `requirements-lock.txt` (the image installs only that).
+
+Fast gate (~2.5 min, 100 slow solver-matrix tests deselected — this is the
+push/PR gate). `scripts/test_fast.sh` also enforces a 300 s watchdog:
+
 ```
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_bench_harness.py
+scripts/test_fast.sh
+# equivalent: python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q -m "not slow"
+```
+
+Full suite including the slow solver matrices/determinism tests (~8 min, CPU
+bound; nightly CI only):
+
+```
+python -m pytest tests_e2e/ solver/ ai/ scheduler/ export/ -q
 ```
 
 ## AI keys (BYOK)
@@ -70,6 +86,33 @@ python -m pytest tests_e2e/ solver/ ai/ scheduler/ -q --ignore=tests_e2e/test_be
 Any OpenAI-compatible endpoint, Anthropic, or Gemini works: add a key in the
 UI at `/llm-keys/`, pick a default, enable "thinking" for reasoning models.
 Keys are stored per user, masked in the UI, never committed.
+
+Chat at `/assistant/` streams replies over SSE and has a working Stop button;
+partial replies are discarded. All three chat entry points (`/assistant/`, the
+`/llm-keys/` try-it box and the legacy `POST /ai/ai/` `chat_with_ai` action)
+share one limit/cooldown/daily-budget policy (`SCHED_LLM_DAILY_CALLS`, default
+200). The legacy action answers with `Deprecation: true` and a successor link.
+
+## Retention and rehearsal
+
+Archived assistant conversations are kept forever by default. Opt in with
+`SCHED_CONVERSATION_RETENTION_DAYS`, then prune manually or from cron:
+
+```
+python manage.py prune_conversations --days 90            # dry run
+python manage.py prune_conversations --days 90 --confirm  # delete eligible rows
+```
+
+`rehearse_week` exercises the whole publish path without touching the live
+semester: it targets a `rehearsal-*` term, solves one department, publishes,
+reads the snapshot back through `/api/v2`, and writes CSV/ICS evidence. It
+refuses active webhooks unless `--allow-webhooks`, sends no teacher
+notifications unless `--notify`, and archives its snapshot after verification
+unless `--keep-published`.
+
+```
+python manage.py rehearse_week --department CSE --out /tmp/rehearsal
+```
 
 ## Docs
 

@@ -1,0 +1,376 @@
+{% extends 'base.html' %}
+
+{% block title %}Term Editor — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Term Editor</h1>
+  <div class="flex items-center gap-2">
+    <span class="badge badge-mock">MOCK — EDITABLE</span>
+    <a class="btn btn-outline" href="{% url 'ui:term_schedule' %}{% if term %}?term={{ term.code }}{% endif %}">Schedule</a>
+  </div>
+</div>
+
+<div class="card mb-4">
+  {% if terms %}
+  <div class="flex items-center gap-2 mb-4">
+    {% for t in terms %}
+    <a class="btn {% if term and t.pk == term.pk %}btn-primary{% else %}btn-outline{% endif %}"
+       href="{% url 'ui:term_editor_term' t.code %}">{{ t.name }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if can_write %}
+  <h3 class="font-medium mb-2">{% if term %}Edit term{% else %}Create term{% endif %}</h3>
+  <form method="post" action="{% url 'ui:term_edit_save' %}">
+    {% csrf_token %}
+    {% if term %}<input type="hidden" name="pk" value="{{ term.pk }}">{% endif %}
+    <div class="grid grid-cols-3 gap-4 mb-4">
+      {% if not term %}
+      <div>
+        <label class="form-label" for="term-code">Code</label>
+        <input id="term-code" name="code" class="form-input" required placeholder="spring-2027">
+      </div>
+      {% endif %}
+      <div>
+        <label class="form-label" for="term-name">Name</label>
+        <input id="term-name" name="name" class="form-input" required value="{{ term.name|default:'' }}">
+      </div>
+      <div>
+        <label class="form-label" for="term-start">Start date</label>
+        <input id="term-start" name="start_date" type="date" class="form-input" required value="{{ term.start_date|date:'Y-m-d' }}">
+      </div>
+      <div>
+        <label class="form-label" for="term-end">End date</label>
+        <input id="term-end" name="end_date" type="date" class="form-input" required value="{{ term.end_date|date:'Y-m-d' }}">
+      </div>
+      <div>
+        <label class="form-label" for="term-tz">Timezone</label>
+        <input id="term-tz" name="timezone" class="form-input" value="{{ term.timezone|default:'America/Los_Angeles' }}">
+      </div>
+      <div class="col-span-2">
+        <label class="form-label" for="term-notes">Notes</label>
+        <input id="term-notes" name="notes" class="form-input" value="{{ term.notes|default:'' }}">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save term</button>
+  </form>
+  {% else %}
+  <p class="text-gray-600">Sign in with a staff account to edit terms.</p>
+  {% endif %}
+</div>
+
+{% if term %}
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Weekly meetings — {{ term.name }}</h3>
+  <div class="table-scroll">
+  <table class="w-full text-sm mb-4">
+    <thead>
+      <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
+        <th class="py-1">Code</th>
+        <th class="py-1">Session</th>
+        <th class="py-1">Room</th>
+        <th class="py-1">Days</th>
+        <th class="py-1">Time</th>
+        <th class="py-1">Dates</th>
+        {% if can_write %}<th class="py-1"></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in meetings %}
+      <tr class="border-b border-gray-100 dark:border-gray-800">
+        <td class="py-1">{{ m.code }}</td>
+        <td class="py-1">{{ m.session.code }}</td>
+        <td class="py-1">{{ m.room.code|default:"—" }}</td>
+        <td class="py-1">{% for d in m.days %}{{ d }}{% if not forloop.last %},{% endif %}{% endfor %}</td>
+        <td class="py-1">{{ m.start }}–{{ m.end }}</td>
+        <td class="py-1">{{ m.start_date|date:'Y-m-d' }} → {{ m.end_date|date:'Y-m-d'|default:"term end" }}</td>
+        {% if can_write %}
+        <td class="py-1 text-right">
+          <details class="text-left">
+            <summary class="btn btn-outline">Edit</summary>
+            <form method="post" action="{% url 'ui:meeting_update' m.pk %}" class="mt-2">
+              {% csrf_token %}
+              <label class="form-label" for="mtg-{{ m.pk }}-room">Room</label>
+              <input id="mtg-{{ m.pk }}-room" name="room_code" class="form-input" list="te-room-options" value="{{ m.room.code|default:'' }}">
+              <label class="form-label" for="mtg-{{ m.pk }}-start">Start</label>
+              <input id="mtg-{{ m.pk }}-start" name="start" type="time" class="form-input" value="{{ m.start }}" required>
+              <label class="form-label" for="mtg-{{ m.pk }}-end">End</label>
+              <input id="mtg-{{ m.pk }}-end" name="end" type="time" class="form-input" value="{{ m.end }}" required>
+              <label class="form-label" for="mtg-{{ m.pk }}-sd">First date</label>
+              <input id="mtg-{{ m.pk }}-sd" name="start_date" type="date" class="form-input" value="{{ m.start_date|date:'Y-m-d' }}">
+              <label class="form-label" for="mtg-{{ m.pk }}-ed">Last date (blank = term end)</label>
+              <input id="mtg-{{ m.pk }}-ed" name="end_date" type="date" class="form-input" value="{{ m.end_date|date:'Y-m-d' }}">
+              <fieldset class="flex gap-2 my-2"><legend class="sr-only">Days</legend>
+                {% for d, label in day_choices %}<label class="text-sm"><input type="checkbox" name="days" value="{{ d }}"{% if d in m.days %} checked{% endif %}> {{ label }}</label>{% endfor %}
+              </fieldset>
+              <button type="submit" class="btn btn-primary">Save meeting</button>
+            </form>
+          </details>
+          <form method="post" action="{% url 'ui:meeting_delete' m.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline">Delete</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="py-2 text-gray-500">No meetings in this term yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if can_write %}
+  <h4 class="font-medium mb-2">Add meeting</h4>
+  <form method="post" action="{% url 'ui:meeting_add' %}">
+    {% csrf_token %}
+    <input type="hidden" name="term_code" value="{{ term.code }}">
+    <div class="grid grid-cols-4 gap-4 mb-3">
+      <div>
+        <label class="form-label" for="mtg-session">Session</label>
+        <input id="mtg-session" name="session_code" class="form-input" list="mtg-session-options"
+               placeholder="Type a session code or course…" autocomplete="off" required
+               hx-get="{% url 'ui:session_options' %}" hx-trigger="focus once"
+               hx-target="#mtg-session-options" hx-swap="innerHTML">
+        <datalist id="mtg-session-options"></datalist>
+        <p class="settings-hint">Type to filter — the list is searched, not scrolled.</p>
+      </div>
+      <div>
+        <label class="form-label" for="mtg-room">Room</label>
+        {% include "partials/room_picker.html" with id="mtg-room" name="room_code" datalist="te-room-options" placeholder="— none (unassigned) —" %}
+      </div>
+      <div>
+        <label class="form-label" for="mtg-start">Start</label>
+        <input id="mtg-start" name="start" type="time" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label" for="mtg-end">End</label>
+        <input id="mtg-end" name="end" type="time" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label" for="mtg-start-date">First date (blank = term start)</label>
+        <input id="mtg-start-date" name="start_date" type="date" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="mtg-end-date">Last date (blank = term end)</label>
+        <input id="mtg-end-date" name="end_date" type="date" class="form-input">
+      </div>
+    </div>
+    <div class="flex gap-4 mb-3">
+      <label class="text-sm"><input type="checkbox" name="days" value="0"> Mon</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="1"> Tue</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="2"> Wed</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="3"> Thu</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="4"> Fri</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="5"> Sat</label>
+      <label class="text-sm"><input type="checkbox" name="days" value="6"> Sun</label>
+    </div>
+    <button type="submit" class="btn btn-primary">Add meeting</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Exceptions — {{ term.name }}</h3>
+  <div class="table-scroll">
+  <table class="w-full text-sm mb-4">
+    <thead>
+      <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
+        <th class="py-1">Meeting</th>
+        <th class="py-1">Date</th>
+        <th class="py-1">Kind</th>
+        <th class="py-1">New</th>
+        <th class="py-1">Reason</th>
+        {% if can_write %}<th class="py-1"></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in exceptions %}
+      <tr class="border-b border-gray-100 dark:border-gray-800">
+        <td class="py-1">{{ e.meeting.code }}</td>
+        <td class="py-1">{{ e.date|date:'Y-m-d' }}</td>
+        <td class="py-1">{{ e.get_kind_display }}</td>
+        <td class="py-1">
+          {% if e.new_date %}{{ e.new_date|date:'Y-m-d' }} {% endif %}
+          {% if e.new_day is not None %}day {{ e.new_day }} {% endif %}
+          {% if e.new_start %}{{ e.new_start }}–{{ e.new_end }} {% endif %}
+          {% if e.new_room %}{{ e.new_room.code }}{% endif %}
+        </td>
+        <td class="py-1">{{ e.reason|default:"—" }}</td>
+        {% if can_write %}
+        <td class="py-1 text-right">
+          <form method="post" action="{% url 'ui:exception_delete' e.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline">Delete</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="py-2 text-gray-500">No exceptions in this term yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if can_write %}
+  <h4 class="font-medium mb-2">Add exception</h4>
+  <form method="post" action="{% url 'ui:exception_add' %}">
+    {% csrf_token %}
+    <div class="grid grid-cols-4 gap-4 mb-3">
+      <div>
+        <label class="form-label" for="exc-meeting">Meeting</label>
+        <select id="exc-meeting" name="meeting_code" class="form-input" required>
+          {% for m in meetings %}
+          <option value="{{ m.code }}">{{ m.code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="exc-date">Date</label>
+        <input id="exc-date" name="date" type="date" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label" for="exc-kind">Kind</label>
+        <select id="exc-kind" name="kind" class="form-input">
+          <option value="cancelled">Cancelled</option>
+          <option value="moved">Moved</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="exc-new-date">New date (moved)</label>
+        <input id="exc-new-date" name="new_date" type="date" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="exc-new-day">New day (moved)</label>
+        <select id="exc-new-day" name="new_day" class="form-input">
+          <option value="">—</option>
+          <option value="0">Mon</option>
+          <option value="1">Tue</option>
+          <option value="2">Wed</option>
+          <option value="3">Thu</option>
+          <option value="4">Fri</option>
+          <option value="5">Sat</option>
+          <option value="6">Sun</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="exc-new-start">New start (moved)</label>
+        <input id="exc-new-start" name="new_start" type="time" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="exc-new-end">New end (moved)</label>
+        <input id="exc-new-end" name="new_end" type="time" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="exc-new-room">New room (moved)</label>
+        {% include "partials/room_picker.html" with id="exc-new-room" name="new_room_code" datalist="te-room-options" placeholder="— unchanged —" %}
+      </div>
+      <div class="col-span-2">
+        <label class="form-label" for="exc-reason">Reason</label>
+        <input id="exc-reason" name="reason" class="form-input">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Add exception</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3 class="font-medium mb-2">Events &amp; closures — {{ term.name }}</h3>
+  <div class="table-scroll">
+  <table class="w-full text-sm mb-4">
+    <thead>
+      <tr class="text-left text-gray-500 border-b border-gray-200 dark:border-gray-700">
+        <th class="py-1">Code</th>
+        <th class="py-1">Title</th>
+        <th class="py-1">Kind</th>
+        <th class="py-1">Dates</th>
+        <th class="py-1">Location</th>
+        {% if can_write %}<th class="py-1"></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in events %}
+      <tr class="border-b border-gray-100 dark:border-gray-800">
+        <td class="py-1">{{ e.code }}</td>
+        <td class="py-1">{{ e.title }}</td>
+        <td class="py-1">{{ e.get_kind_display }}</td>
+        <td class="py-1">{{ e.start_date|date:'Y-m-d' }} → {{ e.end_date|date:'Y-m-d' }}{% if not e.all_day %} {{ e.start }}–{{ e.end }}{% endif %}</td>
+        <td class="py-1">{{ e.room.code|default:e.location|default:"—" }}</td>
+        {% if can_write %}
+        <td class="py-1 text-right">
+          <form method="post" action="{% url 'ui:event_delete' e.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline">Delete</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="py-2 text-gray-500">No events in this term yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if can_write %}
+  <h4 class="font-medium mb-2">Add event</h4>
+  <form method="post" action="{% url 'ui:event_add' %}">
+    {% csrf_token %}
+    <input type="hidden" name="term_code" value="{{ term.code }}">
+    <div class="grid grid-cols-4 gap-4 mb-3">
+      <div>
+        <label class="form-label" for="evt-title">Title</label>
+        <input id="evt-title" name="title" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label" for="evt-kind">Kind</label>
+        <select id="evt-kind" name="kind" class="form-input">
+          <option value="event">One-time event</option>
+          <option value="closure">Closure</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="evt-start-date">Start date</label>
+        <input id="evt-start-date" name="start_date" type="date" class="form-input" required>
+      </div>
+      <div>
+        <label class="form-label" for="evt-end-date">End date (blank = same day)</label>
+        <input id="evt-end-date" name="end_date" type="date" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="evt-location">Location</label>
+        <input id="evt-location" name="location" class="form-input" placeholder="Main Auditorium">
+      </div>
+      <div>
+        <label class="form-label" for="evt-room">Room (optional)</label>
+        {% include "partials/room_picker.html" with id="evt-room" name="room_code" datalist="te-room-options" placeholder="— none —" %}
+      </div>
+      <div>
+        <label class="form-label" for="evt-start">Start time (optional)</label>
+        <input id="evt-start" name="start" type="time" class="form-input">
+      </div>
+      <div>
+        <label class="form-label" for="evt-end">End time (optional)</label>
+        <input id="evt-end" name="end" type="time" class="form-input">
+      </div>
+      <div class="col-span-2">
+        <label class="form-label" for="evt-reason">Reason</label>
+        <input id="evt-reason" name="reason" class="form-input">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Add event</button>
+  </form>
+  {% endif %}
+</div>
+
+{% include "partials/room_datalist.html" with datalist="te-room-options" %}
+<p class="settings-hint">Room fields are searchable: type a code or a name. A code that does not
+  exist is refused when you save, it is never quietly dropped.</p>
+
+{% endif %}
+{% endblock %}

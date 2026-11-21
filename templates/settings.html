@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block title %}Settings — Scheduler{% endblock %}
+{% block content %}
+<header class="workspace-heading">
+  <div><span class="eyebrow">WORKSPACE</span><h1>Settings</h1></div>
+  <div class="flex gap-2">
+    {% if can_write %}<a class="btn" href="{% url 'ui:assistant' %}">✳ Ask assistant</a>{% endif %}
+    <a class="btn" href="{% url 'ui:notifications' %}">Inbox &amp; notifications</a>
+  </div>
+</header>
+
+<div class="settings-grid">
+  <section class="card" id="profile">
+    <h2 class="section-title">Your profile</h2>
+    <p class="settings-hint">Your name appears on request threads and notifications. Department and role are set by an administrator.</p>
+    <form method="post" action="{% url 'ui:settings_profile' %}">
+      {% csrf_token %}
+      <label class="form-label" for="settings-name">Display name</label>
+      <input class="form-input w-full" id="settings-name" name="name" value="{{ profile_name }}" maxlength="128" required>
+      <label class="form-label mt-4" for="settings-email">Notification email</label>
+      <input class="form-input w-full" id="settings-email" name="email" type="email" value="{{ user.email }}" maxlength="254" autocomplete="email">
+      <p class="settings-hint">Used for publish, request and repair emails. Leave blank to keep in-app notifications only.</p>
+      <dl class="settings-facts">
+        <div><dt>Username</dt><dd>{{ user.username }}</dd></div>
+        <div><dt>Role</dt><dd>{{ current_role|capfirst }}</dd></div>
+        <div><dt>Department</dt><dd>{% if department %}{{ department }}{% else %}<span class="text-gray-500">Not assigned</span>{% endif %}</dd></div>
+      </dl>
+      <div class="settings-actions">
+        <button class="btn btn-primary" type="submit">Save profile</button>
+        <a class="btn" href="{% url 'settings_password' %}">Change password</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="assistant">
+    <h2 class="section-title">AI assistant</h2>
+    {% if can_write %}
+      {% if default_credential %}
+        <p class="settings-line"><span class="badge badge-ok">Connected</span> {{ default_credential.model }}</p>
+        <p class="settings-hint">{{ credential_count }} saved key{{ credential_count|pluralize }} · provider {{ default_credential.provider }}{% if default_credential.base_url %} · custom endpoint{% endif %}</p>
+      {% else %}
+        <p class="settings-line"><span class="badge badge-mock">Not connected</span> Add a provider key to start.</p>
+        <p class="settings-hint">Assistant replies are advisory. Timetable changes still go through Reschedule review.</p>
+      {% endif %}
+      <div class="settings-actions">
+        <a class="btn" href="{% url 'ui:llm_keys' %}">Manage AI keys</a>
+        <a class="btn" href="{% url 'ui:assistant' %}">Open assistant</a>
+      </div>
+      <p class="settings-hint">By default the assistant sees no timetable data. Attach a read-only snapshot per message in the composer.</p>
+    {% else %}
+      <p class="settings-hint">The assistant is available to scheduling administrators and HODs.</p>
+    {% endif %}
+  </section>
+
+  <section class="card" id="notifications">
+    <h2 class="section-title">Notifications</h2>
+    <p class="settings-line">Email: {% if user.email %}{{ user.email }}{% else %}<span class="text-gray-500">not set</span>{% endif %}</p>
+    <p class="settings-hint">Email delivery is {% if smtp_configured %}configured{% else %}not configured on this server — in-app inbox still works{% endif %}. {{ prefs_count }} of {{ event_types }} event types have a saved preference.</p>
+    <div class="settings-actions">
+      <a class="btn" href="{% url 'ui:notifications' %}">Preferences &amp; test email</a>
+      <a class="btn" href="{% url 'ui:inbox' %}">Open inbox</a>
+    </div>
+  </section>
+
+  {% if is_admin %}
+  <section class="card" id="access">
+    <h2 class="section-title">Access &amp; roles</h2>
+    <p class="settings-line">{{ counts.accounts }} account{{ counts.accounts|pluralize }} · {{ counts.student_links }} pending student link{{ counts.student_links|pluralize }}</p>
+    <p class="settings-hint">Roles resolve from Django groups. Only a superuser can change a role, department or active state.</p>
+    <div class="settings-actions">
+      <a class="btn" href="{% url 'ui:settings_people' %}">People &amp; roles</a>
+      <a class="btn" href="{% url 'ui:student_list' %}">Student links</a>
+      {% if user.is_staff %}<a class="btn" href="/admin/">Django admin</a>{% endif %}
+    </div>
+  </section>
+
+  <section class="card" id="integrations">
+    <h2 class="section-title">Integrations</h2>
+    <p class="settings-line">{{ counts.webhooks }} active webhook{{ counts.webhooks|pluralize }} · {{ counts.api_tokens }} API token{{ counts.api_tokens|pluralize }}</p>
+    <p class="settings-hint">Publish webhooks are HMAC-signed and retried from a durable outbox. API tokens are read-scoped and minted here or with <code>manage.py api_token</code>.</p>
+    <div class="settings-actions">
+      <a class="btn" href="{% url 'ui:settings_tokens' %}">API tokens</a>
+      <a class="btn" href="{% url 'ui:settings_feeds' %}">Feed links</a>
+      <a class="btn" href="{% url 'ui:settings_webhooks' %}">Webhooks</a>
+      <a class="btn" href="{% url 'ui:settings_health' %}">System health</a>
+      <a class="btn" href="{% url 'ui:export' %}">Exports &amp; feeds</a>
+      <a class="btn" href="{% url 'ui:import_map_page' %}">Import mapping</a>
+    </div>
+  </section>
+
+  <section class="card" id="workspace">
+    <h2 class="section-title">Workspace</h2>
+    {% if published %}
+      <p class="settings-line">Published {{ published.semester }}/{{ published.department }} · {{ version_counts.published }} published · {{ version_counts.draft }} draft</p>
+    {% else %}
+      <p class="settings-line"><span class="badge badge-mock">No publication</span> {{ version_counts.draft }} draft version{{ version_counts.draft|pluralize }}</p>
+    {% endif %}
+    <p class="settings-hint">Version {{ system.commit }} · database {{ system.database }} · login required {% if system.login_required %}on{% else %}off{% endif %}{% if system.read_only %} · <strong>read-only maintenance mode</strong>{% endif %}</p>
+    <div class="status-list">
+      <div class="status-line"><span>Last verified backup</span><span>{% if backup.last %}{{ backup.last|date:"Y-m-d H:i" }} · {{ backup.age_days }}d ago{% else %}None recorded{% endif %}</span></div>
+      <div class="status-line"><span>Backup integrity</span><span>{{ backup.integrity|default:"—" }}</span></div>
+      <div class="status-line"><span>Off-box copy</span><span>{% if backup.remote_unset %}Not configured{% else %}{{ backup.off_box|default:"—" }}{% endif %}</span></div>
+      <div class="status-line"><span>Audit rows</span><span>{{ counts.audit_rows }} · <a href="{% url 'ui:audit_page' %}">view</a></span></div>
+      <div class="status-line"><span>Assistant retention</span><span>{% if retention.days %}Archived &gt; {{ retention.days }}d · {{ retention.eligible }} eligible{% else %}Keep forever{% endif %}</span></div>
+    </div>
+    {% if backup.stale %}<p class="settings-hint warn-text">The last verified backup is more than 7 days old — run <code>scripts/backup.sh</code>.</p>{% endif %}
+    <p class="settings-hint">Prune archived conversations with <code>manage.py prune_conversations --confirm</code>; active conversations are never deleted.</p>
+    <div class="settings-actions">
+      <a class="btn" href="{% url 'ui:publish_page' %}">Publish</a>
+      <a class="btn" href="/healthz/" target="_blank" rel="noopener">Health JSON</a>
+      <a class="btn" href="/metrics/" target="_blank" rel="noopener">Metrics</a>
+    </div>
+  </section>
+
+  <section class="card" id="flags">
+    <h2 class="section-title">Feature flags</h2>
+    <p class="settings-hint">Deployment-controlled. Set <code>FF_&lt;NAME&gt;</code> or <code>FEATURE_FLAGS</code> to change; values are read-only here.</p>
+    <ul class="flag-list">
+      {% for name, enabled in flags.items %}
+      <li><span>{{ name }}</span>{% if enabled %}<span class="badge badge-ok">On</span>{% else %}<span class="badge">Off</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

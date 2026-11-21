@@ -75,6 +75,7 @@
 - 2026-09-29 (A0 unblock) — Publishing supersedes: `TimetableVersion` is unique on (semester, department, state), so publishing archives the previously published row for that semester/department first. Never delete, always archive.
 - 2026-09-29 (A0 unblock) — UI layer lives in `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3's `views_ui*` prefix), included by `config/urls.py`. The `ui:` namespace is the only URL namespace; export stays behind A5's `export.build()`.
 - 2026-09-30 (A0 unblock) — S11 upgrade work order ratified as `docs/s11_upgrade_spec.md`: seeded generator (A2, `solver/gen.py`), disruption repair chain A2→A1→A3→A5 (`solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → e2e), engine path E0–E4 trigger-gated. Decisions D1–D5 RATIFIED by owner 2026-09-30 (no substitutes in repair MVP / repairs land as a NEW draft version, never mutate published / CP-SAT determinism = 1 worker + fixed seed + tie-break / `ortools>=9.12,<10` floor / spec is the work order). Baseline commit `a33a841` is the rollback point.
+- 2026-10-17 — Dated recurrence is seed-driven first: the Term/RecurringMeeting engine, `seed_fall_2026` command and `/schedule/` page ship now; the create/edit UI is deferred to the UI polish pass, occurrence feeds to export stay backlog. Rationale: the engine + datasets are the unblocking dependency, the edit surface is pure UI.
 - 2026-10-01 (P13 E4, A0 stamp) — **NO-FLIP**: trigger unfired + E3 shows cpsat soft regression and medium 0/100 under cap; heuristic default kept, no golden regen; revisit only on ISSUE-9 trigger (re-run E3 matrix first). Phase 0 exits.
 
 ## TODO
@@ -87,520 +88,567 @@
 - [x] `TODO:` owner ruling on CP-SAT swap vs keep heuristic (ISSUE-9) — **RATIFIED 2026-09-29: keep heuristic for pilot, CP-SAT behind trigger** (per `docs/issue9_cp_sat_recommendation.md`)
 - [x] `TODO:` S11-A seeded generator + disruption fixtures (spec §1) — **DONE 2026-09-30 (`20f4976`, `f2e5b60`, `9415032`)**: generator + disruption mints + matrix; large env-gated
 - [x] `TODO:` S11-B disruption repair flow (spec §2) — **R1–R5 done 2026-09-30/10-01 (`19a34e9`, `11d3af9`, `bfd3116`, `8e7accf`, `1b7d92d`)**; R-chain complete, next P09 (E0)
+- [x] `TODO:` per-department publish (2026-10-23 backlog) — **DONE 2026-10-30**: `publish_version(..., department_scoped=True)` + `scheduler/publish_scope.py` + `semester_lock`; no solver-contract change was needed (the frozen request already carried `fixed_assignments`). 21 tests; the 2026-10-23 entry's risk-7c claim was stale.
 - [ ] `TODO:` S11-E CP-SAT engine path (spec §3) — **trigger-gated**, do not start until the ISSUE-9 trigger fires
 - [x] `TODO:` Phase 5 Batch 4: Deployment & Monitoring — **DONE 2026-10-07**: Added solver performance profiling module (profile_solve, identify_bottlenecks, recommend_constraint_relaxation, run_benchmark_suite), metrics API endpoint (/metrics/ with published/draft versions, proposals, users), DB size estimation endpoint (/metrics/db_size/), health probes extended with metrics, bench_alert.py performance regression script in CI. Tests: 12 solver profiling tests + 5 monitoring metrics tests + 3 secrets scan tests. Full suite green at the time; current counts live in `CHANGELOG.md`.
+- [x] `TODO:` dated recurrence layer + Fall 2026 MOCK datasets — **DONE 2026-10-17**: `scheduler/models_recurrence.py` (Term/TermEvent/RecurringMeeting/MeetingException), pure engine `scheduler/recurrence.py`, `manage.py seed_fall_2026` (main + conflict datasets), read-only `/schedule/` page; 51 new tests. Docs: `docs/term_recurrence.md`. Edit UI deferred to the UI polish pass.
 
 ## Handoff Notes
 
-- 2026-10-02 (UI Phase F, A3 + A0 audit) — overhaul plan complete (A–F).
-  - Bottom nav gains Grid + horizontal scroll (6 links overflowed 360px — caught on screenshot). Bonus audit catch: `test_disruption_history` wiped versions without restore (dev-DB time bomb) → hermetic snapshot/restore guard; DB verified intact after.
-  - Named verify: 23 tests green; 360px grid screenshot (scroll + sticky gutter + bottom nav). Commit above.
-  - UI work ends here until pilot taste validation.
-- 2026-10-02 (UI polish U1–U4, A3 + A0 audit) — pre-pilot UI pass done.
-  - U1: stroke SVG icon set (sidebar/bottom-nav/theme toggle, CSS sun/moon swap, JS emoji gone). U2: global HTMX spinner + double-submit guard + reduced-motion. U3: joined section lists, sticky thead, tabular nums, `•` cleanup (4 templates). U4: all 5 KPIs on dashboard, "Sessions at a glance" honesty fix.
-  - Each chunk screenshot-verified (1280×800) + DOM/route tests green. 4 commits above.
-  - Next: U5+ only on user taste (dark-mode screenshot review, timetable grid view?) or stop here.
-- 2026-10-02 (pre-UI audit, A0) — whole-project audit clean, 3 issues fixed.
-  - Full suite: **651 passed, 2 skipped, 0 failed** (+ bench 2). Found: 2 stale `test_bulk_events` (seed drift — rewrote seed-proof) + 1 rollback-drill sandbox bug (corrupt file kills runserver boot; valid-empty bad-state instead). Secrets scan clean, no TODOs, migrations/check clean, docs pointers resolve, risk log holds nothing new.
-  - Audit-fix commits above. Next: **UI polish phase** (`ui-ux-pro-max` skill — exists on machine, no install).
-- 2026-10-02 (P100 decision, A0) — GA: **DEFERRED**, logged.
-  - Rationale: P95 unsigned, P96 blocked, P99 empty — shipping GA on demo fixtures would be malpractice. System is release-ready (P88 gates green); it waits for a pilot, never the reverse.
-  - Next-quarter plan: (1) human provides department + timings + ERP contact → P95 sign → P96 launch; (2) P97 log → P98 fixes → P99 verdict; (3) then GA re-vote. Research track (RL/GA/ACO) stays in its separate repo per spec §0.
-  - Unblocks: everything P96–P100 except this decision record.
-- 2026-10-02 (P99 done, A0) — review template lands, verdict empty.
-  - Targets set now (change-rate <15%, 0 unexplained conflicts, >50% adoption, publish <60s, 0 incident days) with methods pointing at existing tools; verdict section fills post-launch.
-  - Named verify: doc reviewed; check clean. Commit above.
-  - Next: **P100** (GA decision — deferred without pilot data).
-- 2026-10-02 (P98 gate-check, A0, no code) — feedback triage GATED, correctly.
-  - Zero pilot feedback exists (only demo fixtures); triaging nothing would be fabrication — same precedent as P58. Unblocks when week-1 log has entries.
-  - No verify needed (nothing changed).
-  - Next: **P99** (week-2 review template — no data yet).
-- 2026-10-02 (P97 done, A5 + A0 audit) — monitoring procedure ready, log empty.
-  - 5 daily checks + triage loop + empty log table that starts at P96. Nothing to operate yet — stated, not hidden.
-  - Named verify: doc reviewed (all pointers resolve); check clean. Commit above.
-  - Next: **P98** (feedback triage — no feedback exists; gate-check).
-- 2026-10-02 (P96 gate-check, A0, no code) — pilot launch BLOCKED, correctly.
-  - Needs: a real department's rooms/sessions, official timings, an ERP contact, and a signed P95. None exist — only demo fixtures. Launching against mock data would be theater. Unblocks P96–P100 when the human provides them.
-  - No verify needed (nothing changed). Roadmap marks the block.
-  - Next: **P97** (week-1 monitoring procedure — pilot-gated).
-- 2026-10-02 (P95 done, A0) — go/no-go v2 written, deliberately unsigned.
-  - 5 gates each with evidence requirements; decision log records NO-GO default (no pilot department exists — signing without evidence would be fabrication).
-  - Named verify: doc reviewed; check clean. Commit above.
-  - Next: **P96** (pilot launch — BLOCKED on human: real department).
-- 2026-10-02 (P94 done, A5 + A0 audit) — quickstart lands, **Phase 10 exits.**
-  - `scripts/quickstart.sh` (executable): install → migrate → seed → check → fast smoke; ran end-to-end green (26 passed). GIFs declined (no recorder; P89/P90 PNGs cover it).
-  - Named verify: script run green; bash -n OK. Commit above.
-  - Next: **Phase 11** P95 (go/no-go v2 — unsigned without a pilot).
-- 2026-10-02 (P93 done, A1 + A0 audit) — API docs land.
-  - `docs/api_guide.md`: token auth, published-only endpoints with curl example, versioning pointer. Pins: openapi.json paths + /api/docs 200 (missing setup header fixed post-commit, now green).
-  - Standing note to self: verify BEFORE commit — twice now a red suite got committed (P81, P93). Green first, then commit.
-  - Named verify: new → 2 passed. Commits above.
-  - Next: **P94** (A5 quickstart assets — closes Phase 10).
-- 2026-10-02 (P92 done, A5 + A0 audit) — arch overview lands.
-  - `docs/architecture.md` (new — none existed): lane map, data flow, cross-cutting, all pointers not copies.
-  - Named verify: doc reviewed (every pointer resolves); check clean. Commit above.
-  - Next: **P93** (A1 API docs — Ninja schema + usage guide).
-- 2026-10-02 (P91 done, A0 — own file, logged) — ops runbook v2 lands.
-  - Restructured pilot runbook → install/configure/deploy/operate/upgrade/rollback with pointers (one-source-of-truth); v1 pilot steps preserved via phase-7 tag, referenced not copied.
-  - Named verify: doc reviewed (all pointers resolve); check clean. Commit above.
-  - Next: **P92** (A5 architecture overview refresh).
-- 2026-10-02 (P90 done, A5 + A0 audit) — teacher quickstart lands.
-  - 3 flows (my-timetable, request queue, signed ICS subscription) + 2 real screenshots; rotation noted. Server stopped after capture.
-  - Named verify: PNGs valid; request flow covered by existing e2e (P21). Commit above.
-  - Next: **P91** (A5 ops runbook refresh).
-- 2026-10-02 (P89 done, A5 + A0 audit) — admin guide lands, Phase 10 opens.
-  - 5 real screenshots (headless Chrome, scratch server, dev seed) + per-page workflows; regen steps in the doc. Server stopped after capture.
-  - Named verify: PNGs valid 1280×800; check clean. Commit above.
-  - Next: **P90** (A5 teacher quickstart).
-- 2026-10-02 (P88 done, A0) — **Phase 9 exits.**
-  - `docs/release_checklist_v2.md`: ordered pre-release gates (deploy-check, 4 suites, bench, migration rehearsal, rollback drill, backups, secrets, probes) + deploy/rollback commands + tag process (phase tags on log commits, semver from pilot launch, never move a tag). Tags created: phase-7 → 41b3252, phase-8 → 50f5520, phase-9 → P88 commit.
-  - Named verify: tags resolve to the three phase-exit log commits; check clean. Commit above.
-  - Next: **Phase 10** P89 (admin training guide).
-- 2026-10-02 (P87 done, A5 + A0 audit) — rollback drill lands, catches a real bug.
-  - Publish rollback: re-publishing an archived version restores byte-identical rows (supersede never mutates). Code rollback: rollback.sh on a scratch tree + live scratch server, byte-identical restore.
-  - BUG FOUND (fixed): both scripts probed `/healthz` (no slash) → 301 under APPEND_SLASH; smoke would fail every real deploy. Now trailing-slash URLs. deploy.sh had the same bug.
-  - Named verify: new → 2 passed; bash -n OK. Commit above.
-  - Next: **P88** (A0 release checklist v2 — closes Phase 9).
-- 2026-10-02 (P86 done, A5 + A0 audit) — migration rehearsal lands.
-  - Two drills on scratch copies (live DB untouched): fresh tree migrates from zero + `--check` clean; prod-copy migrates with row parity across all 10 tables. Rehearsal log lives in the test docstring.
-  - Named verify: new → 2 passed. Commit above.
-  - Next: **P87** (A5 rollback drill — publish + code rollback).
-- 2026-10-02 (P85 done, A5 + A0 audit) — security checklist v2 lands.
-  - `pip-audit -r requirements.txt`: no known vulnerabilities. `docs/security_checklist_v2.md`: 13 controls each naming its enforcing test + human-owned opens. Pins: always-on flags + `--deploy` clean under prod env.
-  - Named verify: new → 2 passed. Commit above.
-  - Next: **P86** (A5 migration rehearsal on a prod-like DB copy).
-- 2026-10-02 (P84 done, A5 + A0 audit) — contract harness v2 lands.
-  - Pins repair surface: per-kind event dicts, plan rows (base keys + always-present substitute_teacher; part_index split-only — corrected mid-run), change entries, DisruptionEvent JSON columns.
-  - Named verify: new → 3 passed. Commit above.
-  - Next: **P85** (A5 security checklist v2 + dependency audit).
-- 2026-10-02 (P83 done, A3 + A0 audit) — responsive round 2 lands.
-  - Audit: shell already solid (off-canvas sidebar ≤1023, topbar, bottom nav, 375px type/padding rules). Gap: 13 data tables could overflow 360px → `.table-scroll` wrappers (mechanical, 1 table/file, balanced) + CSS. Touch targets + real devices = pilot human checks.
-  - Named verify: new → 3 passed; check clean. Commit above.
-  - Next: **P84** (A5 contract harness v2 — reschedule + substitute shapes).
-- 2026-10-02 (P82 done, A3+A5 + A0 audit) — a11y pass lands.
-  - Audit: reschedule/request/login/notifications already label-associated; fixed 17 sibling-label inputs (sessions 4, rooms 4, windows 5, sections 3, import 1) with aria-labels + skip-link/target in base + CSS. Keyboard: all actions are real buttons/links; hx-get divs are load-only. Contrast stays a human browser check at pilot (stated).
-  - Named verify: new → 3 passed. Commit above.
-  - Next: **P83** (A3 360px + tablet round 2).
-- 2026-10-02 (P81 done, A5 + A0 audit) — DOM smoke lands, Playwright declined.
-  - 5 pins: page renders, sections hooks, HTMX partials resolve, hx-headers CSRF + hx-post forms (authed — P43 hides write controls from anonymous), publish/export/repair page renders.
-  - A0 sign (logged): Playwright DECLINED — browser download + CI weight + flake surface, no pilot browser matrix; real-browser pass stays a human action.
-  - Named verify: new → 5 passed. Commits above.
-  - Next: **P82** (A3+A5 accessibility pass).
-- 2026-10-02 (P80 done, A5 + A0 audit) — matrix expands without churning G3/P12.
-  - 3 new seeds (99, 1234, 555) × small/medium: heuristic frozen counts (20/100) + zero violations; explicit-opt-in cpsat hard-clean on the same cases (medium cpsat 0/100 under cap = known P11 behavior, scan trivially clean; small genuinely 20/20).
-  - Named verify: new → 12 passed (~72s). Commit above.
-  - Next: **P81** (browser-level e2e — Playwright needs A0 sign, else DOM-smoke fallback).
-- 2026-10-02 (P79 done, A5 + A0 audit) — property invariants land, Phase 9 opens.
-  - 55 fuzz cases (50 small + 5 medium): placed-always-legal (independent scan), conflicts honest (known session + code), shape, byte-determinism incl. conflicts. Seed 128 caught mid-run asserting full placement — corrected to the true invariant (full placement is a gen property, not solver's).
-  - A0 sign (logged): `hypothesis` DECLINED — gen.py mints the space deterministically, stdlib suffices, zero new deps.
-  - Named verify: new → 55 passed (~29s). Commit above.
-  - Next: **P80** (A5 generated-matrix expansion).
-- 2026-10-02 (P78 done, A0) — **Phase 8 exits.**
-  - `docs/capacity_sizing.md`: measured solve scaling (20→0.05s, 100→2.2s, 300→23s, superlinear past 100); rulings (pilot interactive, college publish ~23s tolerable, >300 unmeasured — measure first); DB rows trivial for SQLite. A0 stamp inline.
-  - Named verify: doc reviewed against fresh measurements; check clean. Commit above.
-  - Next: **Phase 9** P79 (property-based solver invariants — needs A0 lib sign for hypothesis, else seeded fuzz fallback).
-- 2026-10-02 (P77 done, A5 + A0 audit) — bench gets teeth + its own CI job.
-  - `bench/baseline.json` committed (6 cases, deterministic placed/conflicts/score verified ×2 runs); new guard test fails on quality drift (wall_s recorded, never asserted — CI runners are noisy). CI: separate `bench` job, artifact per push, 30d retention; main suite `--ignore`s the harness (was double-running).
-  - A0 note (logged): narrowed `.gitignore` `bench/` → the two generated artifacts so the baseline tracks; history/latest stay ignored.
-  - Named verify: bench → 2 passed; ci.yml parses as valid YAML. Commit above.
-  - Next: **P78** (A0 capacity sizing doc — closes Phase 8).
-- 2026-10-02 (P76 gate-check, A0, no cache code) — trigger unfired, nothing built.
-  - Measured 8 heaviest pages in-process: worst p95 = 3.35ms (/publish/) vs 500ms threshold (~150x under). `docs/cache_trigger.md`: ANY-ONE fire conditions + cache_page plan (published exports only, invalidate-on-publish) + explicit non-triggers. Pin tests fail the day a page crosses 500ms = the build signal.
-  - Named verify: new → 2 passed; check clean. Commit above.
-  - Next: **P77** (A5 solver bench CI job).
-- 2026-10-02 (P75 done, A3 + A0 audit) — N+1 audit lands.
-  - One real N+1 found + fixed: `sections_context` ran `.exists()` per unmapped code → single `values_list` set (budget now constant 6 queries). Rest already bulk (teacher_rows ≤3, _versions ≤2, published-counts ≤4) — pinned so regressions fail loudly.
-  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **178 passed + same 2 pre-existing bulk_events failures** (clean-tree red, seed drift, not P75); check clean. Commit above.
-  - Next: **P76** (A1 caching layer — trigger-gated, needs written latency threshold first).
-- 2026-10-02 (P74 done, A1 + A0 audit) — index review lands.
-  - Migration 0012: 5 indexes (section dept+sem, room home_dept, auditlog entity-at DESC, changerequest status, appuser role); prior scans now index seeks, audit ORDER BY loses its TEMP B-TREE. Tests: Meta pins + EXPLAIN name asserts (sqlite-only skips) + row-count behavior.
-  - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **174 passed + 2 pre-existing bulk_events failures** (fail identically on clean tree — dev-DB seed drift, not P74); makemigrations/migrate/check clean. Commit above.
-  - Next: **P75** (A3 N+1 audit via query-count tests).
-- 2026-10-02 (P73 done, A5 + A0 audit) — load test opens Phase 8.
-  - 300 mixed GETs (publish/csv/api/my/healthz) through in-process Client, prod profile, 3-dept fixture (ECE added via ORM). p95 0.7–3.6ms, 0×500s, wall 0.61s. Honest limit: in-process ≠ network/WSGI; durable gate = no 500s.
-  - Named verify (A0 re-ran): new → 2 passed (deterministic ×2); check clean. Commit above.
-  - Next: **P74** (A1 DB index review + query-plan pass).
-- 2026-10-02 (P72 done, A5 + A0 audit) — **Phase 7 exits.**
-  - `docs/dr_runbook.md` (50 lines, targets restated 2026-10-03): RPO 0 for the **deploy path only**, via the pre-deploy `scripts/backup.sh` snapshot (WAL-safe online backup API + `integrity_check`) — not a hot-copy; RTO 15min. Lost-box RPO is **unbounded while `BACKUP_REMOTE` is unset** (the off-box push is optional), and any failure mode with no scheduled `backup.sh` is bounded by the age of the last backup — see `docs/dr_runbook.md` §1, not a single flat "RPO 0". Also 4-scenario table, quarterly drill, escalation-by-role. Measured rollback core 0.0094s (~95,000x under RTO).
-  - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
-  - Next: **Phase 8** P73 (Performance & capacity — check roadmap).
-- 2026-10-02 (P71 done, A5 + A0 audit) — deploy/rollback scripts land.
-  - `scripts/deploy.sh` (72 lines, fail-fast): preflight → ~~hot-copy backup~~ **`scripts/backup.sh` snapshot (fix #59, 2026-10-03): WAL-safe online-backup-API copy + `PRAGMA integrity_check`** → git pull → migrate → collectstatic-if-configured → seed-only-if-empty → smoke probes. `scripts/rollback.sh` (52): backup-current-first → restore latest → smoke. Tests: bash -n + exec-bit + ordered-step presence + rollback core dry-run on tmp copies.
-  - Carried: backups stay on-box (gitignored; off-box = human action); probes assume 127.0.0.1:8001 (P64 port); .env absent → preflight fails fast by design.
-  - Named verify (A0 re-ran): new → 6 passed; bash -n OK; check clean. Commit above.
-  - Next: **P72** (A5 DR runbook with RPO/RTO — closes Phase 7).
-- 2026-10-02 (P70 done, A5 + A0 audit) — secrets guide lands.
-  - `docs/secrets.md` (45 lines): inventory (3 secret vars + blank behavior), .env workflow (gitignored, never commit), systemd EnvironmentFile 0600 single-box rec + vault scale-up, rotation + leak response. Tests cross-check .env.example keys vs doc + scaffold-key confinement.
-  - Carried (not hidden): scaffold key string also in views_ui.py:1005 + test_setup_wizard.py:33 (pre-existing, outside A5 lane); SCHED_WEBHOOK_SECRET missing from .env.example (root-file touch, owner's call).
-  - Named verify (A0 re-ran): new → 6 passed; check clean. Commit above.
-  - Next: **P71** (A5 one-command deploy + rollback scripts, staging drill).
-- 2026-10-02 (P69 done, A1 + A0 exemption+audit) — probes get their orchestrator contract.
-  - ready {status ok|degraded, database ok|down, checks{}} (healthz untouched liveness); broad-except → 503 never 500; degraded = pull-from-rotation documented.
-  - A0 (logged): applied /healthz/+/readyz/ gate exemption (anonymous probes 302'd = healthy pods delisted); updated 2 A5 shape pins + added anonymous-probe smoke test. Live-verified: anon probes 200, /publish/ still 302.
-  - Named verify (A0 re-ran): health 4 + smoke 6 + alignment 14 green; `scheduler/` **169 passed**; e2e **123 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P70** (A5 secrets management guide).
-- 2026-10-02 (P68 done, A5 + A0 audit) — error-reporting decided.
-  - DECISION: log-based now (ADMINS mail + JSON stdout); service trigger-gated (>1 incident/week unreadable from logs). Wiring spec recorded for A1 (formatter + log_scope hook + ADMINS mail); pins test event shape + ADMINS shape + doc-presence. ~~Emitters still unwired~~ — **live since fix #51/#52 (2026-10-03)**: the middleware mints a request id, echoes it as an `X-Request-ID` response header and emits one `scheduler.access` line per request, and `LOGGING` is JSON formatter + rotating file + `mail_admins` + request-id filter. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`; same gap recorded at P67).
-  - Named verify (A0 re-ran): new → 5 passed; check clean. Commit above.
-  - Next: **P69** (A1 health/readiness probes + degraded mode — owns the P64 probe-exemption decision).
-- 2026-10-02 (P67 done, A1 + A0 audit) — log payloads land (build-only).
-  - `scheduler/logfields.py`: request_id ContextVar + log_scope + event() {ts,request_id,actor,ip,action,entity} + as_json. ~~P63 LOGGING untouched (shape-pinned); zero emitters yet~~ — **superseded by fix #51/#52 (2026-10-03)**: LOGGING is now `_build_logging()` in `config/settings.py` (JSON formatter, rotating file handler, `mail_admins`, request-id filter), the middleware hook + `X-Request-ID` response header + one access-log line per request are live, and the emitters are no longer zero. Carried gap: `AuditLog` still has no `request_id` column, so audit rows cannot be joined to log lines by id (deferred — migration sequencing; `docs/error_reporting.md`).
-  - Named verify (A0 re-ran): new → 6 passed; `scheduler/` **165 passed**; check clean. Commit above.
-  - Next: **P68** (A5 error-reporting decision + wiring).
-- 2026-10-02 (P66 done, A5 + A0 audit) — backup drill lands.
-  - Drill on a COPY (live DB read-only; quiesce documented): per-table counts + published/assignments parity across backup→restore; skips on fresh checkout, fails on flushed DB (= re-seed signal, by design). `docs/backups.md`: ~~hot-copy/restore/keep-7~~ — **WAL-safe `scripts/backup.sh` (fix #58, 2026-10-03): online-backup-API copy + `PRAGMA integrity_check` + 7-daily/4-weekly retention + optional off-box `BACKUP_REMOTE` push**; restore via `scripts/rollback.sh` + pg_dump post-trigger-only.
-  - Named verify (A0 re-ran): drill → 1 passed; check clean. Commit above.
-  - Next: **P67** (A1 structured logging).
-- 2026-10-02 (P65 done, A1+A5 + A0 touchup) — postgres trigger doc lands.
-  - `docs/postgres_trigger.md` (52 lines, §7 NO-FLIP pattern): SQLite-stays rationale, 3-condition ANY-ONE trigger each with exact measure, post-trigger-only rehearsal (rollback = SQLite file untouched), explicit NON-triggers. Trigger UNFIRED — no migration work.
-  - A0 touchup (logged): "WAL-mode" phrasing implied current config — corrected to stock SQLite + WAL-available-later.
-  - Named verify: doc self-reviewed vs settings.py DATABASES (byte-match); check clean. Commit above.
-  - Next: **P66** (A5 backups + restore drill).
-- 2026-10-02 (P64 done, A5 + A0 audit+docfix) — staging recipe lands.
-  - `docs/deploy_staging.md` (52 lines): single-box recipe, exact env vars (EXAMPLE values), HSTS opt-out, blank-token/webhook disabled table. Smoke (5 tests): prod-profile serves + gates (healthz/readyz/login/publish-302/api-401).
-  - A0 docfix (logged, zero behavior change): EXEMPT comment claimed health probes never gated — false, anonymous probes 302 under the gate. Comment corrected; P69 owns the orchestrator exemption decision.
-  - Named verify (A0 re-ran): smoke 5 + alignment 14 green; check clean. Commit above.
-  - Next: **P65** (A1+A5 postgres trigger doc first, rehearsal only after trigger).
-- 2026-10-02 (P63 done, A1 + A0 audit) — hardening pass 2 opens Phase 7.
-  - No pilot running → zero pilot findings used (not fabricated): audited via `check --deploy` (1 warning W004 → 0). Fixes: HSTS default 1yr (opt-out 0), SESSION_COOKIE_AGE, UPLOAD_FIELDS cap, CSRF origins from ALLOWED_HOSTS, ADMINS/MANAGERS env, console-INFO LOGGING. All env-overridable, dev identical.
-  - Carried risk: HSTS=1yr prod-default — plain-HTTP hosts must opt out or browsers force HTTPS.
-  - Named verify (A0 re-ran): new → 3 passed; `scheduler/` **159 passed**; `--deploy` clean; check clean. Commit above.
-  - Next: **P64** (A5 staging env + deploy doc).
-- 2026-10-02 (P62 done, A5 audit + A0 repairs) — **Phase 6 exits.**
-  - A5 audit found 4 gaps (import preview, export page, export bytes, P55 contract) as red assertions.
-  - A0 repairs (logged): one-line MOCK notes on import + export pages; provenance note in P55 contract (stamped); export BYTES stay machine-clean BY DESIGN (frozen shapes; CSV comments break parsers) — pinned by test, not weakened.
-  - Named verify (A0 re-ran): audit → 8 passed; e2e **111 passed, 2 skipped**; check clean. Commit above.
-  - Next: **Phase 7** P63 (Deployment & ops — check roadmap).
-- 2026-10-02 (P61 done, A4 + A0 audit) — prompt versioning lands.
-  - `PROMPT_VERSION="v3"` + `prompt_pack(version=)` (unknown → ValueError; text unchanged — baseline stamp, goldens byte-identical). Boundary audit: no raw find_free_slot/query callers in demo path (tests only); cap-at-boundary pinned in-test. Future registry edits must bump version (unenforced, documented).
-  - Named verify (A0 re-ran): new → 7 passed; `ai/` **106 passed**. Commit above.
-  - Next: **P62** (A5 MOCK-label disclaimer audit — closes Phase 6).
-- 2026-10-02 (P60 done, A4 + A0 audit) — caps + eval set land.
-  - `ai/limits.py`: MAX_FREE_SLOTS=50 + cap_free_slots + cap_rows(100) + check_budget(20) — pure, non-mutating. `ai/eval_prompts.py`: 50 static rows (tt-15/pe-10/fs-10/oos-8/amb-7); integrity tests only (no LLM router — documented).
-  - Carried (P61 must enforce): cap lives at the limits boundary, NOT inside find_free_slot — direct-LLM exposure must route through cap_free_slots.
-  - Named verify (A0 re-ran): new → 9 passed; `ai/` **99 passed**. Commit above.
-  - Next: **P61** (A4 prompt versioning + golden demo refresh — must enforce the cap boundary).
-- 2026-10-02 (P59 done, A4 + A0 audit) — assistant tools land.
-  - `ai/tools.py` +3 pure helpers (no ORM/files): query_timetable (AND facets, copies out), explain_placement (deterministic template: room-type + window/label + home-dept; never raises), find_free_slot (grid constants mirrored from solver/grid.py, no import). Registry untouched (bulk-row tools aren't LLM-scalar surface).
-  - Carried: free-slot needs a result cap before LLM exposure (P60 owns it).
-  - Named verify (A0 re-ran): new → 5 passed; `ai/` **90 passed**. Commit `9c9b641`.
-  - Next: **P60** (A4 limits hardening + 50-prompt eval set).
-- 2026-10-02 (P58 gate-check, A0, no code) — confidence calibration NOT built: needs human-marked pilot corrections, none exist (only demo fixtures in ai/samples/). Calibrating against zero data would be fabrication. Restated: build after the pilot produces marked ingest mistakes. No verify needed (nothing changed).
-  - Next: **P59** (A4 assistant tools: query_timetable, explain_placement, find_free_slot).
-- 2026-10-02 (P57 done, A4 + A0 audit) — ingest profiles land.
-  - `ai/profiles.py`: default (=COLUMN_ALIASES, imported) + erp_generic (10-entry starter); resolve() ValueError/None contract; extract_with_profile rewrites headers to canonical then delegates to untouched extract_csv (row logic never forked). P58 needs human-marked corrections before calibration means anything (carried).
-  - Named verify (A0 re-ran): new → 4 passed; `ai/` **85 passed**. Commit above.
-  - Next: **P58** (A4 confidence calibration — needs pilot corrections first; A0 gate-check if none exist).
-- 2026-10-02 (P56 done, A4 + A0 sign+audit) — Excel ingest opens Phase 6.
-  - `extract_xlsx` reads sheet-1 → text grid → untouched `extract_csv` (byte-identical rows/confidence/flags; blank rows skipped so flag line-numbers are grid positions, documented). `extract_file` dispatches .csv/.xlsx, ValueError otherwise. Fixtures built in-test (no binaries).
-  - A0 sign (logged): openpyxl 3.1.5 installed + pinned in requirements.txt (pure-Python, lighter than pandas; no fallback needed).
-  - Named verify (A0 re-ran): new → 5 passed; `ai/` **81 passed**; check clean. Commit above.
-  - Next: **P57** (A4 ERP dump ingest profiles).
-- 2026-10-02 (P55 done, A0) — **Phase 5 exits.**
-  - `docs/integration_contract.md` (37 lines): frozen surfaces (API v1, ICS subscription, webhook, weekly email) + shapes + versioning/deprecation (new major + one-term overlap; additive = no bump) + explicitly-not-contracted list.
-  - Named verify: doc reviewed against api.py/webhooks.py/ics_tokens.py/weekly_email.py (shapes match code); `manage.py check` clean. Commit above.
-  - Next: **Phase 6** P56 (AI lane v2 — check roadmap for the exact session).
-- 2026-10-02 (P54 done, A5 + A0 audit) — weekly export email lands.
-  - `export/weekly_email.py::send_weekly(rows, label, recipients)` (pure, P39 style — zero export/→scheduler imports): one message, CSV+ICS attachments, {sent,label,rows,to}; disabled (no recipients/localhost host/no rows) → sent False; fail-safe False on send error (P53 posture). Operator-run via docstring shell line (no cron).
-  - Named verify (A0 re-ran): new → 5 passed; e2e **103 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P55** (A0 integration contract freeze doc — closes Phase 5).
-- 2026-10-02 (P53 done, A1 + A0 audit) — webhook sender lands (unwired).
-  - `scheduler/webhooks.py`: sign + fire_publish (HMAC sha256, 5s timeout, blank URL → False, blank secret → ValueError, network/non-2xx → False fail-safe). Wiring deferred (P45→P46 precedent); hook: publish_version after audit/notify; caller supplies `total`.
-  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **156 passed, 1 skipped**; check clean. Commit above.
-  - Next: **P54** (A5 weekly export email).
-- 2026-10-02 (P52 done, A1 + A0 audit) — erp sync checker lands.
-  - `erp_sync_check` (same CSV shape as backfill): MISSING/MISMATCH (both values)/ORPHAN + summary; `--confirm` refused (checker never writes); unknown-entity/dup lines rejected, first-wins. Read-only by construction (no AuditLog either).
-  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **151 passed, 1 skipped**; check clean. Commit above.
-  - Next: **P53** (A1 publish webhook, HMAC-signed).
-- 2026-10-02 (P51 done, A1 + A0 wiring+audit) — signed ICS subscriptions land.
-  - `scheduler/ics_tokens.py`: TimestampSigner salt teacher-ics, TTL 365d default, BadSignature/expired/blank → None.
-  - A0 wiring (logged): `export_ics_subscribed` view + `my/ics/<token>/` route + `/my/ics/` gate exemption (calendar apps can't log in; token is the auth). Signing ≠ encryption noted in module docstring.
-  - Named verify (A0 re-ran): tokens → 4 passed; live HTTP probe (temp rows, cleaned): right teacher 1 VEVENT, other 0, tampered 404; `scheduler/` **146 passed**; e2e **98 passed**; check + migrations clean. Commit above.
-  - Next: **P52** (A1 erp_id sync checker).
-- 2026-10-02 (P50 done, A3 + A0 audit) — section timelines land.
-  - Published-only per-section timeline (section_ids match, Mon–Fri grouped/ordered, empty → card, unknown → 404); existing sections grid gains a Published-count column + timeline links (no new list route — URL already owned). Sidebar link already outside can_write.
-  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **142 passed, 1 skipped**; e2e **98 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P51** (A1 per-teacher ICS subscription URL, signed token).
-- 2026-10-02 (P49 done, A1 + A0 wiring+audit) — published-read API opens Phase 5.
-  - `scheduler/api.py`: NinjaAPI v1, HttpBearer vs SCHED_API_TOKEN (fail-closed), GET versions + GET version assignments (published-only via reuse, 404 otherwise).
-  - A0 wiring (logged): installed django-ninja 1.7.1 (was in requirements, missing from env); urls mount `/api/`; `SCHED_API_TOKEN` env (default "" = 401 everything); `/api/` exempted from session gate (token guards it).
-  - Named verify (A0 re-ran): new → 5 passed; live mount 401/200/404 with real payload; `scheduler/` **137 passed**; e2e+solver **231 passed**; check + migrations clean. Commit above.
-  - Next: **P50** (A3 section/student timeline views, published only).
-- 2026-10-02 (P48 done, A5 spec + A0 implement) — **Phase 4 exits.**
-  - A5 wrote `tests_e2e/test_lockout.py` RED-first (4 failed, contract: SCHED_LOCKOUT_ATTEMPTS=5 / SECONDS=900, 429+Retry-After, per-account, reset, expiry).
-  - A0 implemented in security.py (own file): `user_login_failed`/`user_logged_in` signal receivers on a per-username cache counter (sliding window, fail-open); middleware 429s POSTs at/over N. Retry-After = full window (TTL not portable — documented).
-  - Named verify (A0 re-ran): lockout 4 red→green; alignment 14 still green; `scheduler/` **132 passed**; e2e **98 passed, 2 skipped**; check clean. Commit above.
-  - Next: **Phase 5** P49 (ERP start — check roadmap for the exact session).
-- 2026-10-02 (P47 done, A5 + A0 audit) — audit retention lands.
-  - `export/audit_retention.py` (tz-aware cutoff + select_for_delete, in-DB for querysets) + `export/audit_export.py::to_csv` (header + rows, empty → header) + runbook shell one-liner for deletion (no command — A1 dir untouched). Notify rows covered (same table, keyed on `at`).
-  - Named verify (A0 re-ran): new → 4 passed; e2e **94 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P48** (A5 lockout-after-N failed logins — closes Phase 4).
-- 2026-10-02 (P46 done, A3 + A0 audit) — notifications wired.
-  - `/ui/notifications/`: effective toggles display (NOTIFY_ON_* settings, default True) + own-email self-service + test-send (errors as messages, never 500). Call sites (publish/apply/request-create): toggle-on AND EMAIL_HOST-set (localhost = unconfigured, resolves P45 risk) AND non-blank user email; failures audited, primary action never breaks.
-  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **132 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P47** (A5 audit retention job + audit viewer).
-- 2026-10-02 (P45 done, A1 + A0 audit) — notify send-side lands.
-  - `scheduler/notify.py`: publish/request-waiting/repair-applied via send_mail + DEFAULT_FROM_EMAIL, zero try/except (fail-loud), call-time `enabled()` (excl. console/dummy). Send-side only — NOT wired to views (P46 hooks: publish_version, reschedule_apply, request_decide/create).
-  - Carried risk: `enabled()` True on default SMTP-with-no-server → P46 must treat no-SMTP-env as disabled; single-address `to` only.
-  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **127 passed, 1 skipped**; check clean. Commit above.
-  - Next: **P46** (A3 notification preferences page + wire the three calls).
-- 2026-10-02 (P44 done, A3 + A0 audit) — teacher my-timetable lands.
-  - `/ui/my/` GET: identity mirrors P42 order (linked name → username, via import); published snapshot only (drafts never appear); day/start/end/room/course rows; ICS reuses export_ics with `?teacher=` via shared row filter (CSV untouched); no-published card, never 500; sidebar link outside can_write.
-  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **123 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P45** (A1 email notifications v1, SMTP-configurable, locmem tests).
-- 2026-10-02 (P43 done, A3 + A0 audit+unblock) — write controls hidden from teacher/guest.
-  - `can_write` context var (role in WRITE_ROLES) gates all write controls + Reschedule/Import/Publish nav; grids/published/export/role-card stay visible. Middleware 403 stays the boundary (in-code comment). Teacher New-request/Flag links also hidden — zero teacher actions until P44.
-  - A0 unblocks (logged): reschedule_ui e2e pinned anonymous "Preview changes" → admin-login fixture (create/delete + logout restore); stray templates/.DS_Store committed by `git add templates/` → removed.
-  - Named verify (A0 re-ran): new → 3 passed; `scheduler/` **119 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commits above.
-  - Next: **P44** (A3 teacher "my timetable" view, published only + ICS link).
-- 2026-10-02 (P42 done, A1 + A0 audit) — dept-scoped authz predicate lands.
-  - `AppUser.can_view_request` (admin all; hod own-dept, empty-dept fail-closed; teacher own via username OR linked-name match; anonymous False) + `department_of` (None-safe). Request dept derived at read time via teacher→AppUser.name; no model/migration change. P41 non-merge limitation documented, unchanged.
-  - A0 note: diff ~130 over the 100 budget — granted, test floor for 7 behaviors + specified surface, P42 only.
-  - Named verify (A0 re-ran): new → 7 passed; `scheduler/` **116 passed, 1 skipped**; check + migrations clean. Commit above.
-  - Next: **P43** (A3 template-level hiding of write controls for teacher role).
-- 2026-10-02 (P41 done, A1 + A0 audit) — AppUser link lands.
-  - `AppUser.user` OneToOne (nullable, CASCADE) + `department` CharField(64, free-text Section codes, no FK) + migration 0011; `for_user()` get-or-create, None-safe. Zero backfill (existing rows stay null/"").
-  - Carried risk (not hidden): `for_user` matches FK only — pre-P41 same-name seed rows won't auto-merge; P42 decides name-based adoption vs lazy-create.
-  - Named verify (A0 re-ran): new → 5 passed; `scheduler/` **109 passed, 1 skipped**; security e2e 14 passed; check + migrations clean. Commit above.
-  - Next: **P42** (A1 dept-scoped authz).
-- 2026-10-02 (P40 done, A3 + A0 audit+unblock) — setup wizard lands, Phase 4 opens.
-  - `/ui/setup/` (A3): Step 1 secret-posture red/green list (value never shown), Step 2 admin create via UserCreationForm (built-in validators), Step 3 done → login; superuser-exists → GET redirects to login; POST-only; audited.
-  - A0 unblock (logged): wizard sat behind SCHED_REQUIRE_LOGIN on fresh prod DBs (chicken-and-egg) → `SecurityMiddleware` exempts the setup path ONLY while zero superusers exist; view's own guard still refuses post-setup. +2 tests (gate-on fresh 200, gate-on post-setup 302).
-  - Named verify (A0 re-ran): wizard → 6 passed; `scheduler/` **104 passed, 1 skipped**; e2e **90 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P41** (A1 AppUser ↔ auth-user link + department field).
-- 2026-10-02 (P39 done, A5 + A0 audit) — **Phase 3 exits.**
-  - `export/repair_analytics.py::trend(events)` (pure, no ORM): rows (created_at, event_type, affected, substitutes) + summary (repairs, total_affected, total_substitutes, escalated_count; missing changes → 0). Test builds rows via the real apply path. `docs/repair_analytics_report.md`: number meanings + worked reading + regen steps.
-  - Named verify (A0 re-ran): new → 2 passed; full e2e **90 passed, 2 skipped**; check clean. Commit above.
-  - Next: **Phase 4** P40 (A3 first-run setup wizard).
-- 2026-10-02 (P38 done, A1 + A0 audit) — bulk teacher-absent lands.
-  - One preview/apply call accepts N `instructor_absent` singles (solver already loops a list — zero solver touch) and collapses to ONE `teacher_absent_bulk` row with sorted teacher_ids scope; single-teacher path byte-identical (`teacher_absent`). Explicit bulk-dict form NOT accepted (gate rejects loudly — UI sends N singles).
-  - Named verify (A0 re-ran): new → 4 passed; `scheduler/` **98 passed, 1 skipped**; `solver/` **133 passed**; e2e **88 passed, 2 skipped**; check + migrations clean. Commit above.
-  - Next: **P39** (A5 repair analytics — closes Phase 3).
-- 2026-10-02 (P37 done, A2+A3 + A0 audit) — whole-week room closure lands.
-  - Room events accept `days` array (one event + days, not N per-day events); unrepairable blocks get `escalated: true` + guidance reason; scope now `{"room_ids","days"}` uniform; form gains whole-week checkbox (Mon–Fri) passed preview→apply; result partial shows escalated badge (existing class).
-  - A0 note: P34 had shipped red (broke 6 solver asserts, verify ran scheduler/ only) — repaired in P37 with `_solved` helper stamp, no production change. Standing rule restated: solver-touching sessions must run `pytest solver/`.
-  - Named verify (A0 re-ran): `solver/` **133 passed**; `scheduler/` **94 passed, 1 skipped**; e2e **88 passed, 2 skipped**; check + migrations clean. Commit `eafd135`.
-  - Next: **P38** (A1 bulk events: N teachers absent → one preview/apply).
-- 2026-10-01 (P36 done, A3 + A0 audit) — disruption history page lands.
-  - `/ui/disruptions/` GET lists DisruptionEvent for published version (draft fallback). Table: created_at, event_type, scope, affected count, substitute count, created_by. Expand row → full JSON (scope, affected_sessions, substitute_map, created_by). Vanilla JS. Link from Publish page.
-  - Named verify (A0 re-ran): e2e tests → 5 passed; full e2e → **87 passed, 2 skipped**; check clean. Commit above.
-  - Next: **P37** (A2+A3 whole-week room closure escalation).
-- 2026-10-01 (P35 done, A1 + A0 audit) — DisruptionEvent persistence lands.
-  - `DisruptionEvent` model (FK to TimetableVersion, event_type 4 choices, scope/affected_sessions/substitute_map JSON, created_by, created_at, index on version+created_at) + migration 0010.
-  - `apply_reschedule` creates event rows per event kind with substitute_map from plan's assignments.
-  - Named verify (A0 re-ran): new tests → 7 passed, 1 skipped; `scheduler/` → **94 passed, 1 skipped**; check + migrations clean. Commit above.
-  - Next: **P36** (A3 disruption history page — UI to list DisruptionEvent rows per version).
-- 2026-10-01 (P34 done, A2 + A0 audit) — substitute rules in plan_reschedule land.
-  - `plan_reschedule` rows now include `substitute_teacher` (None when teacher unchanged, teacher_id when repair used a substitute). `store_assignments` already reads it; end-to-end wired. Additive, no behavior change.
-  - Named verify (A0 re-ran): new tests → 5 passed; `scheduler/` → **87 passed**; check clean. Commit above.
-  - Next: **P35** (A1 DisruptionEvent persistence + history).
-- 2026-10-01 (P33 done, A1 + A0 audit) — substitute_teacher lands.
-  - `Assignment.substitute_teacher` nullable (CharField 128) + migration 0009; `store_assignments` writes None (P34 wires solver output). Additive, no backfill, no constraint change.
-  - Named verify (A0 re-ran): new tests → 4 passed; `scheduler/` → **82 passed**; check + migrations clean. Commit above.
-  - Next: **P34** (A2 substitute rules in plan_reschedule).
-- 2026-10-01 (P32 done, A0) — **Phase 2 exits.**
-  - `docs/determinism_governance.md` (32 lines): R1–R6 rules (no wall-clock/randomness in solve; CP-SAT workers=1+seed+tie-break; goldens byte-stable; dual-run before flip; global knobs set/restore; bench = regression detector) each naming its enforcing test file. D3 extended to every future engine.
-  - Named verify: docs-reviewed by A0; `manage.py check` clean. Commit above.
-  - Next: **Phase 3** P33 (A1 `Assignment.substitute_teacher` migration — D1 phase 2).
-- 2026-10-01 (P31 done, A5 + A0 audit) — bench harness lands.
-  - `tests_e2e/test_bench_harness.py` (73 lines): one solve() per case (gen small/medium + 4 samples; large env-gated), rows → `bench/bench-latest.json` (overwrite) + `bench/bench-history.jsonl` (append); asserts artifact exists/parses/7 keys; NO thresholds (measure-only). CI: bench step + upload-artifact@v4. `bench/` gitignored.
-  - Named verify (A0 re-ran): bench → 1 passed; full e2e → **82 passed, 2 skipped**; large gate verified separately. Commit above.
-  - Next: **P32** (A0 determinism governance doc — closes Phase 2).
-- 2026-10-01 (P30 done, A1 + A0 audit+unblock) — incremental refresh + picker scoping land.
-  - `solve_and_store(version, department=None)`: scoped refresh replaces only that dept's rows (other depts preserved); default None = whole-DB (byte-identical); D2 guard raises on non-draft.
-  - `published_version(semester, department)` + `_saved_assignments/_published_label(semester, department)`: None-fallback preserves all existing callers; scoped calls return the right dept's published version. Reschedule/export pages keep unscoped fallback (no selection concept — P23b/A3 backlog).
-  - A0 unblock: agent flushed dev DB (destructive, disclosed) → rebuilt clean (3 rooms/sessions = correct seed); stale test `S001`→`S1` fixed (was masked by polluted dev DB).
-  - Named verify (A0 re-ran): `scheduler/` → **78 passed**; e2e → **81 passed, 2 skipped**; check + migrations clean. Commit above.
-  - Next: **P31** (A5 solver bench harness).
-- 2026-10-01 (P29 done, A2 + A0 audit) — split templates land.
-  - `solver/splits.py` (54 lines, pure): `SPLIT_TEMPLATES` data (none/2+1/1+2/1+1+1 hours) + `apply_template` (copy with parts in minutes, sum==duration, day=None; unknown/unsplittable → ContractError) + `templates_for(dept)` (dept ignored today, documented). Solver-side only — admin UI is A3/A1 backlog.
-  - Named verify (A0 re-ran): splits+contract → 13 passed; full `solver/` → **131 passed**; check clean. Commit above.
-  - Next: **P30** (A1 incremental draft refresh + picker scoping — the P23 follow-up).
-- 2026-10-01 (P28 done, A2 + A0 audit) — room-util reporting lands.
-  - `solver/util.py` (52 lines, pure): `utilization(placements, rooms, days=None)` → per-room used/avail/pct (fail-loud ContractError on overlap/unknown room/end≤start; avail = 600 grid-min × windowed days, empty windows = open all week) + `summary()` (rooms_used/empty/mean/min). Reporting-only — NOT a ranking term (P28 measure-first).
-  - Named verify (A0 re-ran): util+scoring → 11 passed; full `solver/` → **125 passed**; check clean. Commit above.
-  - Next: **P29** (A2 split-policy templates).
-- 2026-10-01 (P27 gate-check, A0, no code) — compactness terms NOT built: trigger 3 (real complaints) unfired, no pilot running. Restated: build only after 2 consecutive pilot weeks of soft-cost complaints. No verify needed (nothing changed).
-  - Next: **P28** (room-util reporting, measure-first).
-- 2026-10-01 (P26 done, A1+A2 grant + A0 audit) — versioned weights land.
-  - `TimetableVersion.weights` nullable JSON (None = pinned `{"home_strength": 1.0}`); `solve_and_store` resolves fail-safe (invalid → default, never raises) + set/restore around the single solve; `solve()` signature untouched; migration 0008 applied.
-  - Known limit (carried, not hidden): DB sessions carry no `dept`, so `home_cost` returns 0 on DB solves with ANY strength — mechanism proven on fixtures, effect on real solves waits for dept-flow through the seam (S11 backlog: label session projection via models_dept in assignments_api).
-  - Thread note: set/restore is process-global, safe on today's sync publish path; must become a parameter before async/parallel solves.
-  - Named verify (A0 re-ran): `scheduler/` → **73 passed**; publish/reschedule e2e → **33 passed**; check + migrations clean. Commit above.
-  - Next: **P27–P30** (compactness gated on complaints → room-util → split templates → incremental refresh).
-- 2026-10-01 (P25 done, A2 + A0 audit+touchup) — sharing knob lands.
-  - `solver/soft.py`: `set_home_strength(0.0–4.0)` scales only the mismatch term (0.0 pooled … 1.0 today … 4.0 strong bias, never a block); cpsat inherits via shared `home_cost`; score weights untouched; 5 tests with autouse restore.
-  - A0 touchup (logged): cpsat penalty wraps the scaled term in `int()` — CP-SAT takes integer coefficients and `home_cost` now returns float; verified 1.0 byte-identical, fractional deterministic.
-  - Named verify (A0 re-ran): sharing → 5 passed; sharing+engine → 15 passed; full `solver/` → **121 passed**; check clean. Commit above.
-  - Next: **P26** (A1+A2 runtime weights per version replace the module-global read).
-- 2026-10-01 (P24 done, A2 + A0 audit) — scoped builder lands.
-  - `solver/scope.py::for_department` (30 lines, pure): sessions filtered by section_ids∩dept, rooms unfiltered (shared), CRs teacher-linked (frozen shape has no session id — same link repair._target uses); returns (scoped, dropped_count), no new keys.
-  - `solver/types.py`: normalize accepts empty sessions (scoped-to-zero must solve 0/0, not raise); non-empty path byte-identical; old gate test still raises via rooms-type case.
-  - Tests (4): CSE drops MECH-S1, empty scope solves 0/0, determinism, unscoped identical.
-  - Named verify (A0 re-ran): scope+contract → 11 passed; full `solver/` → **116 passed**; check clean. Commit above.
-  - Next: **P25** (A2 sharing knob on scoped solves).
-- 2026-10-01 (P23 done, A1 + A0 audit+unblock) — multi-dept grids land; one A0 ruling inside.
-  - `scheduler/models_dept.py` (new): `sessions_for` via section_ids→Section.department (no new columns), `rooms_for` via home_dept; `solver_request_from_db(department=None)` scopes sessions only, rooms shared; seed MECH room/session rows; 5 tests.
-  - A0 RULING (1 line): agent seeded MECH *published*, which broke 2 e2e single-published assumptions AND left global-latest pickers silently serving the wrong dept — MECH seeds **draft-only** until P30 scopes `published_version()`/`_saved_assignments`; dual-published deferred to P30.
-  - A0 unblock edits (logged): seed_mock draft-only guard + coexistence test rewritten (single-published asserted); dev DB MECH-published row deleted, seed re-run, state verified (CSE draft+published, MECH draft).
-  - Named verify (A0 re-ran): `scheduler/` → **62 passed**; reschedule_api + s6_export + ui_routes → **28 passed** (both red tests green again); check + migrations clean. Commit `9df001d`.
-  - Next: **P24** (A2 dept-scoped solve builder on the seam) → P30 owns picker scoping + P23b UI filters (backlog).
-- 2026-10-01 (P22 done, A5 + A0 audit) — **Phase 1 exits.**
-  - `docs/data_dictionary.md` (65 lines) + `docs/data_quality_checklist.md` (25 lines): entities, frozen shapes, 3 CSV formats, label semantics, flag convention, guards, reject glossary; 11 pre + 5 post checks. Rule text stays in code (pointers, not copies).
-  - A0 review caught 1 inaccuracy pre-commit: allow_day_move lives on solver-side payloads (repair.py), not the DB row — fixed.
-  - Subagent flagged 3 honest layer-differences (documented, not drift): KNOWN_GROUPS→GROUP_PREFIXES naming history; editor-coerces vs import-rejects unlabeled; imports stricter than solver shape.
-  - Named verify: docs-reviewed by A0 against models_windows/models/solver-windows/views; `manage.py check` clean. Commit above.
-  - Next: **Phase 2** P23 (A1 multi-department grids).
-- 2026-10-01 (P21 done, A3 + A0 audit) — flag→queue ships (and with it the first request-create UI).
-  - Discovery: no request form existed (ChangeRequests born via ORM/admin/seeds only) — P21 adds publish-table Flag links → GET prefill (query params, read-only) → POST-only create (single validation path) → pending queue row + audit → redirect. Reason stored as `session [kind]: comment` in the existing TextField (no model change; P22 documents the convention).
-  - Teacher POST 403s under SCHED_REQUIRE_LOGIN (middleware, same as reschedule) — teacher self-service flagging needs the P42 authz decision, not an A3 hack; placements never edited by flags (zero-edit preserved).
-  - A0 override (1 line): P21 diff 120 lines over budget because the surface (placements card + form + prefill/create views + guards) is the specified floor and the missing create view had to exist before any flag could queue — exception granted, P21 only.
-  - Named verify: new file → 5 passed; A0 re-ran `scheduler/ + ui_routes` → **78 passed** (counts reconciled); check + migrations clean. Commit above.
-  - Next: **P22** (A5 data dictionary + checklist — closes Phase 1).
-- 2026-10-01 (P20 done, A5 + A0 audit) — shadow harness lands.
-  - `export/shadow.py::compare` (53 lines, pure): manual vs solved block-set diff → matched/moved(room_swap/slot_shift/day_move from→to)/missing/extra/conflicts-verbatim/notes; accepts int/name days + both row spellings; split-safe (block lists, never collapsed).
-  - Tests (4) + `docs/shadow_report.md` (run shape + seed-demo: pilot-week 6/6 matched; variant 4/1/1/0 + 1 conflict verbatim).
-  - Named verify: new file → 4 passed (A0 re-ran); agent e2e → **81 passed, 2 skipped**. Commit above.
-  - Next: **P21** (A3 placement feedback) then **P22** (data dictionary closes Phase 1).
-- 2026-10-01 (P19 done, A1 + A0 audit) — erp backfill lands.
-  - `erp_backfill` command (75 lines): `report` default (missing erp_id per room/session, zero writes) + `backfill CSV --confirm` (`entity,code,erp_id`; dup/unknown/blank/bad-entity rejects; AuditLog). No published-guard by design (erp_id is identity-only, never a solve input — stated in help).
-  - Sessions carried no erp_id → additive nullable `Session.erp_id` + migration 0007 (applied); solver shapes untouched (session payload carries no erp_id — verified by grep); frozen contracts unchanged.
-  - Named verify (A0 re-ran): `pytest scheduler/ -q` → **52 passed**; migrations/check clean; 0007 applied. Commit above.
-  - Next: **P20** (A5 shadow-mode report).
-- 2026-10-01 (P18 done, A5 + A0 audit) — rehearsal proves the Phase-1 chain on pilot-shaped data.
-  - `tests_e2e/test_rehearsal_week.py` (85 lines, 1 test run twice green): 8 rooms (2 OFFICIAL: labs) + 15 sessions (merged + lab) → imports → POST publish → CSV/ICS from stored snapshot (row↔Assignment, VEVENT+RRULE, counts==placed). Hermetic: `rehearsal-p18` term + REH- codes; seed published asserted byte-identical after.
-  - Runbook +5 lines: human replay steps with real sheets.
-  - Named verify (A0 re-ran): new file → 1 passed; check clean. Commit above.
-  - Next: **P19** (A1 erp_id backfill + missing-id report).
-- 2026-10-01 (P17 done, A3 + A0 audit) — import page ships.
-  - `/import/` + sidebar link: rooms/sessions upload cards → HTMX multipart preview → `partials/import_result.html` (ok/rejected counts, first-50 REJECTs, teacher count) → plain-POST confirm with one-time cache token (600s, single-use, client never echoes rows) → redirect to rooms/sessions. Preview validates in-process via A1 `validate_row` (zero writes); apply re-validates then `call_command --confirm` on temp file (unlinked); CommandError (published-guard) → clean message; audit on both; GET apply → 405; role gate via SecurityMiddleware idiom.
-  - A0 override (1 line): P17 diff 175 lines over budget because the specified surface (2 cards + report partial + 3 guarded views + token flow) has a ~120-line floor and splitting would land preview-without-apply that no verify could green — exception granted, P17 only.
-  - Named verify: new file → 7 passed; A0 re-ran `scheduler/ + test_ui_routes` → **68 passed**; agent full 4-path suite → **311 passed, 2 skipped**; check + migrations clean. Commit `63256ff`.
-  - Next: **P18** (A5 real dept-week rehearsal via this page).
-- 2026-10-01 (P16 done, A1+A2 + A0 audit) — OFFICIAL drill proves the mechanism; real timings still a human action.
-  - `scheduler/test_official_drill.py` (new): scratch room through the editor's own `windows`/`window_delete` views (RequestFactory) → all OFFICIAL: + per-window audit before→after → full revert. No template/view edits, seed untouched.
-  - `import_sessions.py`: KNOWN_GROUPS tuple → verbatim MOCK:/OFFICIAL: prefix check (import_rooms mirror).
-  - P16b (A2, A0-directed): `solver/windows.py::group_of` strips OFFICIAL: like MOCK: — drill caught that promoting labels would silently unplace bare-group sessions; `is_mock` stays MOCK-only; goldens green (no OFFICIAL: in fixtures).
-  - Named verify (A0 re-ran): `pytest scheduler/ -q` → 40 passed; windows+engine → 17 passed; check + migrations clean. Commit above.
-  - Next: **P17** (A3 import page over P14/P15 contracts).
-- 2026-10-01 (P15 done, A1 + A0 audit) — sessions/sections bulk import lands.
-  - `scheduler/management/commands/import_sessions.py` (100 lines): P14-mirror contract; sections auto-created by code on `--confirm` only (`--semester/--department`, default `import`); teachers stay Session strings (no Teacher model — P41 scope, not built); distinct-teacher count emitted.
-  - `scheduler/test_import_sessions.py` (20 tests): shape, confirm+idempotent, 16-case reject matrix, section-only-on-confirm, guard.
-  - Watch: `KNOWN_GROUPS` allow-list is seed-derived — P16 MUST grow it when OFFICIAL groups arrive (else imports reject new groups).
-  - Named verify (A0 re-ran): `pytest scheduler/ -q` → **37 passed**; check + migrations clean. Commit `9632006`.
-  - Next: **P16** (A1+A3 OFFICIAL timings drill + grow KNOWN_GROUPS).
-- 2026-10-01 (P14 done, A1 + A0 audit) — rooms+windows bulk import lands.
-  - `scheduler/management/commands/import_rooms.py` (99 lines): dry-run default (OK/REJECT per row + reasons), `--confirm` update-or-create + atomic window replace + AuditLog, published-guard (refuses unless `--allow-published`), backup reminder always. Strict header, MOCK:/OFFICIAL: label mandatory (never assumed), grid 08:00–18:00 30-min mirrored from grid.py.
-  - `scheduler/test_import_rooms.py` (17 tests): report shape, confirm+idempotent, reject matrix, guard refusal.
-  - A0 unblock (logged): CI now collects `scheduler/` (`pytest tests_e2e/ solver/ ai/ scheduler/ -q`) — lane test paths must run in CI or they're dead; runbook verify line updated to match.
-  - Named verify (A0 re-ran): new file → 17 passed; full 4-path suite → **280 passed, 2 skipped**; check + migrations clean. Commit `bc5aae5`.
-  - Next: **P15** (A1 bulk CSV sessions/sections/teachers, same dry-run contract).
-- 2026-10-01 (P13 — E4 NO-FLIP, A0 stamp, no code) — Phase 0 exits.
-  - Verdict stamped in `docs/s11_upgrade_spec.md` §7: trigger unfired, E3 regresses → heuristic default kept, no golden regen, engine path stays flag-gated scaffolding.
-  - Named verify (A0 ran): engine + dual-run suites → **20 passed, 1 skipped**; `manage.py check` clean; default engine confirmed `heuristic`.
-  - Next: **Phase 1** P14 (A1 bulk CSV rooms+windows import).
-- 2026-10-01 (P12 — E3 done, A5 + A0 audit) — dual-run matrix, report-only.
-  - `tests_e2e/test_dualrun_matrix.py` (new, 85 lines): heuristic vs explicit-cpsat over 4 samples + small/medium × 3 golden seeds; independent hard scan clean on BOTH engines in all 10 cases; counts/scores recorded never asserted; large env-gated.
-  - `docs/dualrun_e3_report.md` (new): samples H==C placed (7/5/2/35), small 20v20, medium 100v0 (10s cap); cpsat soft ≥ heuristic everywhere (gap term); verdict Zero-hard PASS + **NO-FLIP recommendation** (trigger unfired).
-  - Named verify (A0 re-ran): new file → **10 passed, 1 skipped** (~85s). Commit `14a3475`.
-  - Next: **P13** (A0, E4 — flip decision: NO-FLIP, no golden regen).
-- 2026-10-01 (P11 — E2 done, A2 + A0 audit) — full CP-SAT model, still flag-gated.
-  - `solver/cpsat_engine.py`: hard filters (capacity incl merged +10% via heuristic-verbatim `_need`, room type, windows/group, grid) + atomic splits distinct-days + atomic merges + soft objective (home-dept mirrored, gap term omitted + documented) + `repair.apply_requests` in heuristic order. workers=1 + seed (D3).
-  - Tests +4 with independent `_assert_hard_clean` scan (overlap/capacity/type/windows/grid/splits/codes); medium smoke not gated (seed-7 → 0/100 at 10s cap, pre-existing E1 behavior, recorded).
-  - A0 override (1 line): P11 diff 116 lines over the 100 budget because a half-model split across sessions would land unplaceable scaffolding that no verify could green — exception granted, sessions affected P11 only.
-  - Named verify (A0 re-ran): `pytest solver/ -q` → 111 passed; e2e+ai → 142 passed 1 skipped; full → **253 passed, 1 skipped**; migrations/check clean. Commit `c3e4f82`.
-  - Soft delta vs heuristic: gap term not mirrored (cse-dept sample cpsat 76 vs heuristic 0) — P12 reports it.
-  - Next: **P12** (A5, E3 — dual-run matrix report-only).
-- 2026-10-01 (P10 — E1 done, A2 + A0 audit) — CP-SAT feasibility skeleton, flag-gated, nothing activated by default.
-  - `solver/cpsat_engine.py` (new, 58 lines): overlap-only model (room/teacher/section at-most-one covers, maximize placed); workers=1 + seed 20260930 + id-sorted order (D3); unplaced → `unplaced_session`; shape identical to heuristic.
-  - `solver/engine.py`: cpsat branch lazy-calls feasibility (explicit opt-in only); default heuristic byte-identical.
-  - Named verify (A0 re-ran): `pytest solver/ -q` → 107 passed; full suite → **249 passed, 1 skipped**; `makemigrations --check` clean; `manage.py check` clean. Commit `f58c4eb`.
-  - Next: **P11** (A2, E2 — full CP-SAT model + repair parity, still behind flag).
-- 2026-10-01 (P09 — E0 done, A2 + A0 wiring audit) — engine choke point lands, zero behavior change.
-  - `solver/engine.py` (new, A2): `solve_current(request, engine=None)` — env `SCHED_SOLVER_ENGINE` (default heuristic); unknown → `ContractError`, cpsat → `NotImplementedError` (never silent fallback). `solve()` untouched.
-  - `solver/test_s11_engine.py` (new, 5 tests): default/env/unknown/byte-identical/cpsat-raises.
-  - A0 unblock wiring (logged per CTO_RULES): `scheduler/assignments_api.py::solve_and_store` + `scheduler/views_ui.py::export_csv` now call `solve_current()` — 3 lines, identical behavior.
-  - Named verify (A0 re-ran): `pytest solver/ -q` → 106 passed; full suite → **248 passed, 1 skipped**; `makemigrations --check` clean; `manage.py check` clean. Commits `baccc83`.
-  - Next: **P10** (A2, E1 — cpsat feasibility subset behind flag, nothing activated).
-- 2026-10-01 (P08 — R5 done, A5 + A0 audit) — full repair e2e closes the R-chain.
-  - `tests_e2e/test_reschedule_flow.py` (new, 4 tests): repair→apply→supersede-publish keeps rows byte-identical (D2), change-count matches preview, GET apply → 405, login gate 302 + teacher 403. Adopts R3/R4 suites, no duplication.
-  - `docs/runbook.md` + `docs/ui_checklist.md`: repair operator steps + checklist tick.
-  - Named verify (A0 re-ran): `pytest tests_e2e/test_reschedule_flow.py -q` → 4 passed; `pytest tests_e2e/ -q` → **66 passed, 1 skipped**; `makemigrations --check` clean; `manage.py check` clean. Commit `1b7d92d`.
-  - Next: **P09** (A2, E0 — `solver/engine.py::solve_current()` choke point, trigger-gated).
-- 2026-09-30 (S11 session 8 — R4 done) — the admin-facing repair screen ships.
-  - `templates/reschedule.html` + `partials/reschedule_result.html` + 3 routes + sidebar nav (A3): event form (room/equipment/teacher kinds, day, `allow_day_move` checkbox with guidance) → HTMX preview → partial with the **change-rate KPI** (`N of M blocks changed (P%)`), from→to table with day names + per-change reasons, conflicts list → Apply (plain POST, self-contained hidden fields) → redirect to publish. Page requires a published version (else a "publish first" card). `ContractError`/`RescheduleError`/`ValueError` render as clean messages, never 500s. Audit: `reschedule_preview` + `reschedule_apply` (actor+IP).
-  - **Critical fix found while building R4:** `publish_version` re-solved on publish, which would have **silently dropped the applied repair** (a D2 violation). Now a version that already carries a stored snapshot publishes **as-is** ("stored repaired snapshot kept" in the audit note); unsnapshotted drafts still solve from current data. No schema change.
-  - Scope note: `extra_class` deliberately NOT in the form — applying it would store rows for a session with no DB row behind it (phantom in exports). S11 backlog: create the Session row at apply time, then add the kind.
-  - `tests_e2e/test_reschedule_ui.py` (A0/A3 in A5's area; A5 adopts in R5): 6 route tests — page render, preview KPI partial, unknown-room error, unknown-kind error, apply → draft + redirect, GET apply → 405.
-  - Named verify: `pytest tests_e2e/ -q` → **62 passed, 1 skipped**; full suite → **239 passed, 1 skipped**; `manage.py check` clean; `makemigrations --check` no changes. Commit `8e7accf`.
-  - Next: **R5** (A5) — full repair e2e (repair → apply → publish keeps rows byte-identical), security tests, runbook + ui_checklist updates.
-- 2026-09-30 (S11 session 7 — R3 done) — repair now reaches the database; D2 enforced end-to-end.
-  - `scheduler/reschedule_api.py` (new, A1): `preview(events)` reads the published snapshot and plans without writing; `apply(events)` plans → creates a **NEW draft** `TimetableVersion` (same semester/department) → stores rows; never publishes, never touches published/archived rows. Events sorted by `_event_sort_key` before planning (spec §2.1). `RescheduleError` for "nothing published yet" — A3 catches it in R4. Audit/messages stay in the view layer (request context lives there).
-  - `scheduler/assignments_api.py` (A1): extracted `store_assignments(version, rows)` from `solve_and_store` — identical behavior, now the single snapshot writer for publish AND repair drafts.
-  - `solver/reschedule.py` (A2, small A0-unblock touch): the gate now rejects events targeting an unknown room/teacher (a typo'd target used to silently no-op; now `ContractError`, matching the placement-side discipline) + 2 validation cases. Otherwise unchanged.
-  - `tests_e2e/test_reschedule_api.py` (new — A0/A1 in A5's area per the `test_ui_routes` precedent; A5 adopts in R5): 6 tests — preview no-write, determinism + order-independence, apply creates draft + published byte-identical + never publishes, repeated-apply determinism, `RescheduleError`, malformed events → `ContractError`.
-  - Named verify: `pytest tests_e2e/ solver/ ai/ -q` → **233 passed, 1 skipped**; `makemigrations --check` → no changes. Commit `bfd3116`.
-  - Next: **R4** (A3) — `/reschedule/` page: event form → preview partial (change-rate KPI + from→to table + reasons) → Apply (POST-only, audit) → redirect to publish.
-- 2026-09-30 (S11 session 6 — R2 done) — **all four §2.2 event kinds live in `plan_reschedule`.**
-  - `solver/reschedule.py`: `instructor_absent` (allow_day_move=false → block dropped + `disruption_unrepairable` with "escalate with allow_day_move or cancel" guidance per D1; =true → day-move search across schedulable days, never back onto the absent day) and `extra_class` (place only the new session — existing blocks never move for it; failure → `unplaced_session`; split `parts` rejected loudly in v1). Per-kind shape validation added to the gate (teacher/day/allow_day_move, session dict + frozen-shape + id-collision). `_best_same_day` generalized to `_best(days, …)` shared by all handlers; dispatch loop per kind. Commit `11d3af9`.
-  - `solver/test_s11_reschedule.py`: 13 tests — 6 new (absent w/o day-move → unrepairable + guidance; absent w/ day-move → off-day, untouched-elsewhere, overlap-clean; absent no-op day; extra places only the new session + deterministic; extra-lab-without-lab → `unplaced_session`; per-kind validation matrix incl. id collision + split-parts rejection). One mid-session fix: the overlap scan must index the event's session too (extras aren't in the request by design).
-  - Named verify: `pytest solver/test_s11_reschedule.py -q` → 13 passed; full suite → **227 passed, 1 skipped**.
-  - Next: **R3** (A1) — `scheduler/reschedule_api.py`: `preview`/`apply` against the published snapshot; apply lands as a NEW draft version (D2).
-- 2026-09-30 (S11 session 5 — R1 done) — `plan_reschedule` core lands.
-  - `solver/reschedule.py` (new, A2, pure): validation gate (unknown sessions/rooms, off-grid rows, malformed events → `ContractError`), same-day room-move repair for `room_unavailable`/`equipment_failure` (cheapest legal slot ranked by soft cost then stable order); `(room, day)` pairs closed by ANY event are excluded, so multi-event runs can never park a block into an earlier closure; one change entry per touched block with admin-facing reasons; `stats {changed, total}`. The R2 kinds (`instructor_absent`, `extra_class`) raise `ValueError` — never silently ignored. `solve()` untouched. Commit `19a34e9`.
-  - `solver/test_s11_reschedule.py` (new): 8 tests — gate drift cases, move-only-affected + untouched-identical, lab-without-alternative → `no_alternative_room` + dropped block, empty-room-day noop, equipment≡room mechanics, two-event closure integrity, determinism, R2 boundary. Named verify: `pytest solver/test_s11_reschedule.py -q` → 8 passed; full suite → **222 passed, 1 skipped**.
-  - Next: **R2** (`instructor_absent` incl. `allow_day_move`, `extra_class`, codes/stats), then R3 (A1 `scheduler/reschedule_api.py`).
-- 2026-09-30 (S11 session 4 — G3 done; **workstream A complete**) — generated matrix + env-gated large.
-  - `tests_e2e/test_generated_matrix.py` (new, A5): small/medium × golden seeds (41, 7, 2026) — zero hard violations via an **independent** scan (overlaps, capacity, room type, windows, grid) plus **frozen placement counts** (small 20, medium 100; a moving count is the alarm — re-baseline only with an A0 stamp). Large is env-gated: `SCHED_MATRIX_LARGE=1` → 300/300 placed, clean scan, 22.4s. Commit `9415032`.
-  - Named verify: `pytest tests_e2e/ -q` → **50 passed, 1 skipped** (the skip is the env gate working; gate-on run verified separately).
-  - Workstream A (G1–G3) complete. Next: **R1** — `solver/reschedule.py::plan_reschedule` core (spec §2.3).
-- 2026-09-30 (S11 session 3 — G2 done) — **disruption mints + medium solve smoke.**
-  - `solver/gen.py`: `disruption(seed, request, kind)` — deterministic events for the four §2.2 kinds (`instructor_absent`, `room_unavailable`, `equipment_failure`, `extra_class`); targets drawn from the request itself; `extra_class` self-gated through `normalize_session`; `ValueError` on unknown kind or a missing target class (e.g. no lab room).
-  - `solver/test_s11_gen.py`: +10 tests (determinism ×4, target existence, lab-only equipment, shape gate, error paths) + a medium-instance solve smoke with an **independent** hard-violation scan (overlaps, capacity, room type, windows, grid) — it does not trust the solver's own conflicts list. Commit `f2e5b60`.
-  - Named verify: `pytest solver/test_s11_gen.py solver/ -q` → 24 passed; full suite → **208 passed**.
-  - Next: **G3** (generated matrix in `tests_e2e/`, golden placement counts, large behind an env flag), then R1 (`plan_reschedule` core).
-- 2026-09-30 (S11 kickoff, session 2 — owner ratified D1–D5 + greenlit G1) — **G1 done; 100-session roadmap written.**
-  - `solver/gen.py` + `solver/test_s11_gen.py` (new, A2-owned, pure): seeded deterministic generator (small/medium/large, MOCK-labelled lab windows, opt-in merged subset, contract-gated via `normalize_request`); commit `20f4976`. Named verify: `pytest solver/test_s11_gen.py solver/ -q` → 78 passed; full suite → **198 passed**.
-  - Placement probe (golden seeds): small 20/20, medium 100/100, large 300/300 — **0 conflicts** everywhere; large ≈ 23–30 s per solve (stays behind an env flag in G3). Notable find: the soft home-dept cost parked theory blocks in the only lab room, starving the lab session of its window — fixed **in the generator** (labs now owned by `LABOPS` so no session prefers them); **no solver change**.
-  - `docs/next_100_sessions.md` (new): the owner-requested P01–P100 production program — P01–P13 = the ratified S11 sessions (P01 done now), P14–P100 = 87 sessions across 11 workstreams (pilot onboarding → solver scale → disruption v2 → roles/notifications → ERP/integrations → AI v2 → ops → performance → QA → docs → launch), with exit gates, standing triggers, and the production-grade definition.
-  - Decisions D1–D5 marked **RATIFIED** in `docs/s11_upgrade_spec.md` §0 and the AGENTS.md decision log.
-  - Next: **G2** (`solver/gen.py::disruption()` kinds + medium-instance solve smoke), then G3; R-chain after.
-- 2026-09-30 (A0 unblock, owner-approved S11 kickoff) — **pre-flight blockers resolved + upgrade work order written.** Every touch outside A0's files is logged here per CTO_RULES:
-  - `git init -b main` + `.gitignore` (new) + baseline commit `a33a841` of the green state — the repo had no VCS despite `.github/workflows/ci.yml`; 138 files tracked, `.git` = 796K. This is the rollback point for every coming session.
-  - `python -m pip install "ortools>=9.12,<10"` → **9.15.6755** installed (cp313 arm64 wheel; `from ortools.sat.python import cp_model` verified). Side effect noted: pip moved `protobuf` to 6.33.6 and the unrelated user-level package `fb-idb` now prints a dependency warning — nothing in this project imports protobuf directly.
-  - `requirements.txt` (A1 file, A0 edit to unblock): `ortools>=9.10` → `ortools>=9.12,<10` (py3.13 wheel floor). Commit `740b2e9`.
-  - `docs/s11_upgrade_spec.md` (new; docs/ is A5's area, A0-written): workstreams A (seeded generator `solver/gen.py`, G1–G3), B (disruption repair `solver/reschedule.py` → `scheduler/reschedule_api.py` → `/reschedule/` UI → R5 e2e), E (engine path E0–E4, trigger-gated); decisions D1–D5 provisional; register→resolution map.
-  - `docs/risk_log.md` item 7 added — blocker (a) ortools absent and (b) no VCS CLOSED; design issues (c) placements channel, (d) published immutability, (e) CP-SAT determinism OPEN with policies.
-  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → **184 passed**; `manage.py check` clean; `makemigrations --check` no changes.
-  - Next: owner confirms/amends D1–D5, then **G1** (`solver/gen.py`) starts; R-chain after G1; E-chain only on the ISSUE-9 trigger.
-- 2026-09-29 (S11 session) — the two real code gaps from the 50 closed:
-  - `scheduler/models_assignments.py` (new) + migrations 0003/0004 — `Assignment` rows per placed block under a `TimetableVersion`, unique per (version, session, day, start, room); `Session` gains nullable `required_room_type` + `windows_group` (the solver's S3/S4 proposal fields the seed carried but the DB dropped — the lab session was landing in a theory room inside the wrong window).
-  - Publish now solves once and stores the snapshot (`scheduler/assignments_api.py`, one implementation shared by the publish view and `seed_mock`); every export reads the saved rows, so an archived version exports what was published. CSV keeps a live-solve fallback labelled draft when nothing is published.
-  - `export/formats.py` (new, A5-owned): ICS (RFC 5545, weekly-recurring, floating local time) and print-ready HTML PDF (browser prints to PDF; a binary writer would need an A0 library sign-off). Both accept either row shape (build()'s or the solver's).
-  - `docs/issue9_cp_sat_recommendation.md` (new): options, effort, risk, a written trigger to revisit, and a one-line ruling for the owner.
-  - `docs/ui_checklist.md` verified against the tree and ticked with evidence (was 8 unticked boxes with the go/no-go claiming it ticked).
-  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → 170 passed; `manage.py check` clean; `makemigrations --check` clean.
-- 2026-09-29 — Hardcoded AGENTS.md + CTO_RULES.md memory. Next: scaffold A1 S1 on go.
-- 2026-09-29 (A0 unblock) — reachability repair, after an audit found 50/50 sessions had artifacts but 10 of them were unreachable. A0 wrote outside its own files, which CTO_RULES allows only to unblock; every touch is listed here.
-  - `config/settings.py` (A1) — added contrib apps (admin/auth/sessions/messages/staticfiles), MIDDLEWARE and template context processors. Before this, `scheduler/admin.py` died with `LookupError: No installed app with label 'admin'` and `{% if messages %}` could never render.
-  - `scheduler/models.py` (A1) — imports the sibling model modules; Django only auto-imports `<app>.models`, so `RoomWindow`, `TimetableVersion`, `AppUser` and `AuditLog` had no tables and no migrations. 8 models are now registered.
-  - `scheduler/models_section.py` (A1 pattern, new) + `scheduler/management/commands/seed_mock.py` (A1 pattern, new) — the Section registry and the missing writer for A1's MOCK fixtures. `python manage.py seed_mock` is idempotent.
-  - `config/urls.py` (A1) — was `urlpatterns = []` while ten templates sat unserved. Includes `scheduler.views_ui_urls` and the admin.
-  - `scheduler/views_ui.py` + `scheduler/views_ui_urls.py` (A3 pattern, new) — the missing view/URL layer for every template A3 delivered.
-  - `templates/**` (A3) — nav links for Teachers/Windows/Requests/Publish/Export, KPI values wired to real counts, `hx-get` on the room/teacher grids, `items` passed to the publish table per state, `#queue-grid` renamed to the `#requests-grid` its buttons target, CSRF header on `<body>`, and new `rooms_table`/`teachers_table`/`export_output`/`messages_oob` partials plus the grid wrappers the HTMX `outerHTML` targets need. Two multi-line `{# #}` comments in Django templates broke page rendering (single-line only) — replaced with `{% comment %}`.
-  - `tests_e2e/test_ui_routes.py` (A5 pattern, new) — 20 route/form/action smoke tests, run twice to prove re-runnability.
-  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → 166 passed; `python manage.py check` → no issues; `makemigrations --check` → no changes; 8 scheduler tables exist; every page returns 200 with rows (302 to login on /admin/).
-  - Still open, and deliberately not faked: no model persists solver `assignments[]`, so Export reports 0 rows — that is the A2→A1→A3 wiring, not a UI bug.
-- 2026-09-30 (A0 unblock, owner-requested) — **FaceScope v2 alignment** (`docs/facescope_alignment.md` has the full comparison). Owner asked for FaceScope-parity design/UI/security/effectiveness while keeping the solver moat; A0 wrote across lanes, every touch logged here:
-  - `static/css/base.css` (A3) — replaced with a FaceScope-style token system (light/dark CSS variables, indigo primary, `.card`/`.stat-*`/badge/status language) that also defines **every Tailwind-named utility the templates use** — templates had been emitting `bg-white`/`flex`/`max-w-7xl` with no Tailwind loaded, so the UI was largely unstyled.
-  - `templates/base.html` (A3) — rebuilt as FaceScope's `Layout.tsx` shell: fixed sidebar (nav + MOCK badge + user/role card + dark-mode toggle + POST logout), mobile topbar/hamburger/bottom nav. All `ui:` links, blocks and `messages_oob` preserved.
-  - `templates/login.html` + `templates/requests.html` (A3) — FaceScope LoginPage-style auth card; the queue filter buttons now actually filter (they were inert).
-  - `config/settings.py` (A1) — env-driven `DJANGO_SECRET_KEY`/`DJANGO_DEBUG`/`DJANGO_ALLOWED_HOSTS` (refuses insecure key when DEBUG=0), cookie/header hardening + TLS flags, NIST-style `AUTH_PASSWORD_VALIDATORS` (FaceScope `password_policy.py` port: min 10, no 4-runs, no sequences), `CACHES`, new middleware + `current_role` context processor.
-  - `scheduler/security.py` (new, A0) — `role_of()` (superuser/staff→admin, groups admin/hod, else teacher = the locked Admin/HR-vs-teacher rule), request-scoped audit context (actor+IP), `SecurityMiddleware` login/role gate behind `SCHED_REQUIRE_LOGIN` (default `not DEBUG` — **dev and the 170-test suite unchanged**), login throttle 10/min/IP fail-open (FaceScope `auth` tier), password validators.
-  - `scheduler/health.py` (new) + `config/urls.py` — `/healthz` + `/readyz` (FaceScope health/ready pattern) and `/accounts/login|logout` (Django 5 POST logout).
-  - `scheduler/views_ui.py` (A3) — `audit()` records real actor+IP from the request context (was hardcoded `"admin-ui"`); delete/publish/archive/request-decide now reject GET (`405`) — a GET must never mutate.
-  - `scheduler/models_audit.py` + migration `0006_auditlog_ip_address` (A1) — `ip_address` column; frozen contracts untouched, `AppUser` untouched (roles come from Django groups — no reserved-field rework).
-  - `.env.example`, `.github/workflows/ci.yml` (FaceScope CI parity: check + makemigrations --check + full pytest), `tests_e2e/test_security_alignment.py` (14 tests: health, gate, role matrix, audit actor/IP, GET-safety, throttle, password policy, login render).
-  - Verification: `pytest tests_e2e/ solver/ ai/ -q` → **183 passed** (ran twice, idempotent); `manage.py check` clean; `makemigrations --check` no changes; `DJANGO_DEBUG=0` without key refuses, with key passes.
-  - Backlog stays S11 (see `docs/facescope_alignment.md` §5): template-level hiding of write controls, dept-scoped authz, Redis limiter/JWT when the React grid arrives, audit retention, notifications.
+- 2026-11-21 (recommendations 1.1–1.10 batch, ZCode/GLM executor) — 6 built, 4 verified already-done; one migration (0034), no dependency, no frozen-contract change.
+  - Did: 1.7 lint page (`services.lint_draft` + `GET /publish/<pk>/lint/`, recurrence.build_report over the draft's weekly pattern + rules validation); 1.6 per-user AI tool throttle on the 3 mutating endpoints (fail-open, 429 envelope + Retry-After, inside the role gate); 1.8 raw-ID share placeholder removed — signed expiring `/share/<token>/` is the only link, owner-mint per `/my/ics/`, audited `student_share_mint`; 1.9 `ApiVersionUsage` counter (both API lanes) + student-lane Deprecation/Sunset marking + `api_usage` command; 1.1 wire-level signed-webhook e2e (HMAC verified over received bytes + tamper-negative); 1.10 SolveRun history on the draft grid. 1.2/1.3/1.4/1.5 verified shipped with existing pins.
+  - Verify: fast gate **2231 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 23 new tests in `tests_e2e/test_publish_lint.py`, `tests_e2e/test_publish_signed_webhook.py`, `scheduler/test_phase1_audit.py`, `scheduler/test_phase1_api.py`, `scheduler/test_phase1_publish.py`, `scheduler/test_student_timetable.py`.
+  - Next: owner gates unchanged (push r0, merge to main, tag); Phase 8.1 CP-SAT solution hints remains the queued build item; the recommendations table is empty.
+  - Risk: `conftest.py` now clears the file cache per test (matches per-test DB reset; any future test relying on cross-test cache residue must seed its own state). Run-1 of the gate saw two login-throttle tests fail transiently; two clean full-gate runs since.
+  - Contract drift: none (throttle/counter additive; lint read-only; share-page wording changed by design with the pin updated).
 
+- 2026-11-21 (council backlog complete: F3+F4+F10, ZCode/GLM executor) — additive features; no migration, no dependency, no contract change, engine default untouched.
+  - Did: F3 `services.swap_candidates` + `/my/swaps/candidates/` + per-block buttons + live swap status on My timetable (`4880701`, `6ef28b8`, `8221e57`); F4 `bench_engines.promotion_status` + writer-only `/bench/` page (`5ebb02d`, `e4ac2fc`, `9b237da`); F10 `teacher_daily_cap_min` soft rule default-OFF wired through resolve/form/panel (`44947f4`, `0f19cfc`, `13ef1f6`); RELEASE_RC O1 citation fix (`edf5054`).
+  - Verify: fast gate **2208 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 24 new tests across `tests_e2e/test_swap_marketplace.py`, `tests_e2e/test_bench_promotion.py`, `tests_e2e/test_daily_cap_rule.py`.
+  - Deliberate contract extension: S14's pinned `runtime_weights()` dict gains `teacher_daily_cap_min: 0` — same move as the buffer's addition; goldens byte-identical at default.
+  - Next: the council backlog is DONE (F1>F5>F3>F4>F10 all shipped; F2/F7/F8 deferred, F9/F6 vetoed). Owner gates: push, `APPROVE MERGE r0 → main`, tag `pilot-v0.1-rc1` (retarget the SHA to the newest verified commit). Human P96 gates unchanged.
+  - Contract drift: none.
+  - Risk: swap sweep is O(blocks) per published snapshot — fine at pilot scale; promotion streak needs scheduled `bench_engines` runs to accumulate evidence.
+
+- 2026-11-21 (five-agent council + F1/F5, ZCode/GLM executor) — additive features; no migration, no dependency, no contract change, engine default untouched.
+  - Council: 5 seats (product/UX, feasibility, safety, daily-user, strategy) ranked 10 candidates. Approved order F1>F5>F3>F4>F10; vetoed multi-campus + W31 wiring; deferred copilot/calendar/PWA.
+  - Did: F1 `services.explain_block` + `/drafts/<pk>/explain/` + failed-drop "Why?" link + `draft_move` explicit `to_room` honored first (commits `0ba30a8`, `64b3ff8`, `a588166`); F5 `services.publish_scorecard` + `/publish/<pk>/scorecard/` + Readiness link (`b6fc8c2`, `b1122a7`, `d57c99e`).
+  - Verify: fast gate **2184 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 18 new tests in `tests_e2e/test_draft_explain.py` + `tests_e2e/test_publish_scorecard.py`.
+  - Override (A0): test commits exceed 100 lines as single logical units (12- and 6-test files) — accepted to keep each feature's pins together.
+  - Next: F3 swap marketplace, then F4 promotion dashboard, F10 rule-builder; push/merge/tag still awaiting owner approval.
+  - Contract drift: none.
+  - Risk: explain sweep cost grows with room count (7 days × 20 slots × N rooms `can_place` calls, in-memory only — fine at pilot scale).
+
+- 2026-11-21 (post-signoff reconcile, ZCode/GLM executor) — fast-forward only; no merge to `main`, no migration, no contract change.
+  - Did: fast-forwarded `r0-secure-baseline` `347f3be` → `f9133b6` from the isolated Batch 2/3 clone after proving the uncommitted Batch 2 artifacts here matched the clone (stash backup `pre-reconcile backup before ff to f9133b6`); restored + committed the Batch 3 verify/signoff docs; fixed the last O1 citation in `RELEASE_RC.md`; O3 header-wrap + O4 `?v=3` cache-bust. Commits `5f3bbc0`, `31ef169`.
+  - Verify: standard block all green — check, `makemigrations --check`, `ruff`, `git diff --check`; fast gate **2166 passed / 10 skipped** (matches `BATCH3_DUAL_SIGNOFF.md`); 76 batch-acceptance + 51 UI/term tests; `pilot_dry_run.sh` PASS.
+  - Next: owner decisions — `APPROVE MERGE r0 → main`, push, tag `pilot-v0.1-rc1`; then human P96 gates (department CSVs, lab timings, ERP contact, `BACKUP_REMOTE`, signed P95).
+  - Risk: `main` still 89 commits behind; origin not yet pushed.
+  - Contract drift: none.
+
+- 2026-11-19 (Batch 2 — integration + pilot rehearsal, Cursor executor) — A5 docs + scripts; no merge, no migration.
+  - Did: `MERGE_PLAN.md`, `pilot_dry_run.sh`, `fixtures/pilot_rehearsal/`, `BACKUP_REMOTE.template`, `go_nogo_v2_EVIDENCE.md`, `deploy_staging.md` §7 + `test_pilot_dry_run_script.py`.
+  - Verify: `BATCH2_HANDOFF.md` (standard block + deploy/pilot tests).
+  - Next: **Opus verifies Batch 2** → `BATCH2_VERIFY_OPUS.md`; then Batch 3 (Sonnet).
+  - Risk: `BACKUP_REMOTE` and pilot CSVs human-only; merge not executed.
+  - Contract drift: none.
+
+- 2026-11-19 (Batch 1 of `docs/prompts/MASTER_PRODUCTION_FINISH_3BATCH.md`, Opus executor) — cross-lane, A0-ordered; no migration, dependency or contract change.
+  - Did: `/metrics/html/` (writer-only), `/share/<token>/` sessionless student timetable on the widget token, in-place meeting edit in the term editor, `/export/csv/excel-safe/` companion. Commits 56c1342, fb54790, c78351f, 49b3b01 + docs.
+  - Verify: fast gate + `manage.py check`, migration drift, `ruff check .`, `git diff --check` — outputs in `docs/prompts/batch_runs/BATCH1_HANDOFF.md`.
+  - Next: Cursor verifies Batch 1 (`BATCH1_VERIFY_CURSOR.md`); Batch 2 only after all PASS.
+  - Risk: `/share/` is a new unauthenticated surface; the TimestampSigner token carries the roll number in readable form (same as `/widget/`). Contract drift: none.
+
+- 2026-11-04 (W31 Scheduler planning experiment — Harness-driven) — cross-lane,
+  solver-only, additive; no migration, no timetable-contract or engine-default change.
+  - Did: added `solver/allocation_types.py` (pure-dict neutral request: tasks of any
+    duration, resources with capacity/availability, capability tags, dependency DAGs,
+    deadlines/priorities) and `solver/allocation.py` (interval CP-SAT, 1 worker + fixed seed).
+    Frozen Session/Room/ChangeRequest and Solver.solve() untouched; `optimize=False` stops
+    at the first complete assignment; a timeout returns status unknown with no assignments.
+    Work is committed as three small commits (`f23aec6`, `bf17bd0`, `3e52aa3`) so review can
+    land one module at a time; the earlier single `77d895e` was split after the Harness PR
+    review asked for it. `solver/test_allocation.py` is the A2 lane's file — flagged
+    to the owner in the Harness PR.
+  - Verify: `python3 -m pytest solver/ -q` → 202 passed (previous tip 183 + the 19 new);
+    `python3 -m ruff check solver` → clean. Named lanes' goldens untouched by construction.
+  - Next: the A2 owner should decide whether allocation_types/allocation.py stay in this
+    repo (the Harness ADR cites them by path, no vendoring — this repo has no LICENSE file).
+  - Risk: additive new contract; nothing reads it inside this project yet, so drift risk is
+    contained to the new module itself. A0 stamp still required to freeze the shape.
+  - Contract drift: none. Timetable contract, goldens, engine default and export bytes untouched.
+
+- 2026-10-30 (later; per-department publish — the parked owner decision) — cross-lane; no
+  migration, no solver-contract change, goldens untouched.
+  - **The parked blocker was stale.** The 2026-10-23 entry says this "needs the other
+    departments' placements as fixed busy slots — a solver-contract change (risk 7c)". The
+    frozen request has carried `fixed_assignments` all along (the `_REQUEST_KEYS` tuple in
+    `solver/types.py`; the state constructor in `solver/solver.py` seeds the busy maps from it;
+    `solver/cpsat_engine.py` checks `fixed_state.can_place`; `scheduler/assignments_api.py` already
+    injects a draft's untouched rows). What was missing was the publish path — every publish
+    solved the WHOLE DB into one department's version.
+  - `publish_version(..., department_scoped=True)`: targets = what this department owns
+    (`publish_scope.owns` — a merged session belongs to the lexicographically first of its
+    departments, so exactly one snapshot contains it); reservations = the sibling published
+    versions' rows for sessions they own, projected into the frozen fixed shape. `D2` holds:
+    the scoped publish writes only its own version's rows.
+  - `validate_draft(version, cross_rows=...)` sweeps the neighbours too, so a repaired draft
+    landing on a live room/time is refused; `semester_lock` (new, in `scheduler/dblocks.py`) is taken
+    before `term_lock` — a split publish READS snapshots other split publishes replace.
+  - `/publish/` keeps whole-term `Publish` as the default and adds `Publish dept only`
+    (own idempotency key; a shared key would replay the first publish instead of the second).
+  - Evidence: `scheduler/test_publish_scope.py` (6), `scheduler/test_department_publish.py` (9,
+    incl. the negative control: the naive split double-books ONE shared room, the scoped publish
+    does not), `scheduler/test_department_publish_ui.py` (3), +1 lock test, +2 in
+    `scheduler/test_incremental_refresh.py`.
+  - Also corrected: "P30 scoped refresh is likely blind" — the injection existed, was simply
+    untested; now pinned.
+  - Named verify: fast gate **2,120 passed, 10 skipped, 100 deselected in 225.39s, exit 0**;
+    `ruff check .`, `manage.py check`, migration drift, `git diff --check` clean.
+  - **On the runner** (push + `full_suite=true` dispatch, the first with this feature): run
+    41176360075 went RED on `tests_e2e/test_docs_pins.py` — 1 failed / 2,207 passed (SQLite) and
+    1 failed / 2,204 passed (Postgres); every other test including the slow matrix passed. Cause
+    was prose, not code: the CHANGELOG cited a tuple and a method in the `path::name` form the pin
+    reserves for functions, plus two bare filenames. The gate had passed only because it ran
+    *before* that prose was written. Fixed in a93a732; re-dispatch **41178705331 is GREEN** —
+    SQLite 2,208 passed / 20 skipped in 24m36s, Postgres 2,205 passed / 23 skipped in 28m54s, so
+    `semester_lock`'s Postgres branch (the vendor test asserts it returns True inside a
+    transaction) executed for real.
+  - Next: the remaining owner decisions are unchanged — a sessionless public student page, an
+    HTML `/metrics/` surface, provenance inside export bytes (P62 needs an A0 sign), the L-3
+    Excel-safe companion download. Per-department publish is CLOSED.
+  - Contract drift: none. Frozen contracts, `solver/`, `export/` bytes and the engine default
+    untouched.
+
+- 2026-10-30 (owner-requested gap closure; verified the project's claims instead of trusting
+  them) — cross-lane; the first migration since 0032, no solver or contract change.
+  - **The 100 `slow` tests had never run in CI.** `${{ ... 'schedule' && '' || '-m "not slow"' }}`
+    always took the fallback (`''` is falsy), so every event deselected them, nightly included;
+    five test files' comments claimed otherwise. They pass locally (99 passed, 1 skipped,
+    321 s). Workflow is now one fast step + one full step per job, gated on
+    `schedule || inputs.full_suite == true`; `schedule` only checks out `main`, so proving a
+    branch takes `gh workflow run CI --ref r0-secure-baseline -f full_suite=true`
+    (`docs/runbook.md`). Five pins in `tests_e2e/test_ci_workflow.py`.
+  - **Feed-link revocation closed** (last open security-audit item): `scheduler/models_feed.py`
+    + migration `0033`, sha256-only, enforced inside `teacher_from` / `room_from` / `feed_for`;
+    `/settings/feeds/` and a control beside the `/rooms/` link, audited `feed_revoked`.
+    `scheduler/test_feed_revocation.py` (9) + `tests_e2e/test_feed_revocation_ui.py` (9).
+  - The P62 machine-clean pin now derives from `export/*.py` (it never covered `enhanced.py`,
+    the H-1 module). Room pickers on `/exams/` + `/schedule/edit/` are searchable datalists
+    (`partials/room_picker.html` + one `room_datalist.html` per page). `scripts/test_fast.sh`,
+    `scripts/quickstart.sh`, `scripts/deploy.sh` resolve an interpreter (`SCHED_PYTHON` override) instead of
+    assuming `python` — `scripts/sched_python.sh`. The first version trusted a bare `python`
+    unprobed and CI run `41085644142` refuted it on the spot: ubuntu ships `/bin/python` with no
+    packages, so the push run failed on exactly the interpreter the resolver was meant to skip.
+    Every candidate is probed now; the runner's case is pinned in `test_python_resolution.py`.
+  - `/audit/` chain cost was MEASURED at 40 ms/6,672 rows and deliberately left uncached (a
+    count+pk keyed cache would hide an in-place edit of an old row). Docs corrected: the
+    "poor cost" filing, the CHANGELOG gap for all 22 commits since 2026-10-26, and the stale
+    "push trigger does not work" note below.
+  - Named verify: fast gate through the real entrypoint
+    (`SCHED_PYTHON=/Users/user/1/bin/python scripts/test_fast.sh`)
+    **2,098 passed, 10 skipped, 100 deselected in 194.88s, exit 0**; a second full run reported
+    **2,094 passed, 14 skipped** — the four `test_backup_script` cases skip when no permissive
+    `sqlite3` build can be compiled, so that count moves with the environment (pre-existing, not
+    caused here). Slow suite 99 passed / 1 skipped separately. `manage.py check`, migration
+    drift, `ruff check .`, `git diff --check` clean. Commits `f89fa11`, 23eecd8, 81f0955,
+    a577e96, ffcb516 plus the docs commit — pushed and proven on a runner since: push run
+    `41088058513` green, then `gh workflow run CI --ref r0-secure-baseline -f full_suite=true`
+    → run `41089537598` green with the full step (SQLite 20m10s, Postgres 27m54s, bench
+    1m10s) — the first run in the project's history to execute the `slow` matrix in CI.
+  - Next: the remaining owner decisions are unchanged apart from the closed revocation item —
+    a sessionless public student page, an HTML `/metrics/` surface, provenance inside export
+    bytes (P62 needs an A0 sign), per-department publish (needs the fixed-busy-slot proof).
+  - Contract drift: none. Frozen contracts, `solver/`, `export/` bytes and the engine default
+    untouched.
+
+- 2026-10-27 (owner-requested UI polish + motion; frontend-design skill) — frontend/CSS only;
+  no markup contract, model, migration or dependency change.
+  - Motion layer appended to `static/css/ui-polish.css`: timing/elevation tokens, a staggered
+    page entrance, button lift/press, pointer-only card hover elevation, a growing sidebar
+    active rail, message slides, command-palette spring, SVG chart bars that draw in, heat bars,
+    an `htmx-added` fragment fade, a drag-over pulse, thin scrollbars and a print reset that
+    forces full opacity. One `prefers-reduced-motion` block sets every duration to ~0.
+  - Finish: a serif display face (Iowan/Palatino/Georgia, no webfont fetch) for the brand and
+    page titles, a faint indigo canvas wash painted as a body background, tabular figures, and
+    dashboard cards as flex columns with footered quick actions so the empty "today" card reads
+    deliberately. Stylesheet cache keys bumped to `?v=2`.
+  - Verified in Chrome: reduced-motion computed duration 1e-06s with opacity 1, chart bars report
+    `animationName=bar-grow`, body wash present, light/dark/mobile/palette screenshots reviewed;
+    accessibility + DOM-smoke + assistant suites pass.
+  - Named verify: fast gate **2,051 passed, 14 skipped, 100 deselected in 182.84s**; ruff /
+    `manage.py check` / migration drift / `git diff --check` clean.
+
+- 2026-10-27 (owner-reported "cannot generate a schedule to print") — cross-lane; no model,
+  migration or solver-contract change.
+  - `parse_day_range()` reads "from monday to wednesday" / "mon-wed" (normalised order) and a
+    range question now runs `range_schedule()`: per-room, per-day free ranges (merged windows
+    minus placed blocks) for the days asked. Availability detection now runs before the solve
+    verb, so "generate a schedule of available rooms" is an availability answer, not a 29 s
+    dry run.
+  - New print view `/assistant/availability/print/?from=0&to=2` (writer-only, default Mon-Fri):
+    a print-ready sheet of room / type / seats / one column per day, a Print button, and the
+    published-vs-visible caveat. The chat's stat chart links to it ("Open printable schedule").
+    Chat and sheet share `range_schedule()`, so the link cannot disagree with its target.
+  - Prompt rule: when facts carry `print_url`, quote that relative path exactly — never add a
+    domain (the first live run produced `https://example.com/...`) — and never say the
+    assistant cannot generate schedules.
+  - Live: the owner's question now answers "90 rooms free Mon/Tue/Wed, 2248.5 room-hours" with
+    the correct relative link; the sheet renders 90 rows with seats and per-day free ranges.
+  - Named verify: new **16 passed** across bridge (12) and assistant wiring (4); fast gate
+    **2,051 passed, 14 skipped, 100 deselected in 186.27s**; ruff / `manage.py check` /
+    migration drift / `git diff --check` clean.
+
+- 2026-10-27 (owner-reported day-level "no access" answer) — cross-lane; no model, migration
+  or solver-contract change.
+  - A question naming a weekday but no clock time ("which slots are available on the
+    Wednesdays and in which rooms") matched no engine topic, and the model still refused
+    despite the digest. Two fixes: `parse_day()` accepts plural weekdays and a day+slot-word
+    question now runs **day-level availability** (free ranges per room = merged windows minus
+    placed blocks, rooms with free time, free room-hours, that day's block count, free-time
+    patterns with room counts), and ADVISORY_RULES now states the digest *is* the access —
+    never reply that the assistant lacks access, name the missing field instead.
+  - Overlapping windows (freshers/seniors rows) are merged before subtracting blocks, so the
+    same room is not reported twice; the stat chart carries rooms-free, room-hours and
+    published blocks, keeping a sparse snapshot visible.
+  - Live: the owner's exact question now answers with 53 rooms free 08:00-18:00, 34 free
+    11:00-17:30, 3 free 11:00-14:00 on Wednesday, plus the "published snapshot holds only 19
+    placed blocks for 448 sessions" caveat; chart stats 90/90 rooms, 760 room-hours, 0 blocks.
+  - Named verify: new **27 passed** (engine bridge) + assistant wiring **5**; fast gate
+    **2,044 passed, 14 skipped, 100 deselected in 183.74s**; ruff / `manage.py check` /
+    migration drift / `git diff --check` clean.
+
+- 2026-10-27 (owner-reported "assistant has no access to rooms/teachers") — cross-lane; no
+  model, migration or solver-contract change.
+  - Root cause: the chat prompt carried only an optional snapshot, so any inventory question was
+    answered with "I don't have access". `engine_bridge.data_digest(user)` now attaches a bounded
+    (12,000-char), department-scoped catalogue on **every** turn: counts, room code/name/type/
+    capacity/home dept, teacher names, course code/title/teacher, the published label **with its
+    placement count**, and the newest draft's count/date when it is newer. ADVISORY_RULES says to
+    answer from the digest and never invent rows.
+  - New `availability` engine topic: a weekday + clock time (12h or 24h; duration parsed, 60 min
+    assumed when absent) computes free rooms (assignment overlap + room windows, solver's
+    Mon-Fri 08:00-18:00 fallback) and free teachers, plus course-keyword matches with their placed
+    slot. The stat chart shows rooms/teachers free **and the published placements** so a sparse
+    snapshot is visible even if the model omits the caveat; the summary and facts carry the same.
+  - Live on the dev DB (published `2026-ODD/CSE` holds 19 blocks for 448 sessions): the owner's
+    "python on Wednesday 11:00" question now answers with 90/90 rooms and 73/73 teachers free
+    **and** "19 of 448 sessions placed", and "no stored course matches python"; "who teaches
+    databases" lists the teacher/sessions from the digest; "how many rooms and teachers" answers
+    90/73. No timetable write occurs on any of these paths.
+  - Named verify: new **29 passed** (bridge 24 + assistant wiring 5); fast gate **2,041 passed,
+    14 skipped, 100 deselected in 181.60s**; ruff, `manage.py check`, migration drift and
+    `git diff --check` clean.
+
+- 2026-10-27 (owner-supplied OpenRouter key; engine-backed assistant answers) — cross-lane; no
+  model, migration or solver-contract change.
+  - `scheduler/engine_bridge.py`: question → real engine call → deterministic summary + `ai.visuals`
+    chart. Topics: utilisation, capacity, clashes, week grid and a **dry-run solve**
+    (`solve_current(solver_request_from_db(scope))`, department-scoped for HODs; the pending queue is
+    not applied). It performs no writes — the prompt carries `saved=false`, and apply/publish stays in
+    Reschedule/Publish.
+  - `chat_service` accepts an `engine=` result: its facts enter the turn as a read-only ENGINE RESULT
+    and ADVISORY_RULES now says to quote them (and that no write path exists). `save_assistant_exchange`
+    persists the artefact as a `tool`/`engine` message so the chart survives reloads; the stream pushes
+    the same spec as a `visual` SSE event before `done`. `_visual_spec` delegates to the bridge, so the
+    toolbar, downloads and chat share one implementation.
+  - Live on the dev DB (448 sessions): utilisation answer 0.01 s, dry run 28.8 s → 446 sessions placed,
+    2 unplaced, score 2102; the model quoted those numbers and the chart rendered in-thread; versions
+    1,022-assignment snapshot unchanged (9 versions / 1,022 rows before and after). BYOK credential is
+    OpenRouter `openai/gpt-4o-mini` encrypted under `SCHED_CREDENTIAL_KEY`; no key value is in the repo.
+  - Named verify: new **19 passed** (bridge 15 + assistant wiring 4); fast gate **2,031 passed,
+    14 skipped, 100 deselected in 184.37s**; ruff / `manage.py check` / migration drift / diff clean.
+- 2026-10-26 (live run of the university dataset → two role holes closed) — cross-lane; no
+  model or migration change. Committed as `d5ec4a8` (dataset) + `ccc1b5c` (gates) and pushed
+  to `r0-secure-baseline`; CI run `40447268533` green on all three jobs (SQLite, Postgres,
+  bench) on the pushed head — dispatched by hand, as ever, because the push trigger is still
+  evaluated from `main`'s copy of the workflow.
+  - Ran the project end to end on a throwaway DB (`/tmp/e2e_nust.py`, `/tmp/e2e_roles.py`,
+    `/tmp/e2e_write_matrix.py`, all scripts throwaway, nothing touching the dev DB):
+    seed 43 rooms / 306 sessions / 27 sections / 24 teachers → real importers (0 rejected)
+    → publish **305 of 306 placed**, 1 conflict, ~13 s → `/api/v2` paged read-back 305/305
+    → CSV 16,542 B / ICS 305 events / print PDF 30,304 B / enhanced 16,665 B + 77,622 B →
+    independent overlap scan 0 room/teacher/section double-bookings → 20 pages all 200
+    (dashboard 227 KB, `/grid/` 180 KB).
+  - **H-4:** the write *role* lived only in `SecurityMiddleware`, which is inert when
+    `SCHED_REQUIRE_LOGIN` is off. Live, a teacher `POST /publish/<draft>/` got **204** and the
+    snapshot moved. Fixed by `@require_write_role(refusal="html")` on the ten timetable writes
+    (GET/HEAD/OPTIONS pass through so the pinned 405-on-GET contracts still hold), refusal
+    audited as `authz_denied`.
+  - **H-5:** four add forms (`/rooms/`, `/sections/`, `/windows/`, `/sessions/`), four
+    `*_delete` views and `/schedule/edit/term/save/` never consulted `role_of` — they used
+    `_can_write(request)` to decide whether to *render* a Delete button, which refuses nothing.
+    A teacher created a room/section/window/session, deleted one of each, and renamed + re-dated
+    a Term (moving every dated occurrence). All nine view-gated; writer round-trip re-proved.
+  - **The pin was part of the bug:** the guard-scan test held a hand-written view list and
+    counted any `_can_write` in the body as a guard. It now derives the list from the URLconf,
+    accepts only a refusal that precedes the first write, and every allow-list entry
+    (`inbox`, `setup_wizard`, `settings_person_create/update`) must name a behavioural test
+    that exists. `tests_e2e/test_writer_role_at_the_view.py` is 25 tests (19 routes × 403,
+    writer positive control, audited refusal, row-count invariants, the scan).
+  - Dataset fix found by publishing, not reading: labs were sized for a whole 45-student
+    section against 30-seat labs → 36 sessions unplaceable. `LAB_BATCH_SIZE = 30`, labs seat
+    36/50, `capacity_needed()` buffers only merged rows, and
+    `test_every_session_has_a_room_that_can_actually_hold_it` pins the invariant.
+    `docs/nust_fall2026_dataset.md` and `fixtures/nust_fall2026/*.csv` regenerated.
+  - Three tests had to be re-signed in (they pinned validation behind a gate that did not
+    exist): `scheduler/test_official_drill.py::_post` carries a superuser, and
+    `test_window_form_rejects_an_impossible_range` / `test_a_session_cannot_be_created_with_no_sections`
+    use the module's `signed_in_admin`.
+  - Verify: fast gate **1,939 passed, 14 skipped, 100 deselected**; `manage.py check`,
+    migration drift and `ruff check .` clean. `git diff --check` flags the regenerated fixture
+    CSVs' CRLF — that is `csv.writer`'s line ending and the committed files already use it.
+  - Next: owner decisions unchanged (room-token revocation list, a truly public tokenised
+    student page, `/metrics/` HTML surface); pilot inputs still human-gated.
+  - Risk: the nine new refusals are a behaviour change for any caller that was writing with a
+    teacher role in dev posture — that write was never intended to work.
+  - Contract drift: none. Solver, engine choice, frozen contracts, `export/` bytes untouched.
+
+- 2026-10-26 (push + CI, security + UI/UX) — `8a72dc3` (security), `a2926f9` (UI/UX),
+  `c626ce0` (schedule pin) pushed to `r0-secure-baseline`; CI run `40372080077` green on all
+  three jobs (SQLite, Postgres, bench) on the pushed head. Every M/L finding from
+  `docs/superpowers/specs/2026-10-26-security-audit-findings.md` is closed; the UI walk is in
+  `spark-output/check/scheduler-design-review-2026-10-26.md`.
+  - **The push trigger still does not fire** (it is evaluated from `main`'s copy of the
+    workflow). The green result came from `gh workflow run CI --ref r0-secure-baseline`, as
+    before — do not read it as proof that a branch push triggers CI.
+  - Next: owner decisions on the room-token revocation list and a truly public (tokenised)
+    student page; the human-gated pilot inputs are unchanged.
+
+- 2026-10-26 (security remediation) — cross-lane; no model or migration change. Uncommitted at
+  hand-off (no push): the fixes are written, tested and green, not published.
+  - Fixed H-1 (stored XSS in the enhanced export + session-code format rule at every write),
+    H-2 (seven services took only a pk — a CSE HOD could publish/archive/delete a MECH row;
+    `_require_dept_scope` now answers 404), H-3 (`preview`/`apply` planned against whichever
+    department published last, and the repair form named that foreign term), M-2 (webhook POSTs
+    followed redirects after URL validation), L-4 (`ALLOW_PRIVATE_LLM_BASE_URL` was honoured at
+    save time only, so an opted-in local model failed on first use), L-1 (`/skills/<teacher>/`
+    read another department's qualifications), L-7 (`ui:request_create` missing from the
+    middleware allow-list — teachers could not file a request in production).
+  - Full write-up, evidence and the **open** items: `docs/superpowers/specs/2026-10-26-security-audit-findings.md`.
+    Notably **M-3** (a GET on `/export/csv/` re-solves the whole DB when nothing is published)
+    was gated on a write role and **reverted**: `test_live_draft_fallback_only_solves_own_sessions`
+    pins the department-scoped teacher path on purpose, so who may solve is an owner decision.
+  - Verify: fast gate **1,886 passed, 14 skipped, 100 deselected in 169.10s**; check / migration
+    drift / ruff / `git diff --check` clean. Two widget tests were time-of-day flaky (passed
+    only before 09:00 Monday) and now freeze the clock.
+  - Cloud scan: **not run** — `qodersec scan` needs `QODER_SDK_ACCESS_TOKEN`, absent here. Local
+    L2/L3 reviews found nothing beyond the manual pass; no clean-cloud claim.
+  - Follow-up (same day): every filed medium/low was closed — M-1 (room tokens writer-only),
+    M-3 (draft solve is a writer tool; scoping pins re-pointed at a department HOD), M-4
+    (`/schedule/` occurrences paged), M-5 (`/audit/` admin-only + a verification ceiling),
+    L-3 (spreadsheet formula prefixes neutralised in the enhanced CSV), L-5 (seeders refuse a
+    live DB), L-8 (`prune_tool_usage`), L-9 (curated failure text), L-10 (honest share copy),
+    L-6 (documented `SCHED_TRUSTED_PROXIES` requirement).
+  - UI/UX walk (10 categories, all `ui:` routes probed as an admin): searchable session
+    pickers (110 KB -> 63 KB on the term editor, 68 KB -> 30 KB on exams), `hx-confirm` on the
+    four row deletes, audit link admin-only, disruption history scoped + paged,
+    `/sessions/partial/` paged, `/shadow/` engine imports deferred. Report:
+    `spark-output/check/scheduler-design-review-2026-10-26.md`.
+  - Final verify for both passes: fast gate **1,913 passed, 14 skipped, 100 deselected in
+    172.36s**; check / drift / ruff / diff clean. Still uncommitted — no push.
+  - Next: commit/push when the owner asks; remaining owner decisions are the room-token
+    revocation list and a truly public (tokenised) student page.
+
+- 2026-10-26 (push + CI) — no code change. The four sessions (`7665001`, `1b7714f`, `a0521be`,
+  `9b0446b`) are pushed to `r0-secure-baseline`; CI run `40330058419` green on all three jobs
+  (SQLite, Postgres, bench) on the pushed head.
+  - **The push trigger does not work and never did.** ~~`b308290` added `r0-secure-baseline` to
+    `on.push.branches`, but GitHub evaluates a push trigger from the **default branch's copy**
+    of the workflow, and `main` still has `branches: [main, master]`. Proof: the push fired no
+    run; the green result came from `gh workflow run CI --ref r0-secure-baseline`. So every
+    "green CI on branch push" claim before today was a hand dispatch, not a trigger.~~
+    **CORRECTED 2026-10-30:** the claim is false. `gh run list --branch r0-secure-baseline` shows
+    five `event=push` runs on 2026-10-27 (e.g. `40574273792`), all green on SQLite, Postgres and
+    bench — GitHub reads `on.push.branches` from the pushed commit, not from `main`. A branch
+    push does trigger CI. What the 2026-10-27 commits did **not** prove is the slow matrix:
+    that gate was broken for every event until 2026-10-30 (see the latest handoff entry).
+  - Options (owner decision): (a) merge the workflow change to `main` so pushes auto-trigger —
+    that lands 25+ branch commits on main, not just the yaml; (b) keep dispatching by hand
+    (what actually happens today); (c) a `pull_request` from the branch, which the existing
+    `on.pull_request` already supports with no other change.
+
+
+- 2026-10-26 (follow-up 3: accessibility/wrong-data polish) — cross-lane; no model or migration change.
+  - Did: week-grid labs say "lab" in text and in the aria-label (was colour-only); student page
+    "Total Hours" now shows real scheduled minutes instead of a course count; availability stopped
+    printing `0 · Monday`; the requests queue re-applies its filter after an HTMX swap; the
+    llm-keys table gained `.table-scroll` + caption + `th scope`.
+  - Verify: fast gate **1,870 passed, 14 skipped, 100 deselected in 171.37s**; check / migration
+    drift / ruff / `git diff --check` clean. Two defects were caught by the suite itself
+    (`divmod` is not a Django filter; a CHANGELOG citation must resolve) and fixed.
+  - Next: only owner-decision items remain from the audit (an HTML `/metrics/` surface, provenance
+    inside exported files as an A0 contract change, `/audit/` chain-verify cost) plus the
+    human-gated pilot/deployment inputs.
+  - Risk: none new.
+  - Contract drift: none.
+
+
+- 2026-10-26 (follow-up 2: live pickers + honest provenance badges) — cross-lane; no model or migration change.
+  - Did: `list_filter_options()` feeds semester/department dropdowns from `TimetableVersion` +
+    `Term` + `Section` + `Room` (they were frozen at 2024/2025 while the term is `fall-2026`, and a
+    stale value filtered nothing because the views treat it as a free label); `/windows/` gained
+    per-row OFFICIAL/MOCK badges and a counted header instead of a permanent "MOCK — EDITABLE";
+    `GET /settings/profile/` keeps its pinned 405 but renders a real page.
+  - Verify: targeted **36 passed**; fast gate **1,870 passed, 14 skipped, 100 deselected in 169.51s**;
+    check / migration drift / ruff / `git diff --check` clean.
+  - Next: the remaining filed items are owner decisions (an HTML `/metrics/` surface; whether to
+    spend an A0 contract change on provenance inside export files). Minor polish list unchanged.
+  - Risk: none new. A redirect attempt was reverted because `test_get_cannot_mutate_profile` pins
+    the 405 — the pin was correct.
+  - Contract drift: none.
+
+
+- 2026-10-26 (follow-up: pagination + export provenance) — cross-lane; no model or migration change.
+  - Did: `views_ui.paginate()` + shared `partials/pager.html` now page `/sessions/`
+    (181 KB -> **45 KB**, HTMX swap into `#sessions-grid`), `/publish/` placements and
+    `/students/` at 50/page; the dashboard fragment deliberately stays whole (no pager
+    target). Provenance: the audit asked for MOCK inside CSV/ICS/PDF — that collided with
+    the existing **P62 A0 pin** (`test_export_bytes_stay_machine_clean_by_design`: a CSV
+    comment line breaks parsers, P55 shapes frozen), so I reverted the byte change; the
+    label now goes to the human-facing surfaces only (`/print/card/` and the digest email
+    body) while downloads/attachments keep their exact bytes.
+  - Verify: targeted **30 passed** (`test_export_provenance`, `test_list_pagination`,
+    `test_phase6_surface`, `test_mock_disclaimers`, `test_weekly_email`, `test_ui_routes`
+    export case); fast gate **1,864 passed, 14 skipped, 100 deselected in 166.02s**;
+    `ruff check .`, `manage.py check`, migration drift and `git diff --check` clean.
+  - Next: `/metrics/` HTML surface, `/settings/profile/` GET 405, `windows.html` per-row
+    provenance, semester dropdowns reading live `Term`s — all in
+    `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`.
+  - Risk: publishing the realistic dataset makes `/publish/` placements the largest paged
+    list (1,022 assignment rows today); paging covers it, but the snapshot itself is still
+    a human decision.
+  - Contract drift: none. Solver, engine default, frozen contracts, `export/build.py` and
+    `export/formats.py` bytes untouched (the last two were changed and then reverted).
+
+- 2026-10-26 (realistic dataset + real-size UI audit) — cross-lane; no model or migration change.
+  - `manage.py seed_nust_fall2026` (`scheduler/nust_fall2026.py`, `docs/nust_fall2026_dataset.md`):
+    NUST NBC BS-CS sem 1-2 codes/titles/credit-hours are real; upper-sem titles are HEC/NCEAC 2023
+    core subjects; instructors, rooms and every timing are invented and `MOCK:`-labelled. 43 rooms /
+    24 teachers / 27 sections / **306 sessions** for `2026-FALL` (CSE+ECE). `--export-csv` writes
+    pilot-format sheets that the real importers dry-run at **0 rejections, 0 capacity warnings**.
+    Solve on the shared dev DB (448 sessions): 446 placed, **0 room/teacher/section double-bookings**, 72 s.
+  - Auditing at real size exposed three write-breaking bugs: rooms/sections/windows **add forms
+    submitted no fields** (inputs had `aria-label`, no `name` — every POST read empty); `export.html`
+    used `{% block extra_js %}` which `base.html` does not define, so **"Export Enhanced PDF" threw
+    `ReferenceError`**; and a write response returned the `#rooms-grid` wrapper inside the wrapper it
+    was swapping (duplicate id, add form destroyed) — write paths now return table-only
+    `partials/*_rows.html` and those controls swap `innerHTML`.
+  - `/skills/` was **6.5 MB** (a `<form>` + CSRF token per course×teacher cell). Now a summary grid +
+    HTMX per-teacher editor `/skills/<teacher>/` (**70 KB**); unticking a course revokes it because
+    every rendered course is also posted as `seen_course`.
+  - Grid correctness/cost: windows printed a numeric FK and raw `[0, 2, 4]` day lists (now code +
+    `day_labels`); the sessions table's unresolvable "Room" column removed; sections delete guarded
+    against `id=None` rows (`NoReverseMatch` = latent 500); `.sr-only` added to CSS, captions/`scope`
+    on the big partials; `_room_rows()` annotates `n_windows` (was 1 COUNT per room, twice per load)
+    and `open_slots()` prefetches its windows.
+  - Filed, NOT fixed (see `docs/superpowers/specs/2026-10-26-ui-audit-findings.md`): uncapped
+    `/sessions/` (448 rows), `/publish/` placements and `/students/`; `/metrics/` is JSON-only;
+    `/settings/profile/` 405s on GET; exported CSV/ICS/PDF and `print_card.html` carry **no MOCK
+    provenance**; semester/department dropdowns are hardcoded to 2024/2025 while the term is `fall-2026`.
+  - Named verify: targeted **21 passed**; fast gate **1,853 passed, 14 skipped, 100 deselected in 168.29s**; ruff / `manage.py check`
+    / migration drift / `git diff --check` clean. Solver, engine choice (heuristic default) and the frozen
+    contracts untouched. Pilot data remains human-gated — this is MOCK, not a pilot input.
+
+- 2026-10-26 (CI-green follow-up) — cross-lane; no model or migration change.
+  - Fixed the two CI failures from `b5a292d`: `requirements-dev.txt` added to the repo-hygiene root allowlist; `test_docs_pins` stale-claim check made digit-bounded so `1,8xx` counts no longer trip the retired bare-count pin (counts rewritten with a separator).
+  - CI `on.push.branches` now includes `r0-secure-baseline`, so a branch push triggers the suite instead of a manual dispatch.
+  - `required_room_type` constrained to theory/lab/empty in `rules_api.validate_session`, enforced via create/update service and the write API; matches the solver (which has no meeting placement) and the importer.
+  - `build_weekgrid` renders room display names (fallback to code); wired through every grid/reschedule view; the repair room picker shows names.
+  - `/assistant/?archived=1` is a paginated, searchable archived list with Restore/Delete and an Active/Archived toggle that preserves the mode in search + paging.
+  - Named verify: targeted **22 passed**; fast gate **1,830 passed, 14 skipped, 100 deselected**; check/drift/ruff/diff clean. Then push and confirm both CI test jobs green.
+
+- 2026-10-25 (retention + real-week/ERP rehearsal) — cross-lane; no model or migration change.
+  - Retention: `SCHED_CONVERSATION_RETENTION_DAYS` (0 = keep forever) + `manage.py prune_conversations [--days N] [--confirm]`; archived-only, active threads never touched, per-thread audit, settings card shows policy/eligible count.
+  - Rehearsal: `manage.py rehearse_week` refuses non-`rehearsal-*` terms, blocks while active webhooks exist unless `--allow-webhooks`, suppresses notifications unless `--notify`, solves/publishes one department, then reads the snapshot back via `/api/v2` with an ephemeral token (revoked) and builds CSV/ICS. `--out` writes report.json/week.csv/week.ics; the snapshot is archived after verification unless `--keep-published`.
+  - Real bug fixed: meeting rooms are allowed by the registry but not by the solver contract; `solver_request_from_db()` now excludes `type="meeting"`. One meeting room previously broke every solve with `ContractError`.
+  - Evidence (local CSE): 37 assignments, 0 conflicts, API 37/37 match, CSV 2,208 bytes, ICS 37 events, used 4/12 supplied rooms; live snapshot remains 2026-ODD/CSE (3125), rehearsal snapshot archived.
+  - Named verify: **18 passed** (retention/rehearsal/scope); fast gate **1,824 passed, 14 skipped, 100 deselected**; checks/ruff/diff clean. Official room names/timings, real ERP target and `BACKUP_REMOTE` remain human-supplied.
+
+- 2026-10-25 (owner-supplied test inventory + remaining non-human-gated work) — cross-lane; no model or migration change.
+  - Faculty inventory: owner supplied 7 first-floor rooms + 5 labs (usable 11:00–17:30). `scheduler/faculty_seed.py` + `manage.py seed_faculty_rooms` seed 12 placeholder rooms/names/capacities into CSE with `MOCK:` lab windows (`freshers` + `seniors`), theory rooms open all week. Idempotent; `--update` refreshes placeholders; a conflicting room code is never re-homed. Locally seeded 12 rooms + 10 windows; quickstart and `deploy.sh --seed-mock` call it.
+  - Assistant history: 20/page pagination, title search, archived list with audited restore/permanent delete (`services.restore_conversation` / `delete_archived_conversation`). Archived threads stay unopenable until restored.
+  - Password reset: `/accounts/password-reset/` uses Django's single-use expiring token; no enumeration; renders a form error when SMTP is unconfigured; 5/hour per-IP cap; login page links to it.
+  - Dev setup: `requirements-dev.txt` (runtime + pytest-asyncio/timeout/ruff); README/quickstart use it (closes the UI-review P3 test-setup gap).
+  - Named verify: new **17 + 8** passed; existing assistant/settings **55 passed**; check/drift/ruff/diff clean. Actual room names, capacities, official timings and the pilot department remain human-supplied.
+
+- 2026-10-25 (owner-requested deployment readiness + assistant completion) — cross-lane work; no model or migration change.
+  - Provider streaming: `ai/providers.py::stream_complete()` decodes SSE for OpenAI-compatible, Anthropic and Gemini under the same netguard/no-redirect/cap/timeout policy as `complete()`; cancellation is polled before every delta.
+  - Assistant streaming: `POST /assistant/stream/` emits `token`/`done`/`cancelled`/`error`; `POST /assistant/cancel/` sets the cooperative flag; `templates/assistant.html` renders deltas over `fetch`/`ReadableStream` with a Stop button and normal POST fallback. Partial/cancelled replies are never persisted.
+  - One chat policy: `scheduler/chat_service.py` owns the 8,000-char limit, 5 s cooldown, `SCHED_LLM_DAILY_CALLS` budget (default 200), busy lock, credential ownership, bounded history, advisory prompt and persistence. `/assistant/`, `/llm-keys/` try-it and the legacy `/ai/ai/` `chat_with_ai` action use it; the legacy action returns `Deprecation: true` + successor `Link`.
+  - Webhook outbox: `/settings/webhooks/` lists the last 50 deliveries; superuser replay goes through `services.replay_webhook_delivery` → `redeliver` (stable delivery id) and is audited as `webhook_replay`.
+  - Deployment: `.env` created (0600, gitignored) with fresh secret/credential keys; online backup verified; `scripts/deploy.sh --check` passes. Real `APP_RESTART_CMD`, `BACKUP_REMOTE` and department/lab timing data remain human-supplied. No secrets printed or committed.
+  - Named verify: focused **74 passed**; `scripts/test_fast.sh` **1786 passed, 14 skipped, 100 deselected in 156.57s**; check/migration drift/ruff/diff clean. No push or deploy.
+
+- 2026-10-25 (owner-requested AI/security/settings completion pass) — cross-lane fixes, existing uncommitted work retained.
+  - Closed the P1 AI findings: `scheduler/ai_scope.py` is the server-owned department scope for advanced tools on all three routes (admin unrestricted; HOD/teacher pinned; missing department refuses; foreign session ids refuse). `detect_scheduling_patterns`/`predict_resource_usage` gained a real department filter. The review dispatcher now takes a separate `decision` field and is owner-scoped (superuser can review anyone), with 404/400 semantics. Legacy tool context uses the real profile department, explicit/scoped-published semester and role; legacy tool session ids are visibility-checked.
+  - `get_constraint_analysis` now derives per-code hard counts and weighted soft costs from the public result, or reports `available: false`.
+  - Vendored htmx 2.0.0 (`static/vendor/htmx.min.js`, pinned sha256); templates may not load remote scripts/styles.
+  - Settings completion: webhook CRUD (URL policy + encrypted secret + superuser writes), account creation with password/username validators and role→group sync, backup/audit status (read-only; warns >7 days).
+  - Assistant proposals: deterministic session-targeted same-day-first proposal → `pending_review` Proposal → owner-scoped approve/reject → Reschedule link. No timetable writes. Streaming/true cancellation and chat-path unification landed in the next entry.
+  - Named verify: focused 54 passed; `-m "not slow"` **1763 passed, 14 skipped, 100 deselected**; checks/migration drift/ruff/diff-check clean. No model or migration change; no push/deploy.
+  - Operational note from the status block: `backups/LAST_BACKUP.txt` is dated 2026-10-15 (>7 days), so the settings page now warns; `BACKUP_REMOTE` is still unset.
+
+- 2026-10-25 (owner-requested settings/admin, dashboard and assistant pass) — cross-lane UI/service work, existing uncommitted feature work retained.
+  - New `/settings/` hub: self profile (name + email), password change under `/accounts/password/`, AI/notifications/access/integrations/workspace/feature-flag cards; `/settings/people/` superuser roster (role written to AppUser AND the Django group; self/superuser demotion refused; unknown departments rejected) and `/settings/tokens/` (list/mint-once/revoke, hash-only storage, superuser writes).
+  - Dashboard gained Today (course/section/room/substitute, next-up), publication status, needs-attention list and quick actions, all from the existing `_export_saved_assignments` scoped snapshot. Assistant gained an explicit read-only snapshot toggle (bounded, department-scoped, stored as a visible system message), a per-message model picker that refuses foreign key ids, and owner-scoped rename/archive/delete.
+  - Named verify: focused 43 passed; `pytest -q -m "not slow"` **1726 passed, 14 skipped, 100 deselected**; `manage.py check`, `makemigrations --check --dry-run`, `ruff check .`, `git diff --check` clean. No model/migration/solver-contract change; no push or deploy.
+  - Still open at the time: webhooks were Django-admin-only (since closed in the settings/streaming entries above); scoring/constraint diagnostics placeholder and legacy AI dispatcher issues from `docs/ui-review-2026-10-25/analysis.md` are untouched; SSO/2FA, per-department publish and the human-gated pilot items are unchanged.
+
+- 2026-10-25 (owner-requested Phase 5/6 verification, scoped cross-lane unblock) — audited the pasted report and retained the existing uncommitted feature work.
+  - Fixed production swap/identity routing, disconnected form buttons, counterpart ownership, private-swap lookup bypass, API validation/atomicity/attribution, published metadata guards, analytics scoping/median/CSV, error capture recursion/savepoint/dedupe handling, token-limit serialization, atomic engine/revision updates and engine preservation through repairs.
+  - Booking/exam reservations serialize on PostgreSQL and honor dated events, recurring meetings and closures; cancelled exams release resources. Rollover is atomic. Student calendars apply actual dated exceptions, widgets use the correct student snapshot and substitute ownership, and the week grid retains its original dictionary contract while adding row semantics and tested keyboard navigation.
+  - Named verification: focused SQLite 79 passed / 3 PostgreSQL-only skips; PostgreSQL 90 passed including synchronized publication, booking, token-limit and concurrent-edit proofs. Ruff, Django checks, migration drift and pending migrations pass; the final full-suite result is recorded in docs/phase56_audit_2026-10-25.md. No new dependency or solver-contract change.
+  - Readiness correction: v2 supports create/update/decisions, not full entity CRUD; exams are weekly reservations; verify_backup is SQLite-only and does not prove PostgreSQL restore/cutover. Heuristic remains the default. Owner authorized a local commit; no push/deploy is part of this session.
+
+- 2026-10-24 (owner-authorized local Docker release rehearsal) — isolated Phase 1–3 from concurrent Phase 4 work at `75f41b5`.
+  - Fixed two real deployment gaps: SMTP settings now read the runtime environment with Django-compatible defaults, and the non-root image owns `/app` itself so cache/log directory creation and management checks succeed. Documented mail variables; added a fresh-process settings regression. No new dependencies or production credential changes.
+  - Named verify: SMTP/notification subset **77 passed**; complete original-checkout suite **1676 passed, 4 skipped**; isolated release suite **1674 passed, 6 skipped**; Django checks, migration drift, Ruff and diff checks clean. Rebuilt ARM64 image; all migrations through 0029 applied to a new fictitious Docker database and Gunicorn starts healthy. Live local delivery and timer verification continue in the external test harness; no production host/TLS/rollback claim.
+- 2026-10-24 (release CI follow-up) — pushed Phase 1–3 through `e8a6577`; remote CI `40104799450` exposed a stale export fixture on both SQLite and PostgreSQL (coverage passed at 85.41%, benchmarks passed).
+  - Fixed `export/test_enhanced.py` to create draft assignments before marking the fixture published, preserving the D2 immutability guard. Added `export` to pytest's default testpaths so local default verification includes the same export suite CI already runs.
+  - Named verify: `pytest -q export/` **13 passed**; Ruff and diff checks clean. Production deployment preflight stops at missing `.env`; no production host/restart command or repository deployment environment is configured here. Host details and approved email/webhook test targets were requested while CI ran.
+  - Next: commit/push this fixture/discovery correction and rerun remote CI on the resulting revision, then deploy only to the identified production target with its existing configuration and keys.
+- 2026-10-24 (Phase 3 owner-authorized completion, cross-lane fixes) — skills, substitutes, draft editing, profiles, scoped solves, features, waste, availability, comparisons and buffer rules.
+  - Closed the audit gaps: substitute controls belong to the Apply form; qualification and whole-slot availability are checked, existing substitutes survive repairs, and split-day coverage targets the correct block. Drag edits retain part duration and effective teacher identity; moves and weights lock the draft parent, advance its review revision and reject stale submissions. Published weights cannot be changed through stale editor objects.
+  - Owner-authorized additive internal contract: optional `fixed_assignments` carries preserved room/effective-teacher/section reservations into BOTH engines; default full-solve shapes and goldens remain unchanged. Weight overrides are context-local. Room features are enforced at publication and retained by extra-class registration. HOD skills/availability/draft tools respect department visibility; comparison and honor-rate reports use substitutes, and malformed compare IDs return 400. Advanced soft terms remain heuristic-only, as scoped; CP-SAT enforces the new hard constraints.
+  - Added regression coverage for all 15 audit probes, real rendered-form submission, split parts, zero-valued weights, weekend controls, authorization and atomic rollback. Both-engine reservation/feature tests and real PostgreSQL concurrent-edit tests pass. Applied existing migration 0029 after an integrity-checked backup at `/private/tmp/scheduler-phase3-backup.G1gDc4/before-0029.sqlite3`; all existing data across 42 tables is unchanged, with no pending migration or model drift.
+  - Named verification: complete SQLite suite including slow solver tests **1662 passed, 4 skipped** (446.04s); all four skipped cases passed separately: PostgreSQL targeted publication/notification/Phase 3 suite **277 passed**, including both real concurrent-edit tests, and `SCHED_MATRIX_LARGE=1` large-instance checks **2 passed** (109.31s). Django checks, model drift, pending migrations, Ruff and diff checks clean. No new dependencies, push or deployment; owner-requested commit follows these passing checks.
+- 2026-10-24 (Phase 2 owner-requested review, fixes and commit; cross-lane work) — inbox, preferences, publish diffs, request threads, reminders, digest and multi-endpoint webhooks.
+  - Fixed production login enforcement for personal preferences/inbox/thread replies while preserving timetable write-role and per-request ownership gates; malformed inbox IDs return 400. Thread replies now notify authorized reviewers, and reminder routing uses actual queue authorization instead of stale profile roles. Dry-run reminders create no lazy profiles; conditional cooldown claims prevent overlapping sweeps from duplicating notifications.
+  - Publish diffs and weekly digests use the effective substitute teacher; account lookup matches both authorized display names and usernames and excludes inactive users. Publish/repair actor emails honor channel preferences, and keyed publish replays do not resend the actor email. Notification storage failures cannot fail a successful primary action.
+  - Webhook fan-out registers all receiver delivery rows atomically before the first POST so interrupted fan-out remains retryable with stable identities. Added request-comment accessibility labeling and corrected the no-SMTP inbox wording. No additional schema migration beyond Phase 2's 0027.
+  - Named verify: full suite before review fixes **1556 passed, 2 skipped**; after fixes, non-slow regression suite **1471 passed, 1 skipped, 100 deselected** and isolated PostgreSQL notification/publication regression suite **183 passed**. Added 14 regression cases and strengthened routing/dry-run fixtures; Django checks, migration drift, Ruff and diff checks clean. Slow solver code unchanged; no push/deploy performed.
+- 2026-10-24 (Phase 1 extra-class and publication-gate follow-up) — the two reproduced blockers are fixed.
+  - Applying an extra-class repair now validates and registers its Session together with the draft assignments and disruption history in one transaction. Preview remains read-only; code collisions and field-limit errors refuse cleanly, and failed snapshot/history writes roll back the new session too. The end-to-end test covers form -> apply -> validate -> publish -> CSV/ICS/PDF/enhanced export -> subsequent repair, preserving the original published snapshot.
+  - Pre-publish validation checks room, effective teacher (including substitutes), student section and session overlaps per weekday. It allows back-to-back bookings and same-time split parts on different days, detects nested overlaps, deduplicates repeated section codes, and blocks malformed weekly slots.
+  - Named verify: `pytest -q -m 'not slow'` **1418 passed, 1 skipped, 100 deselected**; `manage.py check`, `makemigrations --check --dry-run`, `ruff check .`, and `git diff --check` clean. Added 25 regression cases in `scheduler/test_phase1_publication_gate.py`. Read-only local DB check: zero orphaned draft assignments. No schema or solver-contract changes; changes remain local and uncommitted.
+- 2026-10-24 (Phase 1 remaining audit fixes, owner-requested cross-lane work) — default exports, snapshot revisions, immutability and commit-only webhooks.
+  - All six export formats share department authorization for default and pinned versions; malformed/missing pins fail closed. Scoped exports filter foreign rows out of legacy whole-institution snapshots, and draft fallback inputs follow the existing session visibility predicate.
+  - Assignment instance, queryset, bulk and upsert writes check persisted source/destination versions under parent locks and advance monotonic review timestamps atomically. Published timetable parent deletion is blocked for both instance and bulk cascades. Reviewed revisions are checked again while publication holds the same lock; a competing publication of an empty draft replays the winner instead of overwriting it.
+  - Publish state, event and audit commit together. Webhook dispatch uses a robust `transaction.on_commit` callback; enclosing savepoint/transaction rollbacks discard delivery, and dispatch failures leave the durable outbox retryable.
+  - Named verify: `pytest -q -m 'not slow'` (temporary caches/logs, local test servers allowed) **1393 passed, 1 skipped, 100 deselected**; `manage.py check`, `makemigrations --check --dry-run`, `ruff check .`, and `git diff --check` clean. Added 80 regression cases in `scheduler/test_phase1_remaining.py`; corrected fixtures and the actual parent-cascade test. No schema or solver-contract changes; slow solver matrices were excluded. Changes remain local and uncommitted.
+- 2026-10-23 (follow-up: bench threshold, backstop message, publish drain window) — tested instead of assumed; one earlier claim of mine was wrong and is corrected.
+  - Bench gate 100 → 50, calibrated on real data: `bench-latest` from 9 CI runs + the red run's log. The runner is 1.25–1.76× the committed baseline (median case); after median normalisation the worst case ran +11.3% slower than its peers. `wall_s` has 1 ms resolution, so a 20 ms absolute floor (`MIN_EXCESS_S`) stops a 4 ms case reading 8 ms from tripping it; a median slowdown >3× prints `WHOLE-SUITE SLOWDOWN` with the remedy (refresh `bench/baseline.json` from the artifact). Replay: 9/9 real runs pass; a real run with one case 1.6× slower fails; the stale local file (5.3×) hits the backstop. `tests_e2e/test_bench_alert.py` (6), CI pin → `--threshold=50`; risk log 9(b) closed.
+  - Gunicorn: under `gthread`, `--timeout` does NOT bound a solve (real 300-session solve, `--timeout 8` → 200 after 23s; `sync` control killed at 8s) — my earlier "120s is crossed at ~600 sessions" was wrong. `--graceful-timeout` is the real limit (SIGTERM drill). Changed 60 → 600 and added compose `stop_grace_period: 630s` (docker's 10s default would SIGKILL first; compose parses it as 10m30s; a real `docker compose stop` was NOT run). Before/after, 450-session publish, SIGTERM at +4s: 60 → cut off, no response; 600 → 200, 450 placed, master exit 0. Pin `tests_e2e/test_gunicorn_timeouts.py`. Cost: a restart with a publish in flight can wait up to 10 min; a bare-metal unit needs `TimeoutStopSec` ≥ 630.
+  - NOT done, on purpose: per-department publish. `publish_version` solves the WHOLE DB (`solve_and_store(version)`); `for_department` filters sessions only and keeps every room, so solving departments separately and merging gave ~40 room / ~17 teacher double-bookings on the 3-dept `medium` instance (seeds 41/7/99; whole-DB 0/0) and placed cross-department merged sessions twice. It needs the other departments' placements as fixed busy slots — a solver-contract change (risk 7c), backlog. Same blindness likely affects the existing scoped refresh `solve_and_store(version, department)` (P30): read from the code, not tested.
+  - Verification: fast subset JUnit XML tests=1249 failures=0 errors=0 skipped=1 (1248 passed, 1 skipped, 100 deselected), exit 0; `ruff check .` clean. NOT yet run on CI with these changes (workflow edited: needs a push + dispatch).
+  - Next: push + CI dispatch to confirm the new gate on a real runner; per-department publish needs an owner decision (fixed busy slots) before anyone builds it.
+- 2026-10-23 (backlog burn-down: items 1–8, 49, 50) — pilot-doc fix published; importer, pytest, setup, bench-gate, capacity and archive items closed.
+  - Published earlier in the session: pilot-doc grammar fix + pin (`eb622e7`); importer WARN when a merged session exceeds the largest room (`430a6e5`); pytest `-q` in `addopts` + `-q` on the CLI made `-qq` and hid the summary line, removed from `addopts` (`b0e518a`); setup scaffold-key check matches any `django-insecure-` prefix (`023f469`). `AuditLog.request_id` already existed (migration 0021) — that backlog item was stale.
+  - Bench gate: `scripts/bench_alert.py::find_regressions` divides each case's slowdown by the median case's, so a uniformly slow runner (the 2026-10-17 false positive) passes while one case slower than its peers fails; a median slowdown >3× fails regardless (whole-suite backstop). ~~CI line unchanged (`--threshold=100`, now relative to the median) — tighten only after real CI runs show the new noise floor.~~ — superseded: threshold is 50 (entry above). Pin: `tests_e2e/test_bench_alert.py`. ~~Wart: the failure output lists per-case deltas even when the backstop caused it.~~ — fixed (entry above).
+  - Capacity: measured 450/600/900 sessions = 72s/141s/333s (one run each, seed 41, `solver/gen.py` large ratios scaled) → `docs/capacity_sizing.md`. ~~gunicorn `--timeout 120` is crossed at ~600 sessions and `--graceful-timeout 60` is below the 450 wall; documented, Dockerfile untouched.~~ — WRONG for gthread (`--timeout` never bounds a solve); corrected and fixed in the entry above.
+  - AGENTS.md: handoffs dated 2026-10-02 and earlier moved verbatim to `docs/handoff_archive.md` (638 → ~130 lines).
+  - Verification: fast subset JUnit XML tests=1244 failures=0 errors=0 skipped=1 (1243 passed, 1 skipped, 100 deselected), exit 0; ruff clean on the new files; CI-workflow + doc pins green. CI run `39982487116` (workflow_dispatch on `d1f9307`) green on all 3 jobs (SQLite, Postgres, bench).
+  - Next: still human-gated (pilot data, host `.env`, official timings).
+- 2026-10-17 (fix session — discovery via synthetic pilot-package rehearsal) — prefixed `windows_group` sessions were unplaceable.
+  - Root cause: `solver/windows.py::allows()` compared provenance-stripped window group vs RAW session group; `import_sessions` enforces verbatim `MOCK:`/`OFFICIAL:` prefixes → every imported windowed session failed `window_violation` (imports were clean, solve placed 0/20). Bare-group fixtures (`dept_seed`, `solver/gen.py`) worked — that's why no suite caught it.
+  - Fix: `_strip_provenance()` applied to the session side too (heuristic + CP-SAT share `allows`); regression test in `solver/test_s4_windows.py`.
+  - Follow-up (same day): the first doc edit shipped a broken `LAB1` sample (label repeated per segment + two groups in one cell) — `import_rooms.parse_windows` wants the label once at the cell start, one group per row. Corrected in `docs/pilot_data_request.md` + new pin `test_doc_sample_rows_pass_the_real_import_validators` (runs every doc csv block through the real importer validators; would have caught it).
+  - Verification: `solver/` 155 passed; fast subset JUnit XML tests=1238 failures=0 errors=0 skipped=1 (1237 passed, 1 skipped), exit 0; post-fix rehearsal with name-aligned groups: 20/20 placed, 0 conflicts; independent lab/wrong-room + outside-window scan: 0 violations.
+  - Committed `bb8128f` (5 files, +59/−7), pushed to `r0-secure-baseline`; CI run `39033537619` green (all 3 jobs: SQLite, Postgres, bench).
+  - Known quirk (not chased — exit code + JUnit XML are authoritative): full-subset pytest runs print progress but no final summary line to non-TTY output; small subsets print fine.
+  - v2 synthetic package validation (post-grammar-fix): dry-runs 12/12 + 20/20 OK; rehearsal 17/20 placed, 3 conflicts — S104 merged 60 → 66 > max freshers cap 60; S117/S118 short on lab space (LAB3/LAB4 capacity 24 < 30 strength, LAB1/LAB2 windows saturated); independent scan 0 violations; shadow vs manual 2 matched/9 moved/1 missing/6 extra. Fix probe (R102→70, LAB3/LAB4→30) re-solves 20/20. Doc fix + pin test committed with this entry (doc pins 2 passed, ruff clean).
+  - Next: pilot data still human-gated (SEM1 `seminar` type rejected by contract — use `theory`; group names must match between room windows and sessions — see `docs/pilot_data_request.md`).
+- 2026-10-17 (S9, release-engineering pass) — deployment preflight + env completeness + pilot/gate docs.
+  - `scripts/deploy.sh` gains `--check` (read-only deployability diagnostic; fail labels `(config)`/`(repo)`/`(db)`); real deploys run the same preflight before the backup. Real gap fixed: `SCHED_WEBHOOK_URL`/`SCHED_WEBHOOK_SECRET` were settings-only (no deployment could configure the webhook) → now `_env`-wired; `.env.example` + `docs/secrets.md` completed to match the code inventory.
+  - New docs: `docs/pilot_data_request.md` (P95/P96 ask; CSV headers pinned by `tests_e2e/test_pilot_doc_pins.py`), `docs/s11e_trigger_status.md` (ISSUE-9 trigger UNFIRED 2026-10-17 + exact activation path), `docs/ui_handoff.md` (next UI agent), `docs/deploy_staging.md` §1a/§1b; `docs/runbook.md` mentions `--check`. Term editor tables wrapped in `.table-scroll`.
+  - Named verify: fast subset **1236 passed, 1 skipped**; 25 deploy-script tests; ruff clean; CI run `39031567572` green (all 3 jobs) on commit `c19e46d`.
+  - Next: human-gated only — host `.env` (`DJANGO_SECRET_KEY` ≥32, hosts) + `APP_RESTART_CMD` + host access (run `scripts/deploy.sh --check` to prove readiness); pilot data (dept rooms/sessions, timings, ERP contact) per `docs/pilot_data_request.md`; S11-E stays behind the ISSUE-9 trigger. UI polish: separate agent (`docs/ui_handoff.md`).
+- 2026-10-17 (S8, term editor) — in-app CRUD for the recurrence layer.
+  - New `/schedule/edit/` (+ `/schedule/<code>/edit/`): edit term fields; add/delete weekly meetings; cancel/move occurrences (exceptions); add/delete events + closures. Writer roles get forms, anonymous read-only; `/schedule/` links "Edit term" for writers.
+  - Writers live in `scheduler/services.py` (8 functions, DomainError→message contract, minted `mtg-<term>-n`/`evt-<term>-n` codes); page + 7 POST-only action endpoints in `scheduler/views_ui.py` / `scheduler/views_ui_urls.py`; UI `templates/term_editor.html`; meeting delete cascades exceptions.
+  - Tests: 10 route (`tests_e2e/test_term_editor.py`) incl. writer-vs-anonymous gates (superuser fixture pattern; anonymous hides forms). Named verify: fast subset **1230 passed, 1 skipped**.
+  - Next: human-gated items only — host deploy needs `.env` (`DJANGO_SECRET_KEY`, `APP_RESTART_CMD`, hosts) + host access; pilot P95–P100 needs real dept data/ERP contact; S11-E CP-SAT trigger-gated (ISSUE-9). UI polish still parked for a separate agent.
+- 2026-10-17 (S4–S7 continuation) — published + backlog burn-down.
+  - S4: Session 1+3 work committed + pushed (`9fb11f7`), CI green (`39027377086`). S5: recurrence models registered in Django admin (`9c73db2`).
+  - S6: bench gate back to 100% — 50% false-positived on a shared runner (admin-only commit, all six cases uniformly +60–80%, green immediately before/after; runs 39027377086/39027845407/39028182121); `upload-artifact` v4→v7 (`d536147`).
+  - S7: occurrence feeds — `export/occurrences.py` (CSV + ICS, midnight-crossing aware, `STATUS:CANCELLED`), routes `/schedule/export.csv|.ics`, page header links. Named verify: **1220 passed, 1 skipped** (fast subset).
+  - Next: in-app create/edit UI for terms/meetings/exceptions (S8); host deploy still needs `.env` (human).
+- 2026-10-17 (dated recurrence + Fall 2026 MOCK, A1/A2/A3/A5 + A0 audit) — term calendar layer ships, seed-driven.
+  - Models `scheduler/models_recurrence.py` + migration 0022 (applied); pure engine `scheduler/recurrence.py`; fixture `scheduler/fall2026_fixture.py` + `manage.py seed_fall_2026` (main: 144/1/1/0/0/0; conflict: room+instructor+student clash + 1 capacity warning 66>60; idempotent, --reset, DEBUG guard); read-only `/schedule/` page (`ui:term_schedule`), nav link added.
+  - 51 new tests (`scheduler/test_recurrence.py`, `scheduler/test_fall2026_fixture.py`, `tests_e2e/test_term_schedule_ui.py`). Note: pytest-django forces DEBUG=False in tests → seed tests pass `--allow-production`; guard pinned both ways.
+  - Named verify: fast subset **1212 passed, 1 skipped, 100 deselected**; `manage.py check` clean; page probed 200 in empty/main/conflict states.
+  - Next: DONE — published to GitHub 2026-10-17 (`9fb11f7`, CI run 39027377086 green); recurrence models registered in Django admin (S5). Remaining: host deploy (needs `.env` — human), UI polish pass (separate agent), occurrence export/edit-UI backlog.
+- Older handoff entries (2026-10-02 and earlier: P55–P95, UI phases, S11 kickoff, FaceScope alignment) were moved verbatim to `docs/handoff_archive.md` on 2026-10-23.
+
+- 2026-10-25 (owner-requested project analysis and DeepSeek-inspired UI/UX) — UI/service/QA cross-lane maintenance authorized by the project-wide request. Added a dedicated advisory assistant using existing conversation models, grouped/searchable navigation, mobile focus handling, dashboard department scoping, and typed/safe advanced-tool forms. Existing uncommitted work retained; no model migration or solver-contract change. See `docs/ui-review-2026-10-25/analysis.md` and `verification.md` for remaining gaps and named verification. No push or deployment.

@@ -1,0 +1,42 @@
+{# Council F3 — the swap marketplace panel: qualified, free colleagues for one #}
+{# of the caller's published blocks. Discovery only; the Request button posts #}
+{# the chosen pair through the existing two-party swap_request_view, which #}
+{# notifies the counterpart and shows live status on /requests/. #}
+<div class="card mb-4" id="swap-candidates-card">
+  <h3 class="font-medium mb-2">Find a swap for {{ data.block.course }} ({{ data.block.day_name }} {{ data.block.start }}–{{ data.block.end }} @ {{ data.block.room }})</h3>
+  {% if error %}
+    <p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p>
+  {% elif data.candidates %}
+    <p class="text-sm mb-2" style="color: var(--text-muted)">
+      {% if data.skills_checked %}Qualified on the skills matrix (both directions) and free
+      {% else %}Free (the skills matrix is not in use yet, so qualification was not checked) —{% endif %}
+      {% if data.total > data.candidates|length %}{{ data.candidates|length }} of {{ data.total }} matches, nearest first:
+      {% else %}{{ data.total }} matching colleague{{ data.total|pluralize }}:{% endif %}
+    </p>
+    <div class="flex flex-col gap-2">
+      {% for c in data.candidates %}
+      <div class="flex items-center justify-between gap-2 border rounded p-2">
+        <div class="text-sm">
+          <strong>{{ c.teacher }}</strong> — {{ c.course }} · {{ c.day_name }} {{ c.start }}–{{ c.end }} @ {{ c.room }}
+        </div>
+        <form method="post" action="{% url 'ui:swap_request' %}">
+          {% csrf_token %}
+          <input type="hidden" name="teacher" value="{{ data.block.teacher }}">
+          <input type="hidden" name="counterpart" value="{{ c.teacher }}">
+          <input type="hidden" name="day" value="{{ data.block.day }}">
+          <input type="hidden" name="start" value="{{ data.block.start }}">
+          <input type="hidden" name="duration" value="{{ data.block.duration }}">
+          <input type="hidden" name="room" value="{{ data.block.room }}">
+          <input type="hidden" name="note" value="Swap suggested by the marketplace for {{ data.block.session_id }} ↔ {{ c.session_id }}">
+          <button type="submit" class="btn btn-outline btn-sm">Request swap</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="text-sm" style="color: var(--text-muted)">
+      No qualified, free colleague found for this block. Every suggestion must pass the
+      skills matrix (both directions) and find both of you free in the other's slot.
+    </p>
+  {% endif %}
+</div>

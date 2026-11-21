@@ -1,0 +1,307 @@
+session_id,course,duration_min,teacher,section_ids,combined_strength,is_merged,required_room_type,windows_group
+CSE1CS110L0C1S1,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S1,45,false,theory,
+CSE1CS110L0C1S2,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S2,45,false,theory,
+CSE1CS110L0C1S3,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S3,45,false,theory,
+CSE1CS110L0C1S4,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S4,45,false,theory,
+CSE1CS110L1C1S1,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S1,45,false,theory,
+CSE1CS110L1C1S2,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S2,45,false,theory,
+CSE1CS110L1C1S3,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S3,45,false,theory,
+CSE1CS110L1C1S4,CS-110 Fundamentals of Computer Programming,90,t-nu-cse-03,C1S4,45,false,theory,
+CSE1CS110BC1S1,CS-110 Lab Fundamentals of Computer Programming,120,t-nu-cse-04,C1S1,30,false,lab,MOCK:freshers
+CSE1CS110BC1S2,CS-110 Lab Fundamentals of Computer Programming,120,t-nu-cse-04,C1S2,30,false,lab,MOCK:freshers
+CSE1CS110BC1S3,CS-110 Lab Fundamentals of Computer Programming,120,t-nu-cse-04,C1S3,30,false,lab,MOCK:freshers
+CSE1CS110BC1S4,CS-110 Lab Fundamentals of Computer Programming,120,t-nu-cse-04,C1S4,30,false,lab,MOCK:freshers
+CSE1MATH101L0,MATH-101 Calculus & Analytical Geometry,90,t-nu-cse-08,C1S1;C1S2;C1S3;C1S4,180,true,theory,
+CSE1MATH101L1,MATH-101 Calculus & Analytical Geometry,90,t-nu-cse-08,C1S1;C1S2;C1S3;C1S4,180,true,theory,
+CSE1MATH161L0C1S1,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S1,45,false,theory,
+CSE1MATH161L0C1S2,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S2,45,false,theory,
+CSE1MATH161L0C1S3,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S3,45,false,theory,
+CSE1MATH161L0C1S4,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S4,45,false,theory,
+CSE1MATH161L1C1S1,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S1,45,false,theory,
+CSE1MATH161L1C1S2,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S2,45,false,theory,
+CSE1MATH161L1C1S3,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S3,45,false,theory,
+CSE1MATH161L1C1S4,MATH-161 Discrete Mathematics,90,t-nu-cse-01,C1S4,45,false,theory,
+CSE1HU114L0,HU-114 Functional English,90,t-nu-cse-06,C1S1;C1S2;C1S3;C1S4,180,true,theory,
+CSE1HU114L1,HU-114 Functional English,90,t-nu-cse-06,C1S1;C1S2;C1S3;C1S4,180,true,theory,
+CSE1CS108L0C1S1,CS-108 Application of Information & Communication Technologies,90,t-nu-cse-11,C1S1,45,false,theory,
+CSE1CS108L0C1S2,CS-108 Application of Information & Communication Technologies,90,t-nu-cse-11,C1S2,45,false,theory,
+CSE1CS108L0C1S3,CS-108 Application of Information & Communication Technologies,90,t-nu-cse-11,C1S3,45,false,theory,
+CSE1CS108L0C1S4,CS-108 Application of Information & Communication Technologies,90,t-nu-cse-11,C1S4,45,false,theory,
+CSE1CS108L1C1S1,CS-108 Application of Information & Communication Technologies,60,t-nu-cse-11,C1S1,45,false,theory,
+CSE1CS108L1C1S2,CS-108 Application of Information & Communication Technologies,60,t-nu-cse-11,C1S2,45,false,theory,
+CSE1CS108L1C1S3,CS-108 Application of Information & Communication Technologies,60,t-nu-cse-11,C1S3,45,false,theory,
+CSE1CS108L1C1S4,CS-108 Application of Information & Communication Technologies,60,t-nu-cse-11,C1S4,45,false,theory,
+CSE1CS108BC1S1,CS-108 Lab Application of Information & Communication Technologies,120,t-nu-cse-12,C1S1,30,false,lab,MOCK:freshers
+CSE1CS108BC1S2,CS-108 Lab Application of Information & Communication Technologies,120,t-nu-cse-12,C1S2,30,false,lab,MOCK:freshers
+CSE1CS108BC1S3,CS-108 Lab Application of Information & Communication Technologies,120,t-nu-cse-12,C1S3,30,false,lab,MOCK:freshers
+CSE1CS108BC1S4,CS-108 Lab Application of Information & Communication Technologies,120,t-nu-cse-12,C1S4,30,false,lab,MOCK:freshers
+CSE1HU131BC1S1,HU-131 Lab Understanding of Quran-I,120,t-nu-cse-05,C1S1,30,false,lab,MOCK:freshers
+CSE1HU131BC1S2,HU-131 Lab Understanding of Quran-I,120,t-nu-cse-05,C1S2,30,false,lab,MOCK:freshers
+CSE1HU131BC1S3,HU-131 Lab Understanding of Quran-I,120,t-nu-cse-05,C1S3,30,false,lab,MOCK:freshers
+CSE1HU131BC1S4,HU-131 Lab Understanding of Quran-I,120,t-nu-cse-05,C1S4,30,false,lab,MOCK:freshers
+CSE2CS220L0C2S1,CS-220 Database Systems,90,t-nu-cse-05,C2S1,45,false,theory,
+CSE2CS220L0C2S2,CS-220 Database Systems,90,t-nu-cse-05,C2S2,45,false,theory,
+CSE2CS220L0C2S3,CS-220 Database Systems,90,t-nu-cse-05,C2S3,45,false,theory,
+CSE2CS220L0C2S4,CS-220 Database Systems,90,t-nu-cse-05,C2S4,45,false,theory,
+CSE2CS220L1C2S1,CS-220 Database Systems,90,t-nu-cse-05,C2S1,45,false,theory,
+CSE2CS220L1C2S2,CS-220 Database Systems,90,t-nu-cse-05,C2S2,45,false,theory,
+CSE2CS220L1C2S3,CS-220 Database Systems,90,t-nu-cse-05,C2S3,45,false,theory,
+CSE2CS220L1C2S4,CS-220 Database Systems,90,t-nu-cse-05,C2S4,45,false,theory,
+CSE2CS220BC2S1,CS-220 Lab Database Systems,120,t-nu-cse-06,C2S1,30,false,lab,MOCK:freshers
+CSE2CS220BC2S2,CS-220 Lab Database Systems,120,t-nu-cse-06,C2S2,30,false,lab,MOCK:freshers
+CSE2CS220BC2S3,CS-220 Lab Database Systems,120,t-nu-cse-06,C2S3,30,false,lab,MOCK:freshers
+CSE2CS220BC2S4,CS-220 Lab Database Systems,120,t-nu-cse-06,C2S4,30,false,lab,MOCK:freshers
+CSE2CS212L0C2S1,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S1,45,false,theory,
+CSE2CS212L0C2S2,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S2,45,false,theory,
+CSE2CS212L0C2S3,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S3,45,false,theory,
+CSE2CS212L0C2S4,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S4,45,false,theory,
+CSE2CS212L1C2S1,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S1,45,false,theory,
+CSE2CS212L1C2S2,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S2,45,false,theory,
+CSE2CS212L1C2S3,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S3,45,false,theory,
+CSE2CS212L1C2S4,CS-212 Object Oriented Programming,90,t-nu-cse-10,C2S4,45,false,theory,
+CSE2CS212BC2S1,CS-212 Lab Object Oriented Programming,120,t-nu-cse-11,C2S1,30,false,lab,MOCK:freshers
+CSE2CS212BC2S2,CS-212 Lab Object Oriented Programming,120,t-nu-cse-11,C2S2,30,false,lab,MOCK:freshers
+CSE2CS212BC2S3,CS-212 Lab Object Oriented Programming,120,t-nu-cse-11,C2S3,30,false,lab,MOCK:freshers
+CSE2CS212BC2S4,CS-212 Lab Object Oriented Programming,120,t-nu-cse-11,C2S4,30,false,lab,MOCK:freshers
+CSE2MATH222L0,MATH-222 Linear Algebra,90,t-nu-cse-03,C2S1;C2S2;C2S3;C2S4,180,true,theory,
+CSE2MATH222L1,MATH-222 Linear Algebra,90,t-nu-cse-03,C2S1;C2S2;C2S3;C2S4,180,true,theory,
+CSE2MATH234L0C2S1,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S1,45,false,theory,
+CSE2MATH234L0C2S2,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S2,45,false,theory,
+CSE2MATH234L0C2S3,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S3,45,false,theory,
+CSE2MATH234L0C2S4,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S4,45,false,theory,
+CSE2MATH234L1C2S1,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S1,45,false,theory,
+CSE2MATH234L1C2S2,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S2,45,false,theory,
+CSE2MATH234L1C2S3,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S3,45,false,theory,
+CSE2MATH234L1C2S4,MATH-234 Multivariable Calculus,90,t-nu-cse-08,C2S4,45,false,theory,
+CSE2EE223L0C2S1,EE-223 Digital Logic Design,90,t-nu-cse-01,C2S1,45,false,theory,
+CSE2EE223L0C2S2,EE-223 Digital Logic Design,90,t-nu-cse-01,C2S2,45,false,theory,
+CSE2EE223L0C2S3,EE-223 Digital Logic Design,90,t-nu-cse-01,C2S3,45,false,theory,
+CSE2EE223L0C2S4,EE-223 Digital Logic Design,90,t-nu-cse-01,C2S4,45,false,theory,
+CSE2EE223L1C2S1,EE-223 Digital Logic Design,60,t-nu-cse-01,C2S1,45,false,theory,
+CSE2EE223L1C2S2,EE-223 Digital Logic Design,60,t-nu-cse-01,C2S2,45,false,theory,
+CSE2EE223L1C2S3,EE-223 Digital Logic Design,60,t-nu-cse-01,C2S3,45,false,theory,
+CSE2EE223L1C2S4,EE-223 Digital Logic Design,60,t-nu-cse-01,C2S4,45,false,theory,
+CSE2EE223BC2S1,EE-223 Lab Digital Logic Design,120,t-nu-cse-02,C2S1,30,false,lab,MOCK:freshers
+CSE2EE223BC2S2,EE-223 Lab Digital Logic Design,120,t-nu-cse-02,C2S2,30,false,lab,MOCK:freshers
+CSE2EE223BC2S3,EE-223 Lab Digital Logic Design,120,t-nu-cse-02,C2S3,30,false,lab,MOCK:freshers
+CSE2EE223BC2S4,EE-223 Lab Digital Logic Design,120,t-nu-cse-02,C2S4,30,false,lab,MOCK:freshers
+CSE2HU132BC2S1,HU-132 Lab Understanding of Quran-II,120,t-nu-cse-07,C2S1,30,false,lab,MOCK:freshers
+CSE2HU132BC2S2,HU-132 Lab Understanding of Quran-II,120,t-nu-cse-07,C2S2,30,false,lab,MOCK:freshers
+CSE2HU132BC2S3,HU-132 Lab Understanding of Quran-II,120,t-nu-cse-07,C2S3,30,false,lab,MOCK:freshers
+CSE2HU132BC2S4,HU-132 Lab Understanding of Quran-II,120,t-nu-cse-07,C2S4,30,false,lab,MOCK:freshers
+CSE3CS301L0C3S1,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S1,45,false,theory,
+CSE3CS301L0C3S2,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S2,45,false,theory,
+CSE3CS301L0C3S3,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S3,45,false,theory,
+CSE3CS301L1C3S1,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S1,45,false,theory,
+CSE3CS301L1C3S2,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S2,45,false,theory,
+CSE3CS301L1C3S3,CS-301 Data Structures & Algorithms,90,t-nu-cse-07,C3S3,45,false,theory,
+CSE3CS301BC3S1,CS-301 Lab Data Structures & Algorithms,120,t-nu-cse-08,C3S1,30,false,lab,MOCK:seniors
+CSE3CS301BC3S2,CS-301 Lab Data Structures & Algorithms,120,t-nu-cse-08,C3S2,30,false,lab,MOCK:seniors
+CSE3CS301BC3S3,CS-301 Lab Data Structures & Algorithms,120,t-nu-cse-08,C3S3,30,false,lab,MOCK:seniors
+CSE3CS353L0C3S1,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S1,45,false,theory,
+CSE3CS353L0C3S2,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S2,45,false,theory,
+CSE3CS353L0C3S3,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S3,45,false,theory,
+CSE3CS353L1C3S1,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S1,45,false,theory,
+CSE3CS353L1C3S2,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S2,45,false,theory,
+CSE3CS353L1C3S3,CS-353 Microprocessors & Microcontrollers,90,t-nu-cse-12,C3S3,45,false,theory,
+CSE3CS353BC3S1,CS-353 Lab Microprocessors & Microcontrollers,120,t-nu-cse-01,C3S1,30,false,lab,MOCK:seniors
+CSE3CS353BC3S2,CS-353 Lab Microprocessors & Microcontrollers,120,t-nu-cse-01,C3S2,30,false,lab,MOCK:seniors
+CSE3CS353BC3S3,CS-353 Lab Microprocessors & Microcontrollers,120,t-nu-cse-01,C3S3,30,false,lab,MOCK:seniors
+CSE3CS272L0C3S1,CS-272 Web Design & Development,90,t-nu-cse-05,C3S1,45,false,theory,
+CSE3CS272L0C3S2,CS-272 Web Design & Development,90,t-nu-cse-05,C3S2,45,false,theory,
+CSE3CS272L0C3S3,CS-272 Web Design & Development,90,t-nu-cse-05,C3S3,45,false,theory,
+CSE3CS272L1C3S1,CS-272 Web Design & Development,60,t-nu-cse-05,C3S1,45,false,theory,
+CSE3CS272L1C3S2,CS-272 Web Design & Development,60,t-nu-cse-05,C3S2,45,false,theory,
+CSE3CS272L1C3S3,CS-272 Web Design & Development,60,t-nu-cse-05,C3S3,45,false,theory,
+CSE3CS272BC3S1,CS-272 Lab Web Design & Development,120,t-nu-cse-06,C3S1,30,false,lab,MOCK:seniors
+CSE3CS272BC3S2,CS-272 Lab Web Design & Development,120,t-nu-cse-06,C3S2,30,false,lab,MOCK:seniors
+CSE3CS272BC3S3,CS-272 Lab Web Design & Development,120,t-nu-cse-06,C3S3,30,false,lab,MOCK:seniors
+CSE3MATH361L0C3S1,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S1,45,false,theory,
+CSE3MATH361L0C3S2,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S2,45,false,theory,
+CSE3MATH361L0C3S3,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S3,45,false,theory,
+CSE3MATH361L1C3S1,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S1,45,false,theory,
+CSE3MATH361L1C3S2,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S2,45,false,theory,
+CSE3MATH361L1C3S3,MATH-361 Numerical Analysis,90,t-nu-cse-10,C3S3,45,false,theory,
+CSE3CS250L0C3S1,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S1,45,false,theory,
+CSE3CS250L0C3S2,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S2,45,false,theory,
+CSE3CS250L0C3S3,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S3,45,false,theory,
+CSE3CS250L1C3S1,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S1,45,false,theory,
+CSE3CS250L1C3S2,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S2,45,false,theory,
+CSE3CS250L1C3S3,CS-250 Calculus Based Physics,90,t-nu-cse-03,C3S3,45,false,theory,
+CSE4CS335L0C4S1,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S1,45,false,theory,
+CSE4CS335L0C4S2,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S2,45,false,theory,
+CSE4CS335L0C4S3,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S3,45,false,theory,
+CSE4CS335L1C4S1,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S1,45,false,theory,
+CSE4CS335L1C4S2,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S2,45,false,theory,
+CSE4CS335L1C4S3,CS-335 Computer Organization & Assembly Language,90,t-nu-cse-09,C4S3,45,false,theory,
+CSE4CS335BC4S1,CS-335 Lab Computer Organization & Assembly Language,120,t-nu-cse-10,C4S1,30,false,lab,MOCK:seniors
+CSE4CS335BC4S2,CS-335 Lab Computer Organization & Assembly Language,120,t-nu-cse-10,C4S2,30,false,lab,MOCK:seniors
+CSE4CS335BC4S3,CS-335 Lab Computer Organization & Assembly Language,120,t-nu-cse-10,C4S3,30,false,lab,MOCK:seniors
+CSE4CS341L0C4S1,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S1,45,false,theory,
+CSE4CS341L0C4S2,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S2,45,false,theory,
+CSE4CS341L0C4S3,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S3,45,false,theory,
+CSE4CS341L1C4S1,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S1,45,false,theory,
+CSE4CS341L1C4S2,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S2,45,false,theory,
+CSE4CS341L1C4S3,CS-341 Object Oriented Design & Analysis with UML,90,t-nu-cse-02,C4S3,45,false,theory,
+CSE4CS341BC4S1,CS-341 Lab Object Oriented Design & Analysis with UML,120,t-nu-cse-03,C4S1,30,false,lab,MOCK:seniors
+CSE4CS341BC4S2,CS-341 Lab Object Oriented Design & Analysis with UML,120,t-nu-cse-03,C4S2,30,false,lab,MOCK:seniors
+CSE4CS341BC4S3,CS-341 Lab Object Oriented Design & Analysis with UML,120,t-nu-cse-03,C4S3,30,false,lab,MOCK:seniors
+CSE4CS205L0C4S1,CS-205 Operating Systems,90,t-nu-cse-07,C4S1,45,false,theory,
+CSE4CS205L0C4S2,CS-205 Operating Systems,90,t-nu-cse-07,C4S2,45,false,theory,
+CSE4CS205L0C4S3,CS-205 Operating Systems,90,t-nu-cse-07,C4S3,45,false,theory,
+CSE4CS205L1C4S1,CS-205 Operating Systems,90,t-nu-cse-07,C4S1,45,false,theory,
+CSE4CS205L1C4S2,CS-205 Operating Systems,90,t-nu-cse-07,C4S2,45,false,theory,
+CSE4CS205L1C4S3,CS-205 Operating Systems,90,t-nu-cse-07,C4S3,45,false,theory,
+CSE4CS205BC4S1,CS-205 Lab Operating Systems,120,t-nu-cse-08,C4S1,30,false,lab,MOCK:seniors
+CSE4CS205BC4S2,CS-205 Lab Operating Systems,120,t-nu-cse-08,C4S2,30,false,lab,MOCK:seniors
+CSE4CS205BC4S3,CS-205 Lab Operating Systems,120,t-nu-cse-08,C4S3,30,false,lab,MOCK:seniors
+CSE4CS303L0C4S1,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S1,45,false,theory,
+CSE4CS303L0C4S2,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S2,45,false,theory,
+CSE4CS303L0C4S3,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S3,45,false,theory,
+CSE4CS303L1C4S1,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S1,45,false,theory,
+CSE4CS303L1C4S2,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S2,45,false,theory,
+CSE4CS303L1C4S3,CS-303 Automata & Complexity Theory,90,t-nu-cse-12,C4S3,45,false,theory,
+CSE4CS343L0C4S1,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S1,45,false,theory,
+CSE4CS343L0C4S2,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S2,45,false,theory,
+CSE4CS343L0C4S3,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S3,45,false,theory,
+CSE4CS343L1C4S1,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S1,45,false,theory,
+CSE4CS343L1C4S2,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S2,45,false,theory,
+CSE4CS343L1C4S3,CS-343 Probability & Statistics,90,t-nu-cse-05,C4S3,45,false,theory,
+CSE5CS402L0C5S1,CS-402 Database Systems Design & Implementation,90,t-nu-cse-11,C5S1,45,false,theory,
+CSE5CS402L0C5S2,CS-402 Database Systems Design & Implementation,90,t-nu-cse-11,C5S2,45,false,theory,
+CSE5CS402L1C5S1,CS-402 Database Systems Design & Implementation,90,t-nu-cse-11,C5S1,45,false,theory,
+CSE5CS402L1C5S2,CS-402 Database Systems Design & Implementation,90,t-nu-cse-11,C5S2,45,false,theory,
+CSE5CS402BC5S1,CS-402 Lab Database Systems Design & Implementation,120,t-nu-cse-12,C5S1,30,false,lab,MOCK:seniors
+CSE5CS402BC5S2,CS-402 Lab Database Systems Design & Implementation,120,t-nu-cse-12,C5S2,30,false,lab,MOCK:seniors
+CSE5CS455L0C5S1,CS-455 Computer Networks,90,t-nu-cse-04,C5S1,45,false,theory,
+CSE5CS455L0C5S2,CS-455 Computer Networks,90,t-nu-cse-04,C5S2,45,false,theory,
+CSE5CS455L1C5S1,CS-455 Computer Networks,90,t-nu-cse-04,C5S1,45,false,theory,
+CSE5CS455L1C5S2,CS-455 Computer Networks,90,t-nu-cse-04,C5S2,45,false,theory,
+CSE5CS455BC5S1,CS-455 Lab Computer Networks,120,t-nu-cse-05,C5S1,30,false,lab,MOCK:seniors
+CSE5CS455BC5S2,CS-455 Lab Computer Networks,120,t-nu-cse-05,C5S2,30,false,lab,MOCK:seniors
+CSE5CS451L0C5S1,CS-451 Principles of Compiler Design,90,t-nu-cse-09,C5S1,45,false,theory,
+CSE5CS451L0C5S2,CS-451 Principles of Compiler Design,90,t-nu-cse-09,C5S2,45,false,theory,
+CSE5CS451L1C5S1,CS-451 Principles of Compiler Design,90,t-nu-cse-09,C5S1,45,false,theory,
+CSE5CS451L1C5S2,CS-451 Principles of Compiler Design,90,t-nu-cse-09,C5S2,45,false,theory,
+CSE5CS451BC5S1,CS-451 Lab Principles of Compiler Design,120,t-nu-cse-10,C5S1,30,false,lab,MOCK:seniors
+CSE5CS451BC5S2,CS-451 Lab Principles of Compiler Design,120,t-nu-cse-10,C5S2,30,false,lab,MOCK:seniors
+CSE5CS471L0C5S1,CS-471 Artificial Intelligence,90,t-nu-cse-02,C5S1,45,false,theory,
+CSE5CS471L0C5S2,CS-471 Artificial Intelligence,90,t-nu-cse-02,C5S2,45,false,theory,
+CSE5CS471L1C5S1,CS-471 Artificial Intelligence,90,t-nu-cse-02,C5S1,45,false,theory,
+CSE5CS471L1C5S2,CS-471 Artificial Intelligence,90,t-nu-cse-02,C5S2,45,false,theory,
+CSE5SE200L0C5S1,SE-200 Software Engineering Practice,90,t-nu-cse-07,C5S1,45,false,theory,
+CSE5SE200L0C5S2,SE-200 Software Engineering Practice,90,t-nu-cse-07,C5S2,45,false,theory,
+CSE5SE200L1C5S1,SE-200 Software Engineering Practice,90,t-nu-cse-07,C5S1,45,false,theory,
+CSE5SE200L1C5S2,SE-200 Software Engineering Practice,90,t-nu-cse-07,C5S2,45,false,theory,
+CSE6CS501L0C6S1,CS-501 Advanced Algorithms,90,t-nu-cse-01,C6S1,45,false,theory,
+CSE6CS501L0C6S2,CS-501 Advanced Algorithms,90,t-nu-cse-01,C6S2,45,false,theory,
+CSE6CS501L1C6S1,CS-501 Advanced Algorithms,90,t-nu-cse-01,C6S1,45,false,theory,
+CSE6CS501L1C6S2,CS-501 Advanced Algorithms,90,t-nu-cse-01,C6S2,45,false,theory,
+CSE6CS510L0C6S1,CS-510 Information Security,90,t-nu-cse-06,C6S1,45,false,theory,
+CSE6CS510L0C6S2,CS-510 Information Security,90,t-nu-cse-06,C6S2,45,false,theory,
+CSE6CS510L1C6S1,CS-510 Information Security,90,t-nu-cse-06,C6S1,45,false,theory,
+CSE6CS510L1C6S2,CS-510 Information Security,90,t-nu-cse-06,C6S2,45,false,theory,
+CSE6CS510BC6S1,CS-510 Lab Information Security,120,t-nu-cse-07,C6S1,30,false,lab,MOCK:seniors
+CSE6CS510BC6S2,CS-510 Lab Information Security,120,t-nu-cse-07,C6S2,30,false,lab,MOCK:seniors
+CSE6CS520L0C6S1,CS-520 Machine Learning,90,t-nu-cse-11,C6S1,45,false,theory,
+CSE6CS520L0C6S2,CS-520 Machine Learning,90,t-nu-cse-11,C6S2,45,false,theory,
+CSE6CS520L1C6S1,CS-520 Machine Learning,90,t-nu-cse-11,C6S1,45,false,theory,
+CSE6CS520L1C6S2,CS-520 Machine Learning,90,t-nu-cse-11,C6S2,45,false,theory,
+CSE6CS520BC6S1,CS-520 Lab Machine Learning,120,t-nu-cse-12,C6S1,30,false,lab,MOCK:seniors
+CSE6CS520BC6S2,CS-520 Lab Machine Learning,120,t-nu-cse-12,C6S2,30,false,lab,MOCK:seniors
+CSE6CS533L0C6S1,CS-533 Distributed Systems,90,t-nu-cse-04,C6S1,45,false,theory,
+CSE6CS533L0C6S2,CS-533 Distributed Systems,90,t-nu-cse-04,C6S2,45,false,theory,
+CSE6CS533L1C6S1,CS-533 Distributed Systems,90,t-nu-cse-04,C6S1,45,false,theory,
+CSE6CS533L1C6S2,CS-533 Distributed Systems,90,t-nu-cse-04,C6S2,45,false,theory,
+CSE6CS533BC6S1,CS-533 Lab Distributed Systems,120,t-nu-cse-05,C6S1,30,false,lab,MOCK:seniors
+CSE6CS533BC6S2,CS-533 Lab Distributed Systems,120,t-nu-cse-05,C6S2,30,false,lab,MOCK:seniors
+CSE6CS599BC6S1,CS-599 Lab Final Year Project-I,120,t-nu-cse-10,C6S1,30,false,lab,MOCK:seniors
+CSE6CS599BC6S2,CS-599 Lab Final Year Project-I,120,t-nu-cse-10,C6S2,30,false,lab,MOCK:seniors
+ECE1EL101L0E1S1,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S1,45,false,theory,
+ECE1EL101L0E1S2,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S2,45,false,theory,
+ECE1EL101L0E1S3,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S3,45,false,theory,
+ECE1EL101L0E1S4,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S4,45,false,theory,
+ECE1EL101L1E1S1,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S1,45,false,theory,
+ECE1EL101L1E1S2,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S2,45,false,theory,
+ECE1EL101L1E1S3,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S3,45,false,theory,
+ECE1EL101L1E1S4,EL-101 Circuit Analysis,90,t-nu-ece-03,E1S4,45,false,theory,
+ECE1EL101BE1S1,EL-101 Lab Circuit Analysis,120,t-nu-ece-04,E1S1,30,false,lab,MOCK:freshers
+ECE1EL101BE1S2,EL-101 Lab Circuit Analysis,120,t-nu-ece-04,E1S2,30,false,lab,MOCK:freshers
+ECE1EL101BE1S3,EL-101 Lab Circuit Analysis,120,t-nu-ece-04,E1S3,30,false,lab,MOCK:freshers
+ECE1EL101BE1S4,EL-101 Lab Circuit Analysis,120,t-nu-ece-04,E1S4,30,false,lab,MOCK:freshers
+ECE1EE110L0E1S1,EE-110 Introduction to Computing,90,t-nu-ece-08,E1S1,45,false,theory,
+ECE1EE110L0E1S2,EE-110 Introduction to Computing,90,t-nu-ece-08,E1S2,45,false,theory,
+ECE1EE110L0E1S3,EE-110 Introduction to Computing,90,t-nu-ece-08,E1S3,45,false,theory,
+ECE1EE110L0E1S4,EE-110 Introduction to Computing,90,t-nu-ece-08,E1S4,45,false,theory,
+ECE1EE110L1E1S1,EE-110 Introduction to Computing,60,t-nu-ece-08,E1S1,45,false,theory,
+ECE1EE110L1E1S2,EE-110 Introduction to Computing,60,t-nu-ece-08,E1S2,45,false,theory,
+ECE1EE110L1E1S3,EE-110 Introduction to Computing,60,t-nu-ece-08,E1S3,45,false,theory,
+ECE1EE110L1E1S4,EE-110 Introduction to Computing,60,t-nu-ece-08,E1S4,45,false,theory,
+ECE1EE110BE1S1,EE-110 Lab Introduction to Computing,120,t-nu-ece-09,E1S1,30,false,lab,MOCK:freshers
+ECE1EE110BE1S2,EE-110 Lab Introduction to Computing,120,t-nu-ece-09,E1S2,30,false,lab,MOCK:freshers
+ECE1EE110BE1S3,EE-110 Lab Introduction to Computing,120,t-nu-ece-09,E1S3,30,false,lab,MOCK:freshers
+ECE1EE110BE1S4,EE-110 Lab Introduction to Computing,120,t-nu-ece-09,E1S4,30,false,lab,MOCK:freshers
+ECE1MATH101L0,MATH-101 Calculus & Analytical Geometry,90,t-nu-ece-01,E1S1;E1S2;E1S3;E1S4,180,true,theory,
+ECE1MATH101L1,MATH-101 Calculus & Analytical Geometry,90,t-nu-ece-01,E1S1;E1S2;E1S3;E1S4,180,true,theory,
+ECE1PHY100L0E1S1,PHY-100 College Physics,90,t-nu-ece-06,E1S1,45,false,theory,
+ECE1PHY100L0E1S2,PHY-100 College Physics,90,t-nu-ece-06,E1S2,45,false,theory,
+ECE1PHY100L0E1S3,PHY-100 College Physics,90,t-nu-ece-06,E1S3,45,false,theory,
+ECE1PHY100L0E1S4,PHY-100 College Physics,90,t-nu-ece-06,E1S4,45,false,theory,
+ECE1PHY100L1E1S1,PHY-100 College Physics,90,t-nu-ece-06,E1S1,45,false,theory,
+ECE1PHY100L1E1S2,PHY-100 College Physics,90,t-nu-ece-06,E1S2,45,false,theory,
+ECE1PHY100L1E1S3,PHY-100 College Physics,90,t-nu-ece-06,E1S3,45,false,theory,
+ECE1PHY100L1E1S4,PHY-100 College Physics,90,t-nu-ece-06,E1S4,45,false,theory,
+ECE1HU114L0,HU-114 Functional English,90,t-nu-ece-11,E1S1;E1S2;E1S3;E1S4,180,true,theory,
+ECE1HU114L1,HU-114 Functional English,90,t-nu-ece-11,E1S1;E1S2;E1S3;E1S4,180,true,theory,
+ECE3EE215L0E3S1,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S1,45,false,theory,
+ECE3EE215L0E3S2,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S2,45,false,theory,
+ECE3EE215L0E3S3,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S3,45,false,theory,
+ECE3EE215L1E3S1,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S1,45,false,theory,
+ECE3EE215L1E3S2,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S2,45,false,theory,
+ECE3EE215L1E3S3,EE-215 Electronic Devices & Circuits,90,t-nu-ece-07,E3S3,45,false,theory,
+ECE3EE215BE3S1,EE-215 Lab Electronic Devices & Circuits,120,t-nu-ece-08,E3S1,30,false,lab,MOCK:seniors
+ECE3EE215BE3S2,EE-215 Lab Electronic Devices & Circuits,120,t-nu-ece-08,E3S2,30,false,lab,MOCK:seniors
+ECE3EE215BE3S3,EE-215 Lab Electronic Devices & Circuits,120,t-nu-ece-08,E3S3,30,false,lab,MOCK:seniors
+ECE3EE223L0E3S1,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S1,45,false,theory,
+ECE3EE223L0E3S2,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S2,45,false,theory,
+ECE3EE223L0E3S3,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S3,45,false,theory,
+ECE3EE223L1E3S1,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S1,45,false,theory,
+ECE3EE223L1E3S2,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S2,45,false,theory,
+ECE3EE223L1E3S3,EE-223 Digital Logic Design,90,t-nu-ece-12,E3S3,45,false,theory,
+ECE3EE223BE3S1,EE-223 Lab Digital Logic Design,120,t-nu-ece-01,E3S1,30,false,lab,MOCK:seniors
+ECE3EE223BE3S2,EE-223 Lab Digital Logic Design,120,t-nu-ece-01,E3S2,30,false,lab,MOCK:seniors
+ECE3EE223BE3S3,EE-223 Lab Digital Logic Design,120,t-nu-ece-01,E3S3,30,false,lab,MOCK:seniors
+ECE3MATH235L0E3S1,MATH-235 Differential Equations,90,t-nu-ece-05,E3S1,45,false,theory,
+ECE3MATH235L0E3S2,MATH-235 Differential Equations,90,t-nu-ece-05,E3S2,45,false,theory,
+ECE3MATH235L0E3S3,MATH-235 Differential Equations,90,t-nu-ece-05,E3S3,45,false,theory,
+ECE3MATH235L1E3S1,MATH-235 Differential Equations,90,t-nu-ece-05,E3S1,45,false,theory,
+ECE3MATH235L1E3S2,MATH-235 Differential Equations,90,t-nu-ece-05,E3S2,45,false,theory,
+ECE3MATH235L1E3S3,MATH-235 Differential Equations,90,t-nu-ece-05,E3S3,45,false,theory,
+ECE3EE347L0E3S1,EE-347 Signals & Systems,90,t-nu-ece-10,E3S1,45,false,theory,
+ECE3EE347L0E3S2,EE-347 Signals & Systems,90,t-nu-ece-10,E3S2,45,false,theory,
+ECE3EE347L0E3S3,EE-347 Signals & Systems,90,t-nu-ece-10,E3S3,45,false,theory,
+ECE3EE347L1E3S1,EE-347 Signals & Systems,90,t-nu-ece-10,E3S1,45,false,theory,
+ECE3EE347L1E3S2,EE-347 Signals & Systems,90,t-nu-ece-10,E3S2,45,false,theory,
+ECE3EE347L1E3S3,EE-347 Signals & Systems,90,t-nu-ece-10,E3S3,45,false,theory,
+ECE5EE431L0E5S1,EE-431 Communication Systems,90,t-nu-ece-11,E5S1,45,false,theory,
+ECE5EE431L0E5S2,EE-431 Communication Systems,90,t-nu-ece-11,E5S2,45,false,theory,
+ECE5EE431L1E5S1,EE-431 Communication Systems,90,t-nu-ece-11,E5S1,45,false,theory,
+ECE5EE431L1E5S2,EE-431 Communication Systems,90,t-nu-ece-11,E5S2,45,false,theory,
+ECE5EE431BE5S1,EE-431 Lab Communication Systems,120,t-nu-ece-12,E5S1,30,false,lab,MOCK:seniors
+ECE5EE431BE5S2,EE-431 Lab Communication Systems,120,t-nu-ece-12,E5S2,30,false,lab,MOCK:seniors
+ECE5EE456L0E5S1,EE-456 Embedded Systems Design,90,t-nu-ece-04,E5S1,45,false,theory,
+ECE5EE456L0E5S2,EE-456 Embedded Systems Design,90,t-nu-ece-04,E5S2,45,false,theory,
+ECE5EE456L1E5S1,EE-456 Embedded Systems Design,90,t-nu-ece-04,E5S1,45,false,theory,
+ECE5EE456L1E5S2,EE-456 Embedded Systems Design,90,t-nu-ece-04,E5S2,45,false,theory,
+ECE5EE456BE5S1,EE-456 Lab Embedded Systems Design,120,t-nu-ece-05,E5S1,30,false,lab,MOCK:seniors
+ECE5EE456BE5S2,EE-456 Lab Embedded Systems Design,120,t-nu-ece-05,E5S2,30,false,lab,MOCK:seniors
+ECE5EE348L0E5S1,EE-348 Control Systems,90,t-nu-ece-09,E5S1,45,false,theory,
+ECE5EE348L0E5S2,EE-348 Control Systems,90,t-nu-ece-09,E5S2,45,false,theory,
+ECE5EE348L1E5S1,EE-348 Control Systems,90,t-nu-ece-09,E5S1,45,false,theory,
+ECE5EE348L1E5S2,EE-348 Control Systems,90,t-nu-ece-09,E5S2,45,false,theory,
+ECE5EE571L0E5S1,EE-571 Digital Signal Processing,90,t-nu-ece-02,E5S1,45,false,theory,
+ECE5EE571L0E5S2,EE-571 Digital Signal Processing,90,t-nu-ece-02,E5S2,45,false,theory,
+ECE5EE571L1E5S1,EE-571 Digital Signal Processing,90,t-nu-ece-02,E5S1,45,false,theory,
+ECE5EE571L1E5S2,EE-571 Digital Signal Processing,90,t-nu-ece-02,E5S2,45,false,theory,
+ECE5EE571BE5S1,EE-571 Lab Digital Signal Processing,120,t-nu-ece-03,E5S1,30,false,lab,MOCK:seniors
+ECE5EE571BE5S2,EE-571 Lab Digital Signal Processing,120,t-nu-ece-03,E5S2,30,false,lab,MOCK:seniors

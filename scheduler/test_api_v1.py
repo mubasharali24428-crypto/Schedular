@@ -19,11 +19,13 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def seed():
-    version = TimetableVersion.objects.create(semester="API-TERM", department="API", state="published")
+    # Rows are seeded while draft; the version is published after (D2 model guard).
+    version = TimetableVersion.objects.create(semester="API-TERM", department="API", state="draft")
     Assignment.objects.create(version=version, session_id="API-S1", day=0, start="09:00",
                               end="10:00", room_id="API-R1", substitute_teacher="t-sub")
     Assignment.objects.create(version=version, session_id="API-S2", day=1, start="09:00",
                               end="10:00", room_id="API-R1")
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     TimetableVersion.objects.create(semester="API-DRAFT", department="API", state="draft")
     TimetableVersion.objects.create(semester="API-TERM", department="APIX", state="archived")
     return version

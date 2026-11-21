@@ -1,0 +1,107 @@
+{# Phase 3 (3.3) — the swappable draft-editor fragment. The whole #draft-grid-root #}
+{# is replaced after every move/weights/resolve POST so the grid, panel and #}
+{# messages never drift apart. Expects the _draft_grid_context dict. #}
+<div id="draft-grid-root" data-revision="{{ version.updated_at.isoformat }}">
+  {% if error %}<div class="card mb-4"><p class="text-sm" style="color: var(--danger)">⚠ {{ error }}
+    {% if explain_url %}<a class="btn btn-outline btn-sm" href="{{ explain_url }}"
+       hx-get="{{ explain_url }}" hx-target="#explain-panel" hx-swap="innerHTML">Why? Show reasons &amp; free slots</a>{% endif %}
+  </p></div>{% endif %}
+  {% if notice %}<div class="card mb-4"><p class="text-sm" style="color: var(--primary-600)">✓ {{ notice }}</p></div>{% endif %}
+  <div id="explain-panel" class="mb-4"></div>
+
+  <div class="card mb-4">
+    <h3 class="font-medium mb-2">Draft grid — drag a block onto any slot to move it</h3>
+    <p class="text-sm mb-2" style="color: var(--text-muted)">Drops are checked with the solver's own placement rules (overlaps, capacity, room type, features, windows); an illegal drop is refused with the reason, and the room falls back to the first legal one when the current room can't take the slot. Every drop is audited.</p>
+    {% if grid and grid.blocks %}
+    <div class="weekgrid-scroll">
+    <div class="weekgrid" id="draft-weekgrid" style="--wg-rows: {{ grid.slots|length }}; --wg-days: {{ grid.days|length }};" data-move-url="{% url 'ui:draft_move' version.pk %}">
+      <div class="wg-corner"></div>
+      {% for day in grid.days %}<div class="wg-dayhead">{{ day.name }}</div>{% endfor %}
+      {% for slot in grid.slots %}
+        <div class="wg-slot">{{ slot }}</div>
+        {% for day in grid.days %}
+        <div class="wg-drop" data-day="{{ day.index }}" data-start="{{ slot }}"
+             style="grid-column: {{ day.index|add:2 }}; grid-row: {{ forloop.parentloop.counter|add:1 }};"></div>
+        {% endfor %}
+      {% endfor %}
+      {% for block in grid.blocks %}
+      <div class="wg-block wg-{{ block.kind }}{% if block.changed %} wg-changed{% endif %}" draggable="true"
+           data-session-id="{{ block.session_id }}" data-part-index="{{ block.part_index|default_if_none:'' }}"
+           data-room="{{ block.room_id }}"
+           style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
+           title="{{ block.title }} — {{ block.subtitle }}">
+        <span class="wg-title">{{ block.title }}</span>
+        <span class="wg-sub">{{ block.subtitle }}</span>
+        {% if block.substitute %}<span class="wg-sub-badge">sub: {{ block.substitute }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    </div>
+    {% else %}
+    <p class="text-sm" style="color: var(--text-muted)">This draft has no placements yet — solve it (full or scoped) or publish a draft with rows first.</p>
+    {% endif %}
+  </div>
+
+  <div class="grid grid-cols-2 gap-4">
+    <div class="card">
+      <h3 class="font-medium mb-2">Weights (3.4/3.5)</h3>
+      {% if can_write %}
+      <form method="post" action="{% url 'ui:draft_weights' version.pk %}" hx-post="{% url 'ui:draft_weights' version.pk %}" hx-target="#draft-grid-root" hx-swap="outerHTML" class="space-y-2">
+        {% csrf_token %}
+        <input type="hidden" name="expected_updated_at" value="{{ version.updated_at.isoformat }}">
+        <label class="text-sm block">Solver
+          <select name="engine" class="form-input">
+            <option value="heuristic" {% if version.engine == 'heuristic' %}selected{% endif %}>Heuristic</option>
+            <option value="cpsat" {% if version.engine == 'cpsat' %}selected{% endif %}>CP-SAT (feasibility)</option>
+          </select>
+        </label>
+        <div class="flex flex-wrap gap-2 mb-2">
+          {% for name, preset in profiles.items %}
+          <button class="btn btn-outline text-xs" type="submit" name="profile" value="{{ name }}">{{ name }}</button>
+          {% endfor %}
+        </div>
+        <label class="text-sm block">Department room preference <input name="home_strength" class="form-input" value="{{ weights.home_strength }}" placeholder="1.0"></label>
+        <label class="text-sm block">Compact days <input name="gap_strength" class="form-input" value="{{ weights.gap_strength }}" placeholder="1.0"></label>
+        <label class="text-sm block">Fewer room changes <input name="room_moves_strength" class="form-input" value="{{ weights.room_moves_strength }}" placeholder="0.0"></label>
+        <label class="text-sm block">Room size fit <input name="waste_strength" class="form-input" value="{{ weights.waste_strength }}" placeholder="0.0"></label>
+        <label class="text-sm block">Teacher buffer (minutes) <input name="teacher_buffer_min" class="form-input" value="{{ weights.teacher_buffer_min }}" placeholder="0"></label>
+        <label class="text-sm block">Daily teaching cap (minutes, 0 = none) <input name="teacher_daily_cap_min" class="form-input" value="{{ weights.teacher_daily_cap_min }}" placeholder="0"></label>
+        <button class="btn btn-primary mt-2" type="submit">Save weights</button>
+      </form>
+      <ul class="text-sm mt-3 space-y-1" style="color: var(--text-muted)">
+        {% for key, why in weight_explanations %}<li><strong>{{ key }}</strong> — {{ why }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm" style="color: var(--text-muted)">Weights are editable by write roles.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h3 class="font-medium mb-2">Partial re-solve (3.6)</h3>
+      {% if can_write %}
+      <form method="post" action="{% url 'ui:draft_resolve' version.pk %}" hx-post="{% url 'ui:draft_resolve' version.pk %}" hx-target="#draft-grid-root" hx-swap="outerHTML" class="space-y-2">
+        {% csrf_token %}
+        <input type="hidden" name="expected_updated_at" value="{{ version.updated_at.isoformat }}">
+        <label class="text-sm block">Department <input name="department" class="form-input" placeholder="e.g. CSE (blank = all)"></label>
+        <label class="text-sm block">Room type
+          <select name="room_type" class="form-input">
+            <option value="">any</option>
+            <option value="theory">theory</option>
+            <option value="lab">lab</option>
+          </select>
+        </label>
+        <label class="text-sm block">Re-solve blocks currently on day
+          <select name="day" class="form-input">
+            <option value="">any day</option>
+            {% for name in days %}<option value="{{ forloop.counter0 }}">{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-primary mt-2" type="submit">Re-solve scoped</button>
+        <p class="text-sm mt-2" style="color: var(--text-muted)">Only the selected sessions are re-solved. Other bookings stay fixed and reserve their rooms, teachers and sections. A blank form re-solves the whole draft.</p>
+      </form>
+      {% else %}
+      <p class="text-sm" style="color: var(--text-muted)">Re-solving is a write-role action.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>

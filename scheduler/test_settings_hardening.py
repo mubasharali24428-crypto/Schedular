@@ -6,6 +6,37 @@ from django.conf import settings
 from config import settings as live
 
 
+def test_smtp_configuration_reaches_a_fresh_process():
+    import json
+    import os
+    import subprocess
+    import sys
+
+    defaults = {
+        "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "EMAIL_HOST": "localhost", "EMAIL_PORT": 25,
+        "EMAIL_HOST_USER": "", "EMAIL_HOST_PASSWORD": "",
+        "EMAIL_USE_TLS": False, "EMAIL_USE_SSL": False, "EMAIL_TIMEOUT": None,
+        "DEFAULT_FROM_EMAIL": "webmaster@localhost", "SERVER_EMAIL": "root@localhost",
+    }
+    configured = dict(defaults, EMAIL_HOST="mailpit", EMAIL_PORT=1025,
+                      EMAIL_HOST_USER="local-user", EMAIL_HOST_PASSWORD="test-only",
+                      EMAIL_USE_TLS=True, EMAIL_TIMEOUT=12,
+                      DEFAULT_FROM_EMAIL="scheduler@example.test",
+                      SERVER_EMAIL="errors@example.test")
+    code = ("import json; from config import settings as s; "
+            f"print(json.dumps({{k: getattr(s, k) for k in {list(defaults)!r}}}))")
+    env = {k: v for k, v in os.environ.items() if k not in defaults}
+    env.update(DJANGO_DEBUG="1", DJANGO_LOG_TO_FILE="0")
+    for values in (defaults, configured):
+        process_env = env.copy()
+        if values is configured:
+            process_env.update({k: str(v) for k, v in values.items()})
+        result = subprocess.run([sys.executable, "-c", code], env=process_env,
+                                capture_output=True, text=True, check=True)
+        assert json.loads(result.stdout) == values
+
+
 def test_env_helpers(monkeypatch):
     monkeypatch.setenv("T63_I", "42")
     monkeypatch.setenv("T63_BAD", "nope")
@@ -94,7 +125,10 @@ def test_unwritable_log_dir_drops_the_file_handler_and_still_logs_to_console():
     assert "file" not in cfg["handlers"]
     assert cfg["handlers"]["console"]["formatter"] == "json"
     assert cfg["root"]["handlers"] == ["console"]
-    assert cfg["loggers"]["django.request"]["handlers"] == ["console"]
+    # 5.3: error capture rides with the base handlers wherever they go, and
+    # never enters root (only the app's error-class loggers carry it).
+    assert cfg["loggers"]["django.request"]["handlers"] == ["console", "error_report"]
+    assert "error_report" not in cfg["root"]["handlers"]
 
 
 def test_file_handler_can_be_switched_off_by_env(tmp_path):
@@ -109,14 +143,15 @@ def test_mail_admins_is_gated_on_debug_zero_admins_and_the_env_switch():
     assert on["handlers"]["mail_admins"]["class"] == "django.utils.log.AdminEmailHandler"
     assert on["handlers"]["mail_admins"]["filters"] == ["request_id", "require_debug_false"]
     assert on["handlers"]["mail_admins"]["level"] == "ERROR"
-    # only the error-class loggers mail; access lines must not
-    assert on["loggers"]["django.request"]["handlers"][-1] == "mail_admins"
-    assert on["loggers"]["django.security"]["handlers"][-1] == "mail_admins"
+    # only the error-class loggers mail; access lines must not (the trailing
+    # handler since 5.3 is the error capturer, so membership is the claim)
+    assert "mail_admins" in on["loggers"]["django.request"]["handlers"]
+    assert "mail_admins" in on["loggers"]["django.security"]["handlers"]
     assert "mail_admins" not in on["loggers"]["django.server"]["handlers"]
 
     off = live._build_logging("/tmp", "INFO", 1024, 1, mail_enabled=False)
     assert "mail_admins" not in off["handlers"]
-    assert off["loggers"]["django.request"]["handlers"] == ["console"]
+    assert off["loggers"]["django.request"]["handlers"] == ["console", "error_report"]
 
 
 def test_admins_mail_is_silent_when_django_admins_is_unset():

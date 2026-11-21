@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+
+{% block title %}Import batches — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Import batches</h1>
+  <a class="btn btn-outline text-sm" href="{% url 'ui:import_page' %}">Back to import</a>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Every import (CLI or web) stamps one batch with the entities it wrote.
+    Rollback restores updated rows to their prior values and deletes rows the batch
+    created — unless something else now uses them (placements, enrollments, windows),
+    in which case they are kept and reported. Rollbacks refuse while a published
+    version exists, exactly like imports do.
+  </p>
+</div>
+
+<div class="card">
+  {% if batches %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Batch</th><th>Kind</th><th>By</th><th>When</th><th>Written</th><th>Rejected</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for b in batches %}
+      <tr>
+        <td>#{{ b.pk }}</td>
+        <td>{{ b.kind }}</td>
+        <td>{{ b.created_by }}</td>
+        <td>{{ b.created_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ b.written }}</td>
+        <td>{{ b.rejected }}</td>
+        <td>
+          {% if b.undone %}<span class="badge badge-conflict">undone {{ b.undone_at|date:"Y-m-d H:i" }}</span>
+          {% else %}<span class="badge badge-ok">active</span>{% endif %}
+        </td>
+        <td>
+          {% if can_write and not b.undone %}
+          <form method="post" action="{% url 'ui:import_batch_undo' b.pk %}">
+            {% csrf_token %}
+            <button class="btn btn-outline text-xs" type="submit">Roll back</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No imports yet — batches appear here after the first --confirm run.</p>
+  {% endif %}
+</div>
+{% endblock %}

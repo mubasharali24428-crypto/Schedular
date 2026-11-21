@@ -66,3 +66,19 @@ def test_gemini_thinking(monkeypatch):
 def test_missing_key():
     with pytest.raises(ProviderError):
         complete(ProviderConfig("openai", "m", "", ""), "s", "u")
+
+
+def test_private_flag_makes_the_loopback_opt_in_real(settings):
+    """L-4: the setting relaxed the save-time check only, so an operator who
+    opted into a local model still failed on the first request. Both halves now
+    answer from one rule — and only a literal loopback URL passes."""
+    url = "http://127.0.0.1:11434/v1/chat/completions"
+    with pytest.raises(ProviderError, match="blocked outbound URL"):
+        providers._request(url, {}, {})
+
+    settings.ALLOW_PRIVATE_LLM_BASE_URL = True
+    assert providers._request(url, {}, {}).full_url == url
+
+    for still_blocked in ("http://192.168.1.10:8000/v1", "http://169.254.169.254/latest"):
+        with pytest.raises(ProviderError, match="blocked outbound URL"):
+            providers._request(still_blocked, {}, {})

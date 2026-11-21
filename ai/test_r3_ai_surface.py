@@ -99,14 +99,15 @@ def test_review_actions(client, user, cred):
         pid = _post(client, {"action": "execute_tool", "tool_name": "list_rooms"}).json()["proposal_id"]
     assert _post(client, {"action": "review_proposal"}).status_code == 400
     assert _post(client, {"action": "review_proposal", "proposal_id": pid}).status_code == 400
-    # the dispatcher reads one "action"; reviews go through the handler directly
+    # The dispatcher reads `action`; the review decision is its own field.
     from scheduler import views_ai
     rf = RequestFactory().post("/")
     rf.user = user
-    assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "bogus"}).status_code == 400
-    ok = views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "approve", "comments": "ok"})
+    assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "decision": "bogus"}).status_code == 400
+    ok = views_ai.review_proposal_handler(rf, {"proposal_id": pid, "decision": "approve", "comments": "ok"})
     assert ok.status_code == 200 and json.loads(ok.content)["proposal"]["status"] == "approved"
-    assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "action": "reject"}).status_code == 500
+    # A second decision is a refused state transition, not a 500.
+    assert views_ai.review_proposal_handler(rf, {"proposal_id": pid, "decision": "reject"}).status_code == 400
 
 
 def test_chat(client, user, cred):

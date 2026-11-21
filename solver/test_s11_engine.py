@@ -10,7 +10,8 @@ from solver.samples import SAMPLES, dump, load_request
 from solver.solver import solve
 from solver.types import ContractError
 
-pytestmark = pytest.mark.slow  # R3.3: excluded by `-m "not slow"`; CI nightly runs everything
+pytestmark = pytest.mark.slow  # out of the fast gate; runs in CI only on a nightly or a
+# `full_suite=true` dispatch — see docs/runbook.md and tests_e2e/test_ci_workflow.py
 
 
 def _req() -> dict:

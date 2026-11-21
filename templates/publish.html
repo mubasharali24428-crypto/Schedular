@@ -14,10 +14,11 @@
 
 <div class="grid grid-cols-2 gap-4 mb-6">
   <div class="card">
-    <h3 class="font-medium mb-4">Drafts</h3>
-    <div id="drafts-grid">
-      {% include "partials/publish_table.html" with items=drafts status="draft" %}
-    </div>
+  <h3 class="font-medium mb-4">Drafts</h3>
+  <p class="text-sm mb-2" style="color: var(--text-muted)">Open a draft's grid editor to drag blocks, tune weights or re-solve a scope.</p>
+  <div id="drafts-grid">
+    {% include "partials/publish_table.html" with items=drafts status="draft" %}
+  </div>
   </div>
   <div class="card">
     <h3 class="font-medium mb-4">Published</h3>
@@ -44,10 +45,26 @@
     </tbody>
   </table>
 </div>
+{% include "partials/pager.html" %}
   {% else %}
   <p class="text-gray-500 text-sm">Nothing published yet — publish a draft first, then flag placements here.</p>
   {% endif %}
 </div>
+
+<div id="validate-output" class="mb-4"></div>
+
+{% if can_write %}
+<div class="card mt-4">
+  <h3 class="font-medium mb-3">Start a new term from a publication</h3>
+  <form method="post" action="{% url 'ui:rollover_page' %}" class="grid grid-cols-3 gap-3">
+    {% csrf_token %}
+    <label>Source semester <input class="form-input" name="semester" required maxlength="16"></label>
+    <label>Department <input class="form-input" name="department" required maxlength="32"></label>
+    <label>New semester <input class="form-input" name="new_semester" required maxlength="16"></label>
+    <button class="btn btn-primary" type="submit">Create rollover draft</button>
+  </form>
+</div>
+{% endif %}
 
 <div class="card mt-4">
   <h3 class="font-medium mb-2">Workflow Rules</h3>

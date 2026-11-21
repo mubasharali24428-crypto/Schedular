@@ -68,8 +68,9 @@ def test_dashboard_shows_all_five_kpis(client):
     assert "Upcoming Sessions" not in html
 
 
-def test_dashboard_command_center(client):
-    html = client.get("/").content.decode()
+def test_dashboard_command_center(admin_client):
+    # Anonymous/unbound users intentionally have no department snapshot.
+    html = admin_client.get("/").content.decode()
     assert "Week at a glance" in html
     assert "wg-block" in html
     assert "Room use" in html
@@ -109,6 +110,12 @@ def test_mutating_forms_carry_csrf(admin_client):
 
 
 def test_publish_export_repair_pages_render(client):
+    # /disruptions/ is department-scoped (H-3): an anonymous caller has no
+    # department to read and is refused, so this page needs a signed-in admin.
+    from django.contrib.auth.models import User
+
+    User.objects.filter(username="smoke-pages").delete()
+    client.force_login(User.objects.create_superuser("smoke-pages", password="Smoke-2026!"))
     for page in ("/publish/", "/export/", "/reschedule/", "/disruptions/", "/my/", "/grid/"):
         response = client.get(page)
         assert response.status_code == 200, (page, response.status_code)

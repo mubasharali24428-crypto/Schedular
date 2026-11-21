@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Availability — Scheduler{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold text-gray-900 mb-6">Teacher availability (3.9)</h1>
+<p class="text-sm mb-4" style="color: var(--text-muted)">Preferred and avoided weekly windows are soft constraints: the solver ranks around them, and “my timetable” shows how often the published week respects your avoided windows.</p>
+
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Windows</h3>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="table text-sm">
+    <thead><tr><th>Teacher</th><th>Day</th><th>Window</th><th>Kind</th><th></th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.teacher }}</td>
+        <td>{{ row.get_day_display }}</td>
+        <td>{{ row.start }}–{{ row.end }}</td>
+        <td><span class="badge {% if row.kind == 'avoid' %}badge-conflict{% else %}badge-ok{% endif %}">{{ row.kind }}</span></td>
+        <td>
+          {% if can_write %}
+          <form method="post" action="{% url 'ui:availability_page' %}" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="pk" value="{{ row.pk }}">
+            <button class="btn btn-outline text-xs" type="submit">Remove</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No windows recorded — every slot is neutral for every teacher.</p>
+  {% endif %}
+</div>
+
+{% if can_write %}
+<div class="card">
+  <h3 class="font-medium mb-2">Add a window</h3>
+  <form method="post" action="{% url 'ui:availability_page' %}" class="flex flex-wrap gap-2 items-end">
+    {% csrf_token %}
+    <label class="text-sm">Teacher <input name="teacher" class="form-input" list="avail-teachers" required></label>
+    <datalist id="avail-teachers">
+      {% for name in known_teachers %}<option value="{{ name }}"></option>{% endfor %}
+    </datalist>
+    <label class="text-sm">Day
+      <select name="day" class="form-input">
+        {% for name in days %}<option value="{{ forloop.counter0 }}">{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="text-sm">Start <input name="start" class="form-input" placeholder="08:00" required></label>
+    <label class="text-sm">End <input name="end" class="form-input" placeholder="10:00" required></label>
+    <label class="text-sm">Kind
+      <select name="kind" class="form-input">
+        <option value="avoid">avoid</option>
+        <option value="prefer">prefer</option>
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">Save window</button>
+  </form>
+  <p class="text-sm mt-2" style="color: var(--text-muted)">Windows sit on the 08:00–18:00 half-hour grid.</p>
+</div>
+{% endif %}
+{% endblock %}

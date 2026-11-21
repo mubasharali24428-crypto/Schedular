@@ -236,3 +236,86 @@ def test_smoke_checks_the_commit_the_process_reports(served, expected_ok):
         server.shutdown()
         server.server_close()
     assert (proc.returncode == 0) is expected_ok, proc.stdout + proc.stderr
+
+
+# --- deployment preflight: --check mode is read-only; env vars reach prod settings -----------
+
+def _stub_repo(tmp_path, env_lines, python_body="exit 0"):
+    """deploy.sh in a throwaway repo with a stub `python` first on PATH.
+
+    `sched_python.sh` is copied too: since 2026-10-30 deploy.sh sources it to resolve the
+    interpreter instead of assuming a bare `python`, so an incomplete copy of `scripts/`
+    is exactly what its own guard refuses.
+    """
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(DEPLOY, tmp_path / "scripts" / "deploy.sh")
+    shutil.copy(DEPLOY.parent / "sched_python.sh", tmp_path / "scripts" / "sched_python.sh")
+    (tmp_path / ".env").write_text("\n".join(env_lines) + "\n")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "python"
+    stub.write_text("#!/bin/sh\n" + python_body + "\n")
+    stub.chmod(0o755)
+    return {"PATH": f"{bindir}:{os.environ['PATH']}"}
+
+
+VALID_ENV = ["DJANGO_SECRET_KEY=" + "k" * 40, "DJANGO_DEBUG=0",
+             'APP_RESTART_CMD="sudo systemctl restart scheduler"']
+
+
+def test_deploy_check_mode_passes_on_a_valid_config_and_changes_nothing(tmp_path):
+    env = _stub_repo(tmp_path, VALID_ENV)
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh"), "--check"],
+                          capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "deployable" in proc.stdout
+    for forbidden in ("== backup", "== migrate", "== restart", "git pull", "smoke.sh"):
+        assert forbidden not in proc.stdout, forbidden
+    assert not (tmp_path / "backups").exists()
+
+
+def test_deploy_check_mode_flags_a_short_secret(tmp_path):
+    env = _stub_repo(tmp_path, ["DJANGO_SECRET_KEY=short", "DJANGO_DEBUG=0", "APP_RESTART_CMD=true"])
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh"), "--check"],
+                          capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 1
+    assert "DJANGO_SECRET_KEY" in proc.stdout and "32" in proc.stdout
+
+
+def test_deploy_check_mode_flags_model_drift(tmp_path):
+    env = _stub_repo(tmp_path, VALID_ENV, python_body=(
+        'case "$*" in\n'
+        '  *makemigrations*) echo "Migrations for scheduler:" >&2; exit 1 ;;\n'
+        'esac\n'
+        'exit 0'))
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh"), "--check"],
+                          capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 1
+    assert "FAIL (repo)" in proc.stdout and "migration" in proc.stdout
+
+
+def test_deploy_check_mode_flags_an_unreachable_database(tmp_path):
+    (tmp_path / "db.sqlite3").write_bytes(b"")
+    env = _stub_repo(tmp_path, VALID_ENV, python_body=(
+        'case "$*" in\n'
+        '  *showmigrations*) echo "OperationalError: unable to open database" >&2; exit 1 ;;\n'
+        'esac\n'
+        'exit 0'))
+    proc = subprocess.run(["bash", str(tmp_path / "scripts" / "deploy.sh"), "--check"],
+                          capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 1
+    assert "FAIL (db)" in proc.stdout
+
+
+def test_webhook_and_api_env_reach_production_settings():
+    env = {**os.environ, "DJANGO_SETTINGS_MODULE": "config.settings", "DJANGO_DEBUG": "0",
+           "DJANGO_SECRET_KEY": "k" * 40,
+           "SCHED_API_TOKEN": "t" * 32,
+           "SCHED_WEBHOOK_URL": "https://erp.example.edu/hook",
+           "SCHED_WEBHOOK_SECRET": "s" * 32}
+    code = ("from django.conf import settings as s;"
+            "print(s.SCHED_API_TOKEN);print(s.SCHED_WEBHOOK_URL);print(s.SCHED_WEBHOOK_SECRET)")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          env=env, cwd=REPO, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines() == ["t" * 32, "https://erp.example.edu/hook", "s" * 32]

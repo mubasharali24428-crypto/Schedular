@@ -27,6 +27,15 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def data():
     user = User.objects.create_user("np-user", email="np-user@example.test")
+    # H-2: publishing is department-guarded, so the operator needs a resolvable
+    # department (a bare User resolves to "" and is refused, correctly).
+    from django.contrib.auth.models import Group
+
+    from scheduler.models_version import AppUser
+
+    group, _ = Group.objects.get_or_create(name="hod")
+    user.groups.add(group)
+    AppUser.objects.create(user=user, name="np-user", role="hod", department="NP")
     Room.objects.create(code="NP-R1", capacity=40, type="theory", home_dept="NP")
     Session.objects.create(code="NP-S1", course="NP-Algebra", duration_min=60,
                            section_ids=["NP-A"], combined_strength=20, teacher="np-teacher")

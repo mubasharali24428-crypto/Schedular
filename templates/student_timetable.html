@@ -7,7 +7,12 @@
 <div class="container mx-auto px-4 py-8">
     {% if student %}
     <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900 mb-2">Student Timetable</h1>
+        <div class="flex items-center justify-between flex-wrap gap-2">
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Student Timetable</h1>
+            {% if is_self %}
+            <a class="btn btn-outline text-sm" href="{% url 'ui:student_share' student.id %}">Share my timetable</a>
+            {% endif %}
+        </div>
         <div class="bg-white rounded-lg shadow-md p-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
@@ -28,8 +33,9 @@
                     <h2 class="text-xl font-semibold mb-4">Academic Details</h2>
                     <div class="space-y-2">
                         <p><span class="font-medium">Total Courses:</span> {{ courses|length }}</p>
-                        <p><span class="font-medium">Total Hours:</span> 
-                            {% widthratio courses|length 1 1 %} courses
+                        <p><span class="font-medium">Weekly scheduled:</span>
+                            {{ weekly_hours.0 }}h {{ weekly_hours.1 }}m
+                            across {{ courses|length }} blocks
                         </p>
                         {% if version %}
                         <p><span class="font-medium">Timetable Version:</span> Published</p>

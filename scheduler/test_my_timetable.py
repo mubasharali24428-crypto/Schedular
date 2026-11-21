@@ -17,11 +17,13 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def setup():
     Room.objects.create(code="MT-R1", capacity=40, type="theory", home_dept="MT")
-    Session.objects.create(code="MT-S1", course="MT-Algebra", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-1")
-    Session.objects.create(code="MT-S2", course="MT-Calculus", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-2")
-    version = TimetableVersion.objects.create(semester="MT-TERM", department="MT", state="published")
+    Session.objects.create(code="MT-S1", course="MT-Algebra", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-1", dept="MT")
+    Session.objects.create(code="MT-S2", course="MT-Calculus", duration_min=60, section_ids=["MT-A"], combined_strength=20, teacher="t-cse-2", dept="MT")
+    # Rows first while draft, then publish — the D2 model guard refuses otherwise.
+    version = TimetableVersion.objects.create(semester="MT-TERM", department="MT", state="draft")
     Assignment.objects.create(version=version, session_id="MT-S1", day=0, start="11:00", end="12:00", room_id="MT-R1")
     Assignment.objects.create(version=version, session_id="MT-S2", day=1, start="11:00", end="12:00", room_id="MT-R1")
+    TimetableVersion.objects.filter(pk=version.pk).update(state="published")
     linked = User.objects.create_user("MT-auth1")  # P42 branch 1: linked AppUser.name
     AppUser.objects.create(user=linked, name="t-cse-1", department="MT")
     User.objects.create_user("t-cse-2")  # P42 branch 2: auth username (lazy profile)

@@ -41,7 +41,15 @@ def test_export_bytes_stay_machine_clean_by_design():
     # shapes; a CSV comment line would break parsers). Humans are covered by
     # the export page note + docs. This pins the decision: bytes change only
     # deliberately, with a contract note.
-    code = _read("export/build.py") + _read("export/formats.py") + _read("export/weekly_email.py")
+    #
+    # Derived from the directory, not a hand-written file list: the 2026-10-26
+    # audit found stored XSS in `export/enhanced.py`, and this pin did not cover
+    # that module — a hand-written list silently stops covering new files. Same
+    # lesson as the view guard-scan in test_writer_role_at_the_view.py.
+    modules = sorted((REPO / "export").glob("*.py"))
+    assert modules, "export/ holds no modules — this pin would pass vacuously"
+    assert {p.name for p in modules} >= {"build.py", "formats.py", "enhanced.py", "weekly_email.py"}
+    code = "".join(p.read_text() for p in modules)
     assert "mock" not in code.lower()
     page = _read("templates/export.html")
     assert "MOCK" in page.replace("badge-mock", "")

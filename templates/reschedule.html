@@ -38,7 +38,7 @@
       </label>
       <label class="text-sm">Room
         <select name="room" class="form-input">
-          {% for room in rooms %}<option value="{{ room.code }}">{{ room.code }}</option>{% endfor %}
+          {% for room in rooms %}<option value="{{ room.code }}">{{ room.name|default:room.code }}{% if room.name %} ({{ room.code }}){% endif %}</option>{% endfor %}
         </select>
       </label>
       <label class="text-sm">Instructor
@@ -56,6 +56,32 @@
       Instructor absent → allow moving that class to another day (no substitutes in the MVP;
       without this the class is reported unrepairable for the admin to cancel)
     </label>
+    <details class="mb-4">
+      <summary class="text-sm cursor-pointer">Extra class details (used when kind is "Extra class")</summary>
+      <div class="grid grid-cols-2 gap-4 mt-3">
+        <label class="text-sm">Session code
+          <input name="extra_code" class="form-input" placeholder="S-EXTRA-1"></label>
+        <label class="text-sm">Course
+          <input name="extra_course" class="form-input" placeholder="Remedial Chemistry"></label>
+        <label class="text-sm">Instructor
+          <select name="extra_teacher" class="form-input">
+            <option value="">—</option>
+            {% for teacher in teachers %}<option value="{{ teacher }}">{{ teacher }}</option>{% endfor %}
+          </select></label>
+        <label class="text-sm">Duration (minutes 60-180)
+          <input name="extra_duration" class="form-input" placeholder="60"></label>
+        <label class="text-sm">Combined strength
+          <input name="extra_strength" class="form-input" placeholder="40"></label>
+        <label class="text-sm">Section codes (comma-separated)
+          <input name="extra_sections" class="form-input" placeholder="SEC-CSE-A"></label>
+        <label class="text-sm">Required room type
+          <select name="extra_room_type" class="form-input">
+            <option value="">Any</option>
+            <option value="theory">Theory</option>
+            <option value="lab">Lab</option>
+          </select></label>
+      </div>
+    </details>
     <button class="btn btn-primary" type="submit">Preview changes</button>
   </form>
   {% else %}

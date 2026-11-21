@@ -1,6 +1,8 @@
 """A1 S5 — timetable versions (draft->published->archived) + reserved auth fields."""
 from django.conf import settings
-from django.db import models
+from django.db import models, router, transaction
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 VERSION_STATES = (("draft", "Draft"), ("published", "Published"), ("archived", "Archived"))
 
@@ -9,13 +11,37 @@ VERSION_STATES = (("draft", "Draft"), ("published", "Published"), ("archived", "
 DEFAULT_WEIGHTS = {"home_strength": 1.0}
 
 
+class TimetableVersionQuerySet(models.QuerySet):
+    def delete(self):
+        from scheduler.models_assignments import PublishedImmutableError
+
+        with transaction.atomic(using=self.db):
+            states = self.order_by("pk").select_for_update().values_list("state", flat=True)
+            if "published" in states:
+                raise PublishedImmutableError("published snapshots are immutable (D2); archive instead")
+            return super().delete()
+
+
 class TimetableVersion(models.Model):
+    objects = TimetableVersionQuerySet.as_manager()
+
     semester = models.CharField(max_length=16)
     department = models.CharField(max_length=32)
     state = models.CharField(max_length=10, choices=VERSION_STATES, default="draft")
+    # 5.6: per-version solver choice. Default "heuristic" = the historical
+    # engine; "cpsat" is the explicit per-version opt-in (the p11_cpsat flag /
+    # SCHED_SOLVER_ENGINE env stay as the global default). Recorded on every
+    # SolveRun at solve time.
+    engine = models.CharField(max_length=16,
+                              choices=(("heuristic", "heuristic"), ("cpsat", "cpsat")),
+                              default="heuristic")
     weights = models.JSONField(null=True, blank=True, default=None,
                                help_text="Optional soft-weight profile, e.g. {\"home_strength\": 1.0}; null = pinned default.")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Phase 1 (P1.1): the optimistic-concurrency marker. A publish carries the
+    # `updated_at` the admin's page rendered; a mismatch means the draft changed
+    # under them and the publish refuses instead of solving stale data.
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         # Drafts are unlimited (Admin iterates); exactly one published version
@@ -30,6 +56,23 @@ class TimetableVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.semester}/{self.department}:{self.state}"
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(type(self), instance=self)
+        # Isolate the cascade collector's savepoint=False transaction too.
+        with transaction.atomic(using=using):
+            return super().delete(using=using, keep_parents=keep_parents)
+
+
+@receiver(pre_delete, sender=TimetableVersion, dispatch_uid="protect_published_timetable")
+def protect_published_timetable(sender, instance, using, **kwargs):
+    # Django's cascade collector bypasses Assignment.delete()/QuerySet.delete().
+    # A parent signal covers instance deletes, bulk deletes and empty snapshots.
+    from scheduler.models_assignments import PublishedImmutableError
+
+    if (sender.objects.using(using).select_for_update()
+            .filter(pk=instance.pk, state="published").exists()):
+        raise PublishedImmutableError("published snapshots are immutable (D2); archive instead")
 
 
 class AppUser(models.Model):
@@ -230,7 +273,14 @@ class AppUser(models.Model):
             if viewer_dept and viewer_dept == student.department:
                 return True
         own = cls.objects.filter(user=user).values_list("erp_id", flat=True).first() or ""
-        return bool(own) and own == student.erp_id
+        if own and own == student.erp_id:
+            return True
+        # 5.8: an approved explicit link is as binding as the operator-set
+        # ERP id — the name fallback that used to live in the views is gone.
+        from scheduler.models_identity import StudentIdentityLink
+
+        return StudentIdentityLink.objects.filter(
+            user=user, student=student, status="approved").exists()
 
     def __str__(self) -> str:
         return f"{self.name}:{self.role}"

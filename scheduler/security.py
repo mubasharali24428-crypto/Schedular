@@ -224,6 +224,50 @@ def role_of(user) -> str:
     return "teacher"
 
 
+def require_write_role(view=None, *, refusal: str = "json"):
+    """View-level `WRITE_ROLES` gate for mutating endpoints that do not sit
+    behind the middleware's role check (P1.7).
+
+    `/api/` is exempt from `SecurityMiddleware` (token auth lives there), and
+    JSON POST views such as the AI tool executor were guarded only by
+    `login_required` — a teacher could drive every AI mutation. This decorator
+    is the missing per-view half of the same rule, applied at the view so it
+    holds regardless of how the deployment configures `SCHED_REQUIRE_LOGIN`.
+    Every refusal audits `authz_denied`, like the domain layer's other gates.
+
+    `refusal="html"` is the same rule for the app shell: `_forbidden_response`
+    answers HTMX controls with a redirect instead of a JSON body. The gate is
+    not theoretical — with `SCHED_REQUIRE_LOGIN` off (any dev posture) a teacher
+    used to be able to POST `/publish/<pk>/` and it published.
+    """
+    from functools import wraps
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(request, *args, **kwargs):
+            # A safe method is not this gate's business: the view answers 405 for
+            # it, and several pins assert exactly that (GET cannot publish).
+            if getattr(request, "method", "") in ("GET", "HEAD", "OPTIONS"):
+                return func(request, *args, **kwargs)
+            role = role_of(getattr(request, "user", None))
+            if role not in WRITE_ROLES:
+                from scheduler.services import audit  # deferred: services imports this module
+
+                audit("authz_denied", "Endpoint", getattr(request, "path", "")[:200],
+                      f"write role required; caller role is {role!r}")
+                if refusal == "html":
+                    return _forbidden_response(request)
+                return JsonResponse(
+                    {"success": False, "error": "your role cannot change scheduling data"},
+                    status=403,
+                )
+            return func(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator if view is None else decorator(view)
+
+
 def _take_token(key: str) -> tuple[bool, int]:
     """Sliding-window counter in the cache. Returns (allowed, retry_after).
 
@@ -246,6 +290,65 @@ def _take_token(key: str) -> tuple[bool, int]:
         return True, 0
     except Exception:  # noqa: BLE001 — fail open, exactly like FaceScope
         return True, 0
+
+
+def take_ai_tool_token(request) -> tuple[bool, int]:
+    """1.6 — sliding-window throttle for the mutating AI tool endpoints.
+
+    Same primitive as the login throttle (`_take_token`): a list of timestamps
+    in the cache, **fail-open** on any cache error — a limiter outage must
+    never take the AI surface down. Keyed per user; anonymous callers never
+    reach this because the role gate runs first (decorator order), so the key
+    always names a real principal. Tunables: `SCHED_AI_TOOL_RATE_LIMIT`
+    (default 30 calls) per `SCHED_AI_TOOL_RATE_WINDOW` (default 300 seconds).
+    """
+    limit = int(getattr(settings, "SCHED_AI_TOOL_RATE_LIMIT", 30))
+    window = int(getattr(settings, "SCHED_AI_TOOL_RATE_WINDOW", 300))
+    if getattr(settings, "SCHED_RATE_LIMIT_DISABLED", False) or limit <= 0 or window <= 0:
+        return True, 0
+    try:
+        from django.core.cache import cache
+
+        now = time.time()
+        key = f"ai_tool_rate:{getattr(request.user, 'pk', None) or 'anon'}"
+        raw = cache.get(key)
+        hits = [t for t in (raw or []) if t > now - window]
+        if len(hits) >= limit:
+            return False, max(1, int(window - (now - hits[0])))
+        hits.append(now)
+        cache.set(key, hits, window)
+        return True, 0
+    except Exception:  # noqa: BLE001 — fail open, exactly like the login throttle
+        return True, 0
+
+
+def ai_tool_rate_limited(view=None):
+    """1.6 — 429 + Retry-After when the per-user AI tool throttle is full.
+
+    Stacks BELOW `require_write_role` (closest to the view), so only an
+    authenticated write-role caller consumes a token — refusals are free, the
+    authorized surface is what gets bounded. The refusal is the standard AI
+    envelope shape (`{"success": False, "error": ...}`), not an opaque
+    server_error: the caller did nothing wrong but wait.
+    """
+    def decorator(func):
+        from functools import wraps
+
+        @wraps(func)
+        def wrapper(request, *args, **kwargs):
+            allowed, retry_after = take_ai_tool_token(request)
+            if not allowed:
+                response = JsonResponse(
+                    {"success": False,
+                     "error": f"Too many AI requests — try again in {retry_after}s."},
+                    status=429)
+                response["Retry-After"] = str(retry_after)
+                return response
+            return func(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator if view is None else decorator(view)
 
 
 def _unauthenticated_response(request):
@@ -271,7 +374,8 @@ def _forbidden_response(request) -> HttpResponse:
 
 
 def _lockout_key(username: str) -> str:
-    return f"login-lockout:{(username or '')[:150]}"
+    import hashlib
+    return "login-lockout:" + hashlib.sha256((username or "").encode()).hexdigest()
 
 
 def _lockout_failures(username: str) -> int:
@@ -335,7 +439,12 @@ class SecurityMiddleware:
     # failure (healthy pods get restarted/delisted). Bodies carry only
     # ok/degraded + service name, no sensitive data. Everything else falls
     # under SCHED_REQUIRE_LOGIN.
-    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/healthz/", "/readyz/")
+    EXEMPT_PREFIXES = ("/static/", "/admin/", "/accounts/", "/api/", "/my/ics/", "/room/ics/", "/widget/", "/share/",
+                       "/healthz/", "/readyz/")
+
+    # 4.10 read-only mode: these stay writable so ops can log in and probes keep
+    # answering while every other unsafe method is refused with 503.
+    READONLY_LOGIN_PATH = "/accounts/login/"
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -347,13 +456,41 @@ class SecurityMiddleware:
         with logfields.request_scope(logfields.inbound_request_id(request.headers)) as rid:
             token: Token = _audit_ctx.set((actor, client_ip(request)))
             try:
-                blocked = self._guard(request)
+                blocked = self._readonly_guard(request)
+                if blocked is None:
+                    blocked = self._guard(request)
                 response = blocked if blocked is not None else self.get_response(request)
                 response[logfields.REQUEST_ID_HEADER] = rid
                 self._log_access(request, response, started)
                 return response
             finally:
                 _audit_ctx.reset(token)
+
+    # -- read-only mode (4.10) ------------------------------------------------
+    def _readonly_guard(self, request):
+        """SCHED_READ_ONLY: refuse unsafe methods with 503, whatever the role.
+
+        Health probes, login (so staff can reach the box) and every GET stay up —
+        exports and dashboards keep working; only writes die. Checked before the
+        role gate: read-only means read-only for admins too.
+        """
+        if not getattr(settings, "SCHED_READ_ONLY", False):
+            return None
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        # Only the login POST is exempt. Exempting the whole /accounts/ prefix
+        # also left logout (and any future password mutation route) writable,
+        # contradicting the "all unsafe methods" maintenance guarantee.
+        if request.path_info == self.READONLY_LOGIN_PATH:
+            return None
+        body = "503 — service is in read-only maintenance mode; writes are temporarily disabled."
+        if request.path_info.startswith("/api/"):
+            return JsonResponse({"detail": body}, status=503)
+        if request.headers.get("HX-Request") == "true":
+            response = HttpResponse(body, status=503)
+            response["HX-Refresh"] = "true"
+            return response
+        return HttpResponse(body, status=503)
 
     # -- access log -----------------------------------------------------------
     def _log_access(self, request, response, started: float) -> None:
@@ -429,6 +566,26 @@ class SecurityMiddleware:
         # Unsafe method: authenticated AND write role required.
         if not request.user.is_authenticated:
             return _unauthenticated_response(request)
+        # These POSTs change only the caller's account/inbox or an authorized
+        # request thread. The views enforce ownership; timetable writes still
+        # require a write role below. Match route names, never URL prefixes.
+        if request.method == "POST":
+            from django.urls import Resolver404, resolve
+
+            try:
+                match = resolve(request.path_info)
+            except Resolver404:
+                match = None
+            # `ui:request_create` belongs here: the domain rule is that a teacher
+            # edits nothing but files an in-app change request, and the view
+            # already pins the request to the caller's own name
+            # (`services.resolve_request_teacher`). Without this entry the
+            # teacher form was a 403 in production.
+            if match and match.view_name in ("ui:notifications", "ui:inbox", "ui:request_thread",
+                                            "ui:request_create",
+                                            "ui:swap_request", "ui:swap_consent",
+                                            "ui:student_link_request", "ui:settings_profile"):
+                return None
         if role_of(request.user) not in WRITE_ROLES:
             return _forbidden_response(request)
         return None

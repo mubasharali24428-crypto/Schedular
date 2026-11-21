@@ -46,9 +46,9 @@ def test_get_renders_steps_and_posture_without_secret_value(client):
     assert "DEBUG" in body and "Secret key" in body and "Allowed hosts" in body
     assert 'name="password1"' in body  # UserCreationForm fields, built-in validators
     assert 'name="setup_token"' in body  # fix #39: the form itself asks for the token
-    for fragment in (os.environ.get("DJANGO_SECRET_KEY") or "", "django-insecure-scaffold-only-change-me"):
+    for fragment in (os.environ.get("DJANGO_SECRET_KEY") or "", "django-insecure-"):
         if fragment:
-            assert fragment not in body  # key material never leaks
+            assert fragment not in body  # key material (or its scaffold marker) never leaks
 
 
 def test_post_creates_superuser_and_audits(client):

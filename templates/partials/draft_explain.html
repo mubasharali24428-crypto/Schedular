@@ -1,0 +1,61 @@
+{# Council F1 — the placement explainer: per-room verdicts verbatim from the #}
+{# solver's own can_place (codes shown as-is, labels are a fixed map), plus #}
+{# the nearest legal alternatives, each one click from the audited move path. #}
+{# Read-only: this panel performs no writes and creates no audit rows. #}
+<div class="card mb-4" id="explain-card">
+  <h3 class="font-medium mb-2">Why can't this block go there?</h3>
+  {% if data.error %}
+    <p class="text-sm" style="color: var(--danger)">⚠ {{ data.error }}</p>
+  {% else %}
+    <p class="text-sm mb-2" style="color: var(--text-muted)">
+      {{ data.block.course }} ({{ data.block.session_id }}) — currently
+      {{ data.block.day_name }}, {{ data.block.start }}–{{ data.block.end }} @ {{ data.block.room_id }}
+    </p>
+    {% if data.slot.error %}
+      <p class="text-sm" style="color: var(--danger)">⚠ {{ data.slot.error }}</p>
+    {% elif data.slot.verdicts %}
+      <p class="text-sm mb-1"><strong>Slot {{ data.slot.start }}–{{ data.slot.end }}, room by room — the solver's own verdicts:</strong></p>
+      <ul class="text-sm">
+        {% for verdict in data.slot.verdicts %}
+          <li>
+            <strong>{{ verdict.room }}</strong> —
+            {% if verdict.reason %}
+              <code>{{ verdict.reason }}</code>{% if verdict.label %} ({{ verdict.label }}){% endif %}
+            {% else %}
+              ✓ fits
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if data.alternatives %}
+      <p class="text-sm mt-3">
+        Nearest legal slots — {{ data.total_alternatives }} free overall, showing {{ data.alternatives|length }}:
+      </p>
+      <div class="flex flex-wrap gap-2 mt-2">
+        {% for alt in data.alternatives %}
+          {% if can_write %}
+          <form method="post" action="{% url 'ui:draft_move' version.pk %}"
+                hx-post="{% url 'ui:draft_move' version.pk %}"
+                hx-target="#draft-grid-root" hx-swap="outerHTML" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="session_id" value="{{ data.block.session_id }}">
+            <input type="hidden" name="part_index" value="{{ data.block.part_index|default_if_none:'' }}">
+            <input type="hidden" name="to_day" value="{{ alt.day }}">
+            <input type="hidden" name="to_start" value="{{ alt.start }}">
+            <input type="hidden" name="to_room" value="{{ alt.room }}">
+            <input type="hidden" name="expected_updated_at" value="{{ revision }}">
+            <button type="submit" class="btn btn-outline btn-sm">
+              {{ alt.day_name }} · {{ alt.start }} @ {{ alt.room }}
+            </button>
+          </form>
+          {% else %}
+            <span class="text-sm">{{ alt.day_name }} · {{ alt.start }} @ {{ alt.room }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm mt-3" style="color: var(--danger)">No legal slot anywhere in the week for this block.</p>
+    {% endif %}
+  {% endif %}
+</div>

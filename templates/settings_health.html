@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}System health — Scheduler{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><span class="eyebrow">SYSTEM</span><h1>System health</h1></div>
+  <a class="link-btn" href="{% url 'ui:settings' %}">← Settings</a>
+</div>
+<div class="grid grid-cols-2 gap-4">
+  <section class="card">
+    <h3 class="font-medium mb-3">Database &amp; migrations</h3>
+    <dl class="space-y-2">
+      <div><dt class="text-sm" style="color: var(--text-muted)">Engine</dt><dd>{{ health.database.engine }}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Size</dt><dd>{% if health.database.size_bytes %}{{ health.database.size_bytes|filesizeformat }}{% else %}n/a{% endif %}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Migrations applied</dt><dd>{{ health.migrations_applied|default_if_none:"n/a" }}</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <h3 class="font-medium mb-3">Backups</h3>
+    <dl class="space-y-2">
+      <div><dt class="text-sm" style="color: var(--text-muted)">Files kept</dt><dd>{{ health.backups.count }}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Newest</dt><dd>{{ health.backups.newest|default:"none yet" }}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Age</dt><dd>{% if health.backups.newest_age_hours is not None %}{{ health.backups.newest_age_hours }} h{% else %}—{% endif %}</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <h3 class="font-medium mb-3">Webhooks</h3>
+    <dl class="space-y-2">
+      <div><dt class="text-sm" style="color: var(--text-muted)">Active endpoints</dt><dd>{{ health.webhooks.endpoints_active|default_if_none:"n/a" }}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Pending deliveries</dt><dd>{{ health.webhooks.deliveries_pending|default_if_none:"n/a" }}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Failed deliveries</dt><dd>{{ health.webhooks.deliveries_failed|default_if_none:"n/a" }}</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <h3 class="font-medium mb-3">Assistant</h3>
+    <dl class="space-y-2">
+      <div><dt class="text-sm" style="color: var(--text-muted)">Daily call limit</dt><dd>{% if health.llm_budget.daily_limit %}{{ health.llm_budget.daily_limit }}{% else %}unlimited{% endif %}</dd></div>
+      <div><dt class="text-sm" style="color: var(--text-muted)">Conversations (active / archived)</dt><dd>{{ health.conversations.active|default_if_none:"n/a" }} / {{ health.conversations.archived|default_if_none:"n/a" }}</dd></div>
+    </dl>
+  </section>
+</div>
+<p class="text-sm mt-6" style="color: var(--text-muted)">Read-only snapshot. Backups, migrations and delivery status come straight from the engine and filesystem.</p>
+{% endblock %}

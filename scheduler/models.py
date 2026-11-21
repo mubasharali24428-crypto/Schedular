@@ -7,16 +7,23 @@ from django.db import models
 from django.utils import timezone
 
 
-ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"))
+# "meeting" is additive (fall-2026 fixture: Library Study Room 3). Solver
+# matching only ever looks for "theory"/"lab", so a third choice begs nothing.
+ROOM_TYPES = (("theory", "Theory"), ("lab", "Lab"), ("meeting", "Meeting room"))
 CR_STATUS = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"))
 
 
 class Room(models.Model):
     code = models.CharField(max_length=32, unique=True)
+    # Display name ("Science Building 101"); blank = render the code. Additive:
+    # nothing in solver/ or export/ reads it.
+    name = models.CharField(max_length=128, blank=True, default="")
     erp_id = models.CharField(max_length=64, null=True, blank=True)
     capacity = models.PositiveIntegerField()
     type = models.CharField(max_length=10, choices=ROOM_TYPES)
     home_dept = models.CharField(max_length=32)
+    # Equipment tags ("projector", "whiteboard", ...); display-only fixture data.
+    features = models.JSONField(default=list, blank=True)
 
     class Meta:
         indexes = [
@@ -45,6 +52,10 @@ class Session(models.Model):
     # as Room.home_dept (CharField 32) so home_cost's == is string-vs-
     # string; null => no home preference applied.
     dept = models.CharField(max_length=32, null=True, blank=True)
+    # P3 (3.7): equipment tags the room must have ("projector", "fume_hood").
+    # Hard match in the solver (feature_mismatch) and in validate_draft;
+    # absent/empty => no feature constraint. Mirrors Room.features.
+    required_features = models.JSONField(default=list, blank=True)
 
     def __str__(self) -> str:
         return self.code
@@ -60,6 +71,20 @@ class ChangeRequest(models.Model):
     proposed_room = models.CharField(max_length=32, null=True, blank=True)
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=CR_STATUS, default="pending")
+    # 2.5 needs an age to remind about. Null on pre-Phase-2 rows: their age is
+    # unknown and the reminder sweep skips what it cannot date. reminded_at is
+    # the cooldown marker so a daily cron that double-fires cannot double-nag.
+    created_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    # 5.5 analytics: when the decision landed (null while pending; null on
+    # legacy rows decided before this column — they report as unknown age).
+    decided_at = models.DateTimeField(null=True, blank=True)
+    # 6.5 swap requests: a two-party change. kind "swap" rows stay OUT of the
+    # admin queue until the named counterpart consents (consent stamped by
+    # services.consent_swap); counterpart_consent_at is that stamp.
+    kind = models.CharField(max_length=10, default="change")
+    counterpart_teacher = models.CharField(max_length=128, blank=True, default="")
+    counterpart_consent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -79,6 +104,7 @@ from .models_audit import AuditLog  # noqa: E402,F401
 from .models_section import Section  # noqa: E402,F401
 from .models_version import AppUser, TimetableVersion  # noqa: E402,F401
 from .models_windows import RoomWindow  # noqa: E402,F401
+from .models_recurrence import MeetingException, RecurringMeeting, Term, TermEvent  # noqa: E402,F401
 from .models_llm import LLMCredential  # noqa: E402,F401
 from .models_ai_conversation import (  # noqa: E402,F401
     Conversation,
@@ -86,6 +112,28 @@ from .models_ai_conversation import (  # noqa: E402,F401
     ToolUsageLog,
     ToolUsageAggregate,
 )
+from .models_publish import PublishEvent, SolveRun, WebhookDelivery  # noqa: E402,F401
+from .models_notify import (  # noqa: E402,F401
+    ChangeRequestComment,
+    Notification,
+    NotificationPreference,
+    WebhookEndpoint,
+)
+from .models_erp import ErpDrift  # noqa: E402,F401
+from .models_errors import ErrorEvent  # noqa: E402,F401
+from .models_identity import StudentIdentityLink  # noqa: E402,F401
+from .models_import import ImportBatch, ImportTemplate  # noqa: E402,F401
+from .models_power import TeacherAvailability, TeacherSkill  # noqa: E402,F401
+from .models_surface import Blackout, ExamSitting  # noqa: E402,F401
+from .models_token import ApiToken, ApiVersionUsage  # noqa: E402,F401
+from .models_feed import FeedRevocation  # noqa: E402,F401
+
+# Proposal is declared app_label="scheduler" but lives in the ai package (its
+# tool-proposal lane). Without this import it registers only when ai code is
+# first imported, so on Postgres the test-runner flush's single TRUNCATE
+# statement misses scheduler_proposal and fails its FK check — the same
+# lazy-registration trap models_token fell into.
+from ai.proposal_manager import Proposal  # noqa: E402,F401
 
 # =============================================================================
 # STUDENT ERP INTEGRATION MODELS (Phase 2 Enhancement)

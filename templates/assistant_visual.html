@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Visualise {{ kind }} — Scheduler{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><span class="eyebrow">ASSISTANT VISUAL · ENGINE OUTPUT</span>
+    <h1>{{ kind|capfirst }}</h1></div>
+  <a class="link-btn" href="{% url 'ui:assistant' %}">← Back to assistant</a>
+</div>
+{% if spec %}
+<div class="card assistant-chart-card">
+  {% include "partials/chart.html" %}
+  <div class="assistant-chart-actions">
+    {% if spec.kind != "grid" %}<a class="btn" href="?format=svg">Download SVG</a>{% endif %}
+    <a class="btn btn-secondary" href="?format=csv">Download CSV</a>
+  </div>
+</div>
+{% else %}
+<div class="empty-state"><strong>{{ empty }}</strong>
+  <p class="text-sm">Publish or solve a draft first; the assistant only charts what the engine returns.</p></div>
+{% endif %}
+{% endblock %}

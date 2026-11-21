@@ -1,0 +1,20 @@
+{% comment %}
+One teacher's qualification editor, loaded by /skills/<teacher>/ on demand.
+`seen_course` marks every rendered course, `course` marks the ticked ones: that is
+what lets an unticked box revoke a qualification.
+{% endcomment %}
+<form method="post" action="{% url 'ui:skills_page' %}" class="skill-editor">
+  {% csrf_token %}
+  <input type="hidden" name="teacher" value="{{ teacher }}">
+  <div class="grid grid-cols-2 gap-2">
+    {% for skill in skills %}
+    <label class="text-xs flex items-center gap-1">
+      <input type="checkbox" name="course" value="{{ skill.course }}"
+             aria-label="{{ skill.course }}" {% if skill.held %}checked{% endif %}>
+      <input type="hidden" name="seen_course" value="{{ skill.course }}">
+      <span>{{ skill.course }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if can_write %}<button type="submit" class="btn btn-primary text-xs mt-2">Save {{ teacher }}</button>{% endif %}
+</form>

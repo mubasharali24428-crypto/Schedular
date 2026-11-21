@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from ai.netguard import UrlNotAllowed, validate_url
+from ai.netguard import UrlNotAllowed, is_loopback_url, validate_url
 
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
@@ -51,6 +51,12 @@ TIMEOUT_S = 20
 # A chat completion is kilobytes; 4 MB is generous headroom and still bounds the
 # memory a hostile (or misconfigured) endpoint can make this worker allocate.
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+# A stream can legitimately pause longer than the one-shot budget, but it still
+# needs a ceiling. 60s stays below the production gunicorn timeout (120s).
+STREAM_TIMEOUT_S = 60
+#: Defensive cap on decoded chunks from one stream.
+MAX_STREAM_EVENTS = 200_000
 
 
 @dataclass
@@ -88,17 +94,46 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def _post(url: str, headers: dict, payload: dict) -> dict:
+#: Deny by default. The Django layer injects the settings-backed check through
+#: `set_private_base_url_policy()` (scheduler/apps.py::ready), so this module
+#: stays importable without Django (tests_e2e/test_import_boundaries.py).
+_PRIVATE_BASE_URL_ALLOWED = lambda: False  # noqa: E731 — a value, not a def
+
+
+def set_private_base_url_policy(check) -> None:
+    """Install the operator's loopback opt-in (`ALLOW_PRIVATE_LLM_BASE_URL`)."""
+    global _PRIVATE_BASE_URL_ALLOWED
+    _PRIVATE_BASE_URL_ALLOWED = check
+
+
+def _loopback_allowed(url: str) -> bool:
+    """The operator's narrow loopback opt-in.
+
+    `checked_base_url` already honours this when a key is saved; without the same
+    check here the setting only moved the failure from the form to the first
+    request — the flag was inert. Only a literal loopback URL passes, and only
+    when the setting is on: RFC1918, link-local and the metadata address still
+    go through `validate_url`.
+    """
+    return bool(_PRIVATE_BASE_URL_ALLOWED()) and is_loopback_url(url)
+
+
+def _request(url: str, headers: dict, payload: dict) -> urllib.request.Request:
     try:
-        url = validate_url(url)
+        if not _loopback_allowed(url):
+            url = validate_url(url)
     except UrlNotAllowed as e:
         raise ProviderError(f"blocked outbound URL: {e}") from e
-    req = urllib.request.Request(
+    return urllib.request.Request(
         url,
         data=json.dumps(payload).encode(),
         headers={"content-type": "application/json", **headers},
         method="POST",
     )
+
+
+def _post(url: str, headers: dict, payload: dict) -> dict:
+    req = _request(url, headers, payload)
     try:
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             body = resp.read(MAX_RESPONSE_BYTES + 1)
@@ -115,7 +150,8 @@ def _post(url: str, headers: dict, payload: dict) -> dict:
         raise ProviderError(f"unparseable response: {e}") from e
 
 
-def _openai_compatible(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+def _openai_request(cfg: ProviderConfig, system: str, user: str, reasoning: bool,
+                    stream: bool = False):
     payload = {
         "model": cfg.model,
         "messages": [
@@ -126,18 +162,14 @@ def _openai_compatible(cfg: ProviderConfig, system: str, user: str, reasoning: b
     }
     if reasoning:
         payload["reasoning"] = {"effort": "high"}
-    data = _post(
-        f"{cfg.resolved_base_url()}/chat/completions",
-        {"authorization": f"Bearer {cfg.api_key}"},
-        payload,
-    )
-    try:
-        return data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError) as e:
-        raise ProviderError(f"unexpected response shape: {str(data)[:200]}") from e
+    if stream:
+        payload["stream"] = True
+    return (f"{cfg.resolved_base_url()}/chat/completions",
+            {"authorization": f"Bearer {cfg.api_key}"}, payload)
 
 
-def _anthropic(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+def _anthropic_request(cfg: ProviderConfig, system: str, user: str, reasoning: bool,
+                       stream: bool = False):
     payload = {
         "model": cfg.model,
         "max_tokens": MAX_TOKENS,
@@ -147,18 +179,14 @@ def _anthropic(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> 
     if reasoning:
         payload["thinking"] = {"type": "enabled", "budget_tokens": 10000}
         payload["temperature"] = 1
-    data = _post(
-        f"{cfg.resolved_base_url()}/v1/messages",
-        {"x-api-key": cfg.api_key, "anthropic-version": "2023-06-01"},
-        payload,
-    )
-    try:
-        return "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
-    except (KeyError, TypeError) as e:
-        raise ProviderError(f"unexpected response shape: {str(data)[:200]}") from e
+    if stream:
+        payload["stream"] = True
+    return (f"{cfg.resolved_base_url()}/v1/messages",
+            {"x-api-key": cfg.api_key, "anthropic-version": "2023-06-01"}, payload)
 
 
-def _gemini(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+def _gemini_request(cfg: ProviderConfig, system: str, user: str, reasoning: bool,
+                    stream: bool = False):
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -166,15 +194,169 @@ def _gemini(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str
     }
     if reasoning:
         payload["generationConfig"]["thinkingConfig"] = {"thinkingBudget": -1}
-    data = _post(
-        f"{cfg.resolved_base_url()}/v1beta/models/{cfg.model}:generateContent",
-        {"x-goog-api-key": cfg.api_key},
-        payload,
-    )
+    method = "streamGenerateContent?alt=sse" if stream else "generateContent"
+    return (f"{cfg.resolved_base_url()}/v1beta/models/{cfg.model}:{method}",
+            {"x-goog-api-key": cfg.api_key}, payload)
+
+
+def _openai_compatible(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+    url, headers, payload = _openai_request(cfg, system, user, reasoning)
+    data = _post(url, headers, payload)
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError) as e:
+        raise ProviderError(f"unexpected response shape: {str(data)[:200]}") from e
+
+
+def _anthropic(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+    url, headers, payload = _anthropic_request(cfg, system, user, reasoning)
+    data = _post(url, headers, payload)
+    try:
+        return "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
+    except (KeyError, TypeError) as e:
+        raise ProviderError(f"unexpected response shape: {str(data)[:200]}") from e
+
+
+def _gemini(cfg: ProviderConfig, system: str, user: str, reasoning: bool) -> str:
+    url, headers, payload = _gemini_request(cfg, system, user, reasoning)
+    data = _post(url, headers, payload)
     try:
         return data["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError) as e:
         raise ProviderError(f"unexpected response shape: {str(data)[:200]}") from e
+
+
+def _sse_events(resp):
+    """Yield ``(event, data)`` pairs from an SSE response, bounded in size/count.
+
+    Handles both bytes and text line iterators; comment/heartbeat lines are
+    ignored. A malformed data line is the decoder's problem, not the parser's.
+    """
+    event = ""
+    data_lines: list[str] = []
+    total = 0
+    count = 0
+    for raw in resp:
+        line = raw if isinstance(raw, str) else raw.decode("utf-8", errors="replace")
+        line = line.rstrip("\r\n")
+        total += len(line)
+        if total > MAX_RESPONSE_BYTES:
+            raise ProviderError(f"stream exceeded the {MAX_RESPONSE_BYTES} byte cap")
+        if not line:
+            if data_lines:
+                count += 1
+                if count > MAX_STREAM_EVENTS:
+                    raise ProviderError("stream exceeded the event cap")
+                yield event or "message", "\n".join(data_lines)
+            event, data_lines = "", []
+        elif line.startswith(":"):
+            continue
+        elif line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            data_lines.append(line[5:].lstrip())
+    if data_lines:
+        yield event or "message", "\n".join(data_lines)
+
+
+def _json_event(data: str):
+    try:
+        value = json.loads(data)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _decode_openai_stream(resp):
+    for _event, data in _sse_events(resp):
+        data = data.strip()
+        if data == "[DONE]":
+            return
+        payload = _json_event(data)
+        if payload is None:
+            continue
+        if payload.get("error"):
+            raise ProviderError(str(payload["error"])[:300])
+        try:
+            delta = payload["choices"][0].get("delta", {}).get("content")
+        except (KeyError, IndexError, AttributeError):
+            continue
+        if delta:
+            yield delta
+
+
+def _decode_anthropic_stream(resp):
+    for event, data in _sse_events(resp):
+        payload = _json_event(data)
+        if payload is None:
+            continue
+        kind = payload.get("type") or event
+        if kind == "content_block_delta":
+            text = (payload.get("delta") or {}).get("text")
+            if text:
+                yield text
+        elif kind == "error":
+            raise ProviderError(str(payload.get("error") or payload)[:300])
+        elif kind == "message_stop":
+            return
+
+
+def _decode_gemini_stream(resp):
+    for _event, data in _sse_events(resp):
+        if data.strip() == "[DONE]":
+            return
+        payload = _json_event(data)
+        if payload is None:
+            continue
+        if payload.get("error"):
+            raise ProviderError(str(payload["error"])[:300])
+        for candidate in payload.get("candidates") or []:
+            parts = ((candidate or {}).get("content") or {}).get("parts") or []
+            for part in parts:
+                text = (part or {}).get("text")
+                if text:
+                    yield text
+
+
+def stream_complete(cfg: ProviderConfig, system: str, user: str, reasoning: bool = False,
+                    cancel=None):
+    """Yield response text deltas. ``cancel`` is polled before every yield.
+
+    Same outbound policy, no-redirect opener, caps and error contract as
+    ``complete``. Client disconnects and the explicit Stop button both end the
+    iteration; the caller decides whether to persist the partial answer.
+    """
+    if not cfg.api_key:
+        raise ProviderError("no API key configured")
+    if not cfg.model:
+        raise ProviderError("no model configured")
+    if cfg.provider == "anthropic":
+        url, headers, payload = _anthropic_request(cfg, system, user, reasoning, stream=True)
+        decoder = _decode_anthropic_stream
+    elif cfg.provider == "gemini":
+        url, headers, payload = _gemini_request(cfg, system, user, reasoning, stream=True)
+        decoder = _decode_gemini_stream
+    else:
+        url, headers, payload = _openai_request(cfg, system, user, reasoning, stream=True)
+        decoder = _decode_openai_stream
+
+    req = _request(url, headers, payload)
+    try:
+        resp = _OPENER.open(req, timeout=STREAM_TIMEOUT_S)
+    except urllib.error.HTTPError as e:
+        detail = e.read(512).decode(errors="replace")[:300]
+        raise ProviderError(f"HTTP {e.code}: {detail}") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ProviderError(str(e)) from e
+
+    try:
+        with resp:
+            for chunk in decoder(resp):
+                if cancel is not None and cancel():
+                    return
+                yield chunk
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ProviderError(str(e)) from e
 
 
 def complete(cfg: ProviderConfig, system: str, user: str, reasoning: bool = False) -> str:

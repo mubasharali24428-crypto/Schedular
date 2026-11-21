@@ -19,4 +19,7 @@ services:
       WEB_CONCURRENCY: "3"
     volumes:
       - ./db.sqlite3:/app/db.sqlite3
+    # Must exceed gunicorn --graceful-timeout (Dockerfile CMD): docker's default 10s stop timeout
+    # would SIGKILL an in-flight publish long before gunicorn's own drain window ends.
+    stop_grace_period: 630s
     restart: unless-stopped

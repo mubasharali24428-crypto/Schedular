@@ -17,6 +17,31 @@ DJANGO_HSTS_SECONDS=0 (P63 opt-out: internal plain-HTTP host; default 1yr would 
 DJANGO_SSL_REDIRECT=0 (plain HTTP has no TLS to redirect to; keep 1 only behind a TLS proxy)
 ```
 
+## 1a. Deployability check (read-only diagnostic)
+
+```sh
+APP_RESTART_CMD="sudo systemctl restart scheduler" scripts/deploy.sh --check
+```
+
+Validates without changing anything: `.env` present and parseable, `DJANGO_DEBUG=0`,
+`DJANGO_SECRET_KEY` >= 32 chars, `APP_RESTART_CMD` set, `manage.py check` green, no
+model drift (`makemigrations --check`), and the database answers (pending migrations
+are reported, never applied). Failures are labeled `FAIL (config)` / `FAIL (repo)` /
+`FAIL (db)` so the fix is obvious. Run it after any env change and before the first
+real deploy.
+
+## 1b. Human inputs (only the operator can supply these)
+
+| input | where it goes | notes |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | `.env` | `openssl rand -hex 32`; never reuse another system's |
+| real host/IP | `DJANGO_ALLOWED_HOSTS` | e.g. `scheduler.dept.example.edu` |
+| `APP_RESTART_CMD` | operator shell (or `.env`) | required by `scripts/deploy.sh`; e.g. `sudo systemctl restart scheduler` |
+| TLS decision | `DJANGO_SSL_REDIRECT` / `DJANGO_HSTS_SECONDS` | keep 1/1 behind HTTPS; set 0/0 for internal plain HTTP |
+| `SCHED_API_TOKEN` (optional) | `.env` | only if the ERP pulls `/api/*`; blank = API off (fail-closed) |
+| `SCHED_WEBHOOK_URL` + `SCHED_WEBHOOK_SECRET` (optional) | `.env` | only if the ERP wants publish pushes; URL without secret refuses to send |
+| host access | — | `deploy.sh` itself needs no root; the restart command may |
+
 ## 2. Bring-up
 
 ```sh
@@ -59,10 +84,11 @@ ways that matter:
 - The container runs as a non-root user (uid/gid 10001 by default). On a Linux
   host build with `--build-arg APP_UID=$(id -u) --build-arg APP_GID=$(id -g)` so
   it can write the bind-mounted `db.sqlite3`.
-- gunicorn runs with `--timeout 120 --worker-class gthread --threads 4` and a
-  `WEB_CONCURRENCY`-driven worker count. The 30s default timeout is below the
-  22.87s measured college-scale solve plus overhead — it killed workers
-  mid-solve (fix #2).
+- gunicorn runs with `--worker-class gthread --threads 4 --timeout 120 --graceful-timeout 600`
+  and a `WEB_CONCURRENCY`-driven worker count. Under `gthread`, `--timeout` only reaps a
+  wedged worker (it does not bound a solve); `--graceful-timeout` is how long a stop or
+  restart waits for an in-flight publish, and compose's `stop_grace_period` (630s) must stay
+  above it (`docs/capacity_sizing.md`, "Container timeouts").
 
 ## 6. Teardown
 
@@ -71,3 +97,24 @@ DJANGO_DEBUG DJANGO_ALLOWED_HOSTS SCHED_REQUIRE_LOGIN SCHED_API_TOKEN
 SCHED_WEBHOOK_URL SCHED_WEBHOOK_SECRET DJANGO_HSTS_SECONDS DJANGO_SSL_REDIRECT`;
 delete the `staging.env` copy if it leaves the box. Dev loop resumes at
 `DJANGO_DEBUG=1` defaults (gate off, unchanged).
+
+## 7. Batch 2 preflight record (2026-11-19)
+
+Read-only `scripts/deploy.sh --check` on the dev box with a local `.env`
+(`DJANGO_SECRET_KEY` ≥ 32 chars, `DJANGO_DEBUG=0`, `APP_RESTART_CMD` set to a
+no-op `:` for diagnostic-only mode):
+
+| Check | Typical outcome |
+|-------|-----------------|
+| `.env` present + parsed | PASS |
+| `DJANGO_DEBUG=0` | PASS |
+| `manage.py check` | PASS (use `SCHED_PYTHON` when system `python3` lacks Django) |
+| `makemigrations --check` | PASS |
+| DB reachable | PASS if `db.sqlite3` exists; otherwise pending migrate noted |
+
+**Gaps before a real host deploy** (human): real `DJANGO_ALLOWED_HOSTS`, a real
+`APP_RESTART_CMD` (e.g. `systemctl restart scheduler`), optional
+`SCHED_API_TOKEN` / webhook vars, TLS/HSTS vars per §1.
+
+**Pilot import rehearsal** (no writes): `scripts/pilot_dry_run.sh` — pinned by
+`tests_e2e/test_pilot_dry_run_script.py`. Human CSVs: pass paths as arguments.

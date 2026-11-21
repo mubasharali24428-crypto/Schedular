@@ -57,3 +57,14 @@ def test_official_prefix_ignored_for_group_identity():
     assert group_of(window(applies_to="OFFICIAL:freshers")) == group_of(window(applies_to="MOCK:freshers")) == "freshers"
     assert is_mock(window(applies_to="MOCK:freshers")) and not is_mock(window(applies_to="OFFICIAL:freshers"))
     assert allows([window(applies_to="OFFICIAL:freshers")], 0, to_minutes("11:00"), to_minutes("12:00"), "freshers")
+
+
+def test_prefixed_session_group_matches_prefixed_window():
+    # import_sessions stores windows_group verbatim ("MOCK:x"/"OFFICIAL:x" enforced);
+    # matching must strip provenance on the session side too or imported rows never place.
+    prefixed = session("lab1", duration_min=120, required_room_type="lab", windows_group="OFFICIAL:freshers")
+    result, _ = run([prefixed], [room("L1", room_type="lab", windows=[LAB_MOCK])])
+    placed = assignments_of(result)["lab1"]
+    assert to_minutes(placed["start"]) >= to_minutes("11:00")
+    assert allows([SENIOR_MOCK], 0, to_minutes("14:30"), to_minutes("15:30"), "MOCK:seniors")
+    assert allows([window(applies_to="OFFICIAL:freshers")], 0, to_minutes("11:00"), to_minutes("12:00"), "MOCK:freshers")

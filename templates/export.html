@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load timetable %}
 {% load static %}
 
 {% block title %}Export — Scheduler{% endblock %}
@@ -12,21 +13,36 @@
   Exports reflect published rows; lab-window prefill is MOCK data — never official timings.
 </p>
 
+{% if export_versions %}
+<div class="card mb-4">
+  <label class="text-sm" for="export-version">Version to export
+    <select id="export-version" name="version" class="form-input text-sm mt-1" style="max-width: 24rem">
+      <option value="">Latest published</option>
+      {% for v in export_versions %}
+      <option value="{{ v.id }}">{{ v.label }} — {{ v.state }}{% if v.state != 'published' %} (DRAFT EXPORT){% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <p class="text-xs text-gray-500 mt-2">A non-published selection is clearly marked DRAFT in the export label and filename.</p>
+</div>
+{% endif %}
+
 <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
   <div class="card text-center">
     <h3 class="font-medium mb-2">CSV</h3>
     <p class="text-sm text-gray-500 mb-4">Spreadsheet export</p>
-    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_csv' %}" hx-target="#export-output" hx-swap="innerHTML">Export CSV</button>
+    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_csv' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML">Export CSV</button>
+    <button class="btn btn-secondary w-full mt-2" hx-get="{% url 'ui:export_csv_excel_safe' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML" title="Same rows; cells starting with = + - @ are prefixed with ' so a spreadsheet shows them as text">Excel-safe CSV</button>
   </div>
   <div class="card text-center">
     <h3 class="font-medium mb-2">PDF</h3>
     <p class="text-sm text-gray-500 mb-4">Print-ready HTML (browser prints to PDF)</p>
-    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_pdf' %}" hx-target="#export-output" hx-swap="innerHTML">Export PDF</button>
+    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_pdf' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML">Export PDF</button>
   </div>
   <div class="card text-center">
     <h3 class="font-medium mb-2">ICS</h3>
     <p class="text-sm text-gray-500 mb-4">Calendar feed</p>
-    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_ics' %}" hx-target="#export-output" hx-swap="innerHTML">Export ICS</button>
+    <button class="btn btn-primary w-full" hx-get="{% url 'ui:export_ics' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML">Export ICS</button>
   </div>
 </div>
 
@@ -51,18 +67,15 @@
         <div class="flex items-center">
           <select id="enhanced-pdf-department" aria-label="Department" class="form-input text-sm flex-1">
             <option value="">Department: All</option>
-            <option value="CSE">Computer Science</option>
-            <option value="ECE">Electronics</option>
-            <option value="MECH">Mechanical</option>
-            <option value="CIVIL">Civil</option>
+            {% for code in departments %}<option value="{{ code }}">{{ code|dept_label }}</option>{% endfor %}
+            {% if not departments %}<option value="" disabled>no departments stored yet</option>{% endif %}
           </select>
         </div>
         <div class="flex items-center">
           <select id="enhanced-pdf-semester" aria-label="Semester" class="form-input text-sm flex-1">
             <option value="">Semester: All</option>
-            <option value="Fall 2024">Fall 2024</option>
-            <option value="Spring 2025">Spring 2025</option>
-            <option value="Fall 2025">Fall 2025</option>
+            {% for value in semesters %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+            {% if not semesters %}<option value="" disabled>no semesters stored yet</option>{% endif %}
           </select>
         </div>
         <button class="btn btn-primary w-full" onclick="exportEnhancedPDF()">
@@ -79,7 +92,7 @@
       <p class="text-sm text-gray-600 mb-4">
         Extended CSV with course names, teacher assignments, room types, durations, and part indices.
       </p>
-      <button class="btn btn-secondary w-full" hx-get="{% url 'ui:export_enhanced_csv' %}" hx-target="#export-output" hx-swap="innerHTML">
+      <button class="btn btn-secondary w-full" hx-get="{% url 'ui:export_enhanced_csv' %}" hx-include="#export-version" hx-target="#export-output" hx-swap="innerHTML">
         Export Enhanced CSV
       </button>
     </div>
@@ -103,18 +116,20 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block extra_scripts %}
 <script>
 function exportEnhancedPDF() {
   const analytics = document.getElementById('enhanced-pdf-analytics').checked;
   const department = document.getElementById('enhanced-pdf-department').value;
   const semester = document.getElementById('enhanced-pdf-semester').value;
+  const version = document.getElementById('export-version').value;
   
   let url = "{% url 'ui:export_pdf_enhanced' %}";
   const params = new URLSearchParams();
   params.set('analytics', analytics ? 'true' : 'false');
   if (department) params.set('department', department);
   if (semester) params.set('semester', semester);
+  if (version) params.set('version', version);
   url += '?' + params.toString();
   
   // Open in new tab for print preview

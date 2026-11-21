@@ -1,0 +1,7 @@
+{% comment %}
+Write-response fragment: the table plus out-of-band flashes, WITHOUT the
+#windows-grid wrapper the page already owns (returning it would nest a duplicate
+id and swap the add form away).
+{% endcomment %}
+{% include "partials/windows_table.html" %}
+{% include "partials/messages_oob.html" %}

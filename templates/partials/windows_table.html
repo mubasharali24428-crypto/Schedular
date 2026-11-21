@@ -1,31 +1,36 @@
+{% load timetable %}
 <div class="table-scroll">
 <table class="table">
+  <caption class="sr-only">Room windows: room, days, times and group label</caption>
   <thead>
     <tr>
       <th>Room</th>
       <th>Days</th>
       <th>Start</th>
-      <th>End</th>
-      <th>Applies To</th>
+      <th scope="col">End</th>
+      <th scope="col">Applies To</th>
+      <th scope="col">Provenance</th>
       <th>Actions</th>
     </tr>
   </thead>
   <tbody>
     {% for w in windows %}
     <tr>
-      <td>{{ w.room_id }}</td>
-      <td>{{ w.days }}</td>
+      <td>{{ w.room.code }}</td>
+      <td>{{ w.days|day_labels }}</td>
       <td>{{ w.start }}</td>
       <td>{{ w.end }}</td>
       <td>{{ w.applies_to|default:"all" }}</td>
+      <td>{% if w.is_official %}<span class="badge badge-official">OFFICIAL</span>
+          {% else %}<span class="badge badge-mock">{{ w.source|upper }}</span>{% endif %}</td>
       <td>
         {% if can_write %}
-        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:window_delete' w.id %}" hx-target="#windows-grid" hx-swap="outerHTML">Delete</button>
+        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:window_delete' w.id %}" hx-target="#windows-grid" hx-swap="innerHTML" hx-confirm="Remove this window for {{ w.room.code }}? Rooms outside their windows cannot be scheduled.">Delete</button>
         {% endif %}
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="6" class="text-gray-500 text-sm">No windows yet — mock data above.</td></tr>
+    <tr><td colspan="7" class="text-gray-500 text-sm">No windows yet — every lab needs a labelled window before it can be scheduled.</td></tr>
     {% endfor %}
   </tbody>
 </table>

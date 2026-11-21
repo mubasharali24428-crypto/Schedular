@@ -1,0 +1,33 @@
+{% if error %}
+<div class="card">
+  <p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p>
+</div>
+{% else %}
+<form method="post" action="{% url 'ui:import_template_save' kind %}" id="mapping-form">
+  {% csrf_token %}
+  <input type="hidden" name="token" value="{{ token }}">
+  <p class="text-sm mb-4">Map each <strong>{{ kind }}</strong> import field to a column of the uploaded file:</p>
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    {% for f in fields %}
+    <label class="text-sm">
+      <span class="form-label">{{ f.field }}</span>
+      <select name="map_{{ f.field }}" class="form-input" aria-label="Column for {{ f.field }}">
+        <option value="">— unmapped —</option>
+        {% for col in columns %}
+        <option value="{{ col }}" {% if col == f.picked %}selected{% endif %}>{{ col }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="flex items-center gap-2 mb-4">
+    <button class="btn btn-primary" type="button"
+            hx-post="{% url 'ui:import_map_preview' kind %}" hx-include="#mapping-form"
+            hx-target="#mapping-result" hx-swap="innerHTML">Preview mapped import</button>
+    <input class="form-input text-sm" style="max-width: 200px" name="name"
+           placeholder="Template name" aria-label="Template name to save">
+    <button class="btn btn-outline" type="submit">Save as template</button>
+  </div>
+</form>
+<div id="mapping-result"></div>
+{% endif %}

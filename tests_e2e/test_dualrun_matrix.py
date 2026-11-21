@@ -21,7 +21,8 @@ from solver.solver import capacity_needed
 from solver.types import normalize_request
 from solver.windows import allows
 
-pytestmark = pytest.mark.slow  # R3.3: excluded by `-m "not slow"`; CI nightly runs everything
+pytestmark = pytest.mark.slow  # out of the fast gate; runs in CI only on a nightly or a
+# `full_suite=true` dispatch — see docs/runbook.md and tests_e2e/test_ci_workflow.py
 
 GOLDEN_SEEDS = (41, 7, 2026)
 GEN_CASES = [(s, v) for s in ("small", "medium") for v in GOLDEN_SEEDS]

@@ -426,7 +426,7 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* Phase A1: week timetable grid — 5 day columns + time gutter, 30-min rows. */
 .weekgrid-scroll { overflow-x: auto; max-width: 100%; }
-.weekgrid { display: grid; grid-template-columns: 64px repeat(5, minmax(150px, 1fr)); grid-auto-rows: 26px; gap: 2px; min-width: 860px; }
+.weekgrid { display: grid; grid-template-columns: 64px repeat(var(--wg-days, 5), minmax(150px, 1fr)); grid-auto-rows: 26px; gap: 2px; min-width: 860px; }
 .wg-corner { position: sticky; left: 0; background: var(--card-bg); z-index: 6; }
 .wg-dayhead { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); padding: 0.25rem 0.5rem; background: var(--card-bg); position: sticky; top: 0; z-index: 5; }
 .wg-slot { grid-column: 1; font-size: 0.7rem; color: var(--text-secondary); text-align: right; padding-right: 0.5rem; font-variant-numeric: tabular-nums; position: sticky; left: 0; background: var(--card-bg); z-index: 6; }
@@ -440,6 +440,13 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 
 /* Phase B: moved blocks outlined in the repair after-grid. */
 .wg-block.wg-changed { outline: 2px solid var(--primary-600); outline-offset: 1px; }
+
+/* Phase 3 (3.3): draft-editor drop cells — invisible until a block is dragged. */
+.wg-drop { border: 1px dashed transparent; border-radius: 6px; min-height: 26px; }
+.wg-drop:hover, .wg-drop.wg-over { border-color: var(--primary-400); background: color-mix(in srgb, var(--primary-500) 8%, transparent); }
+.wg-block[draggable="true"] { cursor: grab; position: relative; z-index: 3; }
+.wg-block.wg-dragging { opacity: 0.5; }
+.heat-fill-waste { background: #d97706; }
 
 /* Phase C: room-use heat bars (pure CSS, no chart library). */
 .heat-rows { display: flex; flex-direction: column; gap: 0.35rem; }
@@ -507,3 +514,49 @@ h1, h2, h3, h4 { color: var(--text-primary); }
 /* WCAG AA on dark surfaces: indigo-600 stays as a button background, but as text it needs a lighter tint. */
 .dark .brand-name, .dark .brand-name-sm, .dark .wg-sub-badge, .dark .auth-brand h1 { color: #a5b4fc; }
 .dark .wg-sub { color: #cbd5e1; }
+
+/* 4.7 audit viewer: rows at/after the first chain-break render as suspects. */
+tr.suspect-row { background: rgba(220, 38, 38, 0.08); }
+
+/* Screen-reader-only helper: content must stay in the accessibility tree
+   without occupying layout (used by table captions). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shared list pager (partials/pager.html): used by /sessions/, /publish/ and
+   /students/, so it is styled once rather than per page. */
+.grid-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.grid-pager .page-current {
+  font-weight: 600;
+  border-bottom: 2px solid currentColor;
+  padding: 0 0.15rem;
+}
+
+/* OFFICIAL provenance badge: sits beside .badge-mock wherever a row declares
+   its source (window editor). Deliberately neutral, not celebratory. */
+.badge-official { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+.dark .badge-official { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border-color: #4338ca; }
+
+/* Week-grid lab marker: the grid used to say "lab" only in colour. */
+.wg-kind-badge {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  margin-right: 0.25rem;
+}

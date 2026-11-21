@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}Room bookings — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Room bookings</h1>
+  <span class="badge badge-mock">{{ week_count }} this week</span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Ad-hoc non-teaching use, stored as TermEvents (6.3). A booking refuses a
+    room that is blacked out, already booked, hosting an exam, or holding a
+    published class at that weekday+time.
+  </p>
+</div>
+
+{% if can_write %}
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Book a room</h3>
+  <form method="post" action="{% url 'ui:bookings_page' %}" class="grid grid-cols-4 gap-3 mb-3">
+    {% csrf_token %}
+    <div><label class="form-label" for="bk-title">Title</label>
+      <input id="bk-title" class="form-input" name="title" required placeholder="Dept seminar"></div>
+    <div><label class="form-label" for="bk-room">Room</label>
+      <select id="bk-room" class="form-input" name="room" required>
+        {% for r in rooms %}<option value="{{ r.code }}">{{ r.code }}</option>{% endfor %}
+      </select></div>
+    <div><label class="form-label" for="bk-term">Term</label>
+      <select id="bk-term" class="form-input" name="term">
+        {% for t in terms %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
+      </select></div>
+    <div><label class="form-label" for="bk-date">Date</label>
+      <input id="bk-date" class="form-input" type="date" name="date" required value="{{ today }}"></div>
+    <div><label class="form-label" for="bk-start">Start</label>
+      <input id="bk-start" class="form-input" name="start" required placeholder="14:00"></div>
+    <div><label class="form-label" for="bk-end">End</label>
+      <input id="bk-end" class="form-input" name="end" required placeholder="16:00"></div>
+    <div><label class="form-label" for="bk-reason">Reason</label>
+      <input id="bk-reason" class="form-input" name="reason" placeholder="guest lecture"></div>
+    <button class="btn btn-primary" type="submit">Book</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  {% if bookings %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Room</th><th>Title</th><th>Reason</th></tr></thead>
+    <tbody>{% for b in bookings %}
+      <tr><td>{{ b.start_date }} {{ b.start }}–{{ b.end }}</td><td>{{ b.room.code }}</td>
+          <td>{{ b.title }}</td><td class="text-xs">{{ b.reason|default:"—" }}</td></tr>
+      {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="text-sm" style="color: var(--text-muted)">No upcoming bookings.</p>{% endif %}
+</div>
+{% endblock %}

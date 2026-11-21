@@ -44,22 +44,29 @@ Retuning needs no code change — see `.env.example`: `DJANGO_LOG_LEVEL`,
 `DJANGO_LOG_DIR`, `DJANGO_LOG_FILE`, `DJANGO_LOG_MAX_BYTES`,
 `DJANGO_LOG_BACKUP_COUNT`, `DJANGO_LOG_TO_FILE`, `DJANGO_LOG_MAIL`.
 
-## Known gap — audit rows cannot be joined to log lines by `request_id`
+## Captured errors — ErrorEvent (Phase 5.3, 2026-10-24)
 
-`AuditLog` (`scheduler/models_audit.py`) has columns `actor`, `action`,
-`entity`, `entity_id`, `at`, `note` and `ip_address` — and **no `request_id`
-column**. `views_ui.audit()` writes all of those, taking actor and IP from the
-request context, but the correlation id #51 now threads through the middleware
-and the logs is not persisted on the row. An audit row can therefore only be
-tied back to its log lines by `actor` + `ip_address` + timestamp, which is
-ambiguous for a user behind a proxy and for any account with several writes in
-the same second.
+ERROR+ records from the `django.request` and `scheduler` loggers are also
+captured as database rows by `scheduler.error_report.ErrorReportHandler`
+(attached in `LOGGING`, alongside the mail + JSON handlers above):
 
-**Deferred, not done.** The reason is migration sequencing, not design:
-`0014_session_dept.py` was just added and `scheduler/migrations/` is closed for
-this round, so the column needs a new migration after it.
+- each row carries `logger_name`, `level`, `path`, `status`, `request_id`,
+  `exc_type`, `message` — the `request_id` joins the access-log line **and**
+  the audit chain (`AuditLog.request_id`, closed since the gap below was
+  written), so one id reconstructs an incident end to end;
+- identical `(logger, exc_type, message, path)` events inside 60 s collapse
+  into the first row (cache-keyed dedupe, digested keys so the cache backend
+  is swappable) — one pathological endpoint cannot flood the table;
+- the handler **never raises**: an observability failure must not become a
+  second outage;
+- operators read them at the **Errors page** (`/errors/`, staff-only), newest
+  first.
 
-**Intended fix** when migrations reopen: add
-`request_id = models.CharField(max_length=64, blank=True, default="", db_index=True)`
-to `AuditLog`; have `audit()` read `logfields.request_id()` and pass it through
-`audit_entry()`. No call site changes — `audit()` is the single writer.
+This stays within the log-based decision: it is the log pipeline writing its
+own index, not a third-party service. The service trigger above is unchanged.
+
+## ~~Known gap — audit rows cannot be joined to log lines by `request_id`~~ CLOSED
+
+`AuditLog` now has a `request_id` column and `audit_entry()` fills it from
+`logfields.request_id()` — the join this section described is live, and the
+ErrorEvent rows above complete the triangle (log line ↔ audit row ↔ error row).

@@ -13,8 +13,17 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 from ai.errors import server_error
+from scheduler import services
+from scheduler.ai_scope import scope_advanced_call
+from scheduler.security import (  # P1.7: AI mutations are write-role only
+    WRITE_ROLES,
+    ai_tool_rate_limited,
+    require_write_role,
+    role_of,
+)
 
 from ai import advanced_scheduling as adv
+from scheduler.views_ui import list_filter_options
 
 
 @login_required
@@ -29,25 +38,46 @@ def advanced_ai_scheduling(request: HttpRequest) -> HttpResponse:
         "tool_names": tools.get("names", []),
         "tool_descriptions": tools.get("descriptions", []),
         "page_title": "Advanced AI Scheduling",
+        # The pickers must offer the semesters/departments that exist, not a
+        # 2024-vintage hardcoded list (see views_ui.list_filter_options).
+        **list_filter_options(request.user),
+        "can_write": role_of(request.user) in WRITE_ROLES,
     }
 
     return render(request, "advanced_ai_scheduling.html", context)
 
 
 @require_http_methods(["POST"])
+@login_required
+@require_write_role
+@ai_tool_rate_limited
 def execute_advanced_tool(request: HttpRequest) -> JsonResponse:
-    """Execute an advanced AI scheduling tool."""
+    """Execute an advanced AI scheduling tool.
+
+    P1.7 (audit): this route is mounted directly in config/urls.py outside the
+    /api/ lane, so the token scope gate never sees it — login + WRITE_ROLES are
+    the only things in front of a scheduling mutation, and they must both hold.
+    1.6: per-user throttled too (paid provider calls behind the role gate)."""
     try:
         data = json.loads(request.body.decode("utf-8"))
         tool_name = data.get("tool_name")
         args = data.get("args", {})
-        data.get("user_context", {})
 
         if not tool_name:
             return JsonResponse({
                 "success": False,
                 "error": "Tool name is required"
             }, status=400)
+
+        # Server-owned scope: the department selectors in the UI are a
+        # convenience, not an authorization boundary.
+        try:
+            args = scope_advanced_call(request.user, tool_name, args)
+        except services.DomainError as exc:
+            return JsonResponse({
+                "success": False,
+                "error": "; ".join(exc.errors),
+            }, status=403)
 
         # Validate tool call
         validation = adv.validate_advanced_tool_call(tool_name, args)

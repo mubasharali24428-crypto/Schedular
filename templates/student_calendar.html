@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ student.roll_number }} calendar — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">{{ student.roll_number }} — {{ student.name }}</h1>
+  <a class="btn btn-outline text-sm" href="{% url 'ui:print_card' %}?student={{ student.id }}">Print card</a>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm" style="color: var(--text-muted)">
+    Combined calendar (6.6): every enrolled section's blocks on one weekly
+    pattern{% if version %} — {{ version.semester }}/{{ version.department }}{% else %} — nothing published for
+    {{ student.semester }}/{{ student.department }} yet{% endif %}.
+  </p>
+</div>
+
+{% if rows %}
+<div class="grid grid-cols-2 gap-4">
+  <div class="card">
+    <h3 class="font-medium mb-4">Weekly pattern</h3>
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Day</th><th>Time</th><th>Course</th><th>Room</th><th>Teacher</th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr><td>{{ r.day_name }}</td><td>{{ r.start }}–{{ r.end }}</td>
+            <td>{{ r.course }}</td><td>{{ r.room }}</td><td>{{ r.teacher }}</td></tr>
+        {% endfor %}</tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-4">This week, from today (dated)</h3>
+    {% if dated %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Day</th><th>Time</th><th>Course</th><th>Room</th></tr></thead>
+      <tbody>{% for r in dated %}
+        <tr><td>{{ r.date }}</td><td>{{ r.day_name }}</td><td>{{ r.start }}–{{ r.end }}</td>
+            <td>{{ r.course }}</td><td>{{ r.room }}</td></tr>
+        {% endfor %}</tbody>
+    </table>
+    </div>
+    {% else %}<p class="text-sm" style="color: var(--text-muted)">Nothing more this week — the pattern repeats next week.</p>{% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card"><p class="text-sm" style="color: var(--text-muted)">No placed blocks for this student's enrollments.</p></div>
+{% endif %}
+{% endblock %}

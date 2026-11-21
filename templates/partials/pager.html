@@ -1,0 +1,41 @@
+{% comment %}
+Shared prev/next + page-number strip for the list grids.
+
+Reads the `pager` dict that views_ui.paginate() puts in the context
+({page, links, query, url}). With a `target` the controls are HTMX buttons that
+swap that grid by innerHTML; without one they are plain links, for pages that do
+not swap fragments (/publish/, /students/). `query` carries the caller's other
+filters so paging cannot silently drop a department scope or a search.
+{% endcomment %}
+{% if pager.page.paginator.num_pages > 1 %}
+<nav class="grid-pager" aria-label="Pagination">
+  {% if pager.page.has_previous %}
+    {% if target %}
+  <button type="button" class="btn btn-outline text-xs"
+          hx-get="{{ pager.url }}?page={{ pager.page.previous_page_number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}"
+          hx-target="#{{ target }}" hx-swap="innerHTML" aria-label="Previous page">← Prev</button>
+    {% else %}
+  <a class="btn btn-outline text-xs" href="?page={{ pager.page.previous_page_number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}" aria-label="Previous page">← Prev</a>
+    {% endif %}
+  {% endif %}
+  <span class="text-xs">page {{ pager.page.number }} of {{ pager.page.paginator.num_pages }}
+    ({{ pager.page.paginator.count }} rows)</span>
+  {% for number in pager.links %}
+    {% if number == pager.page.number %}<span class="page-current text-xs">{{ number }}</span>
+    {% elif target %}<button type="button" class="link-btn text-xs"
+      hx-get="{{ pager.url }}?page={{ number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}"
+      hx-target="#{{ target }}" hx-swap="innerHTML" aria-label="Page {{ number }}">{{ number }}</button>
+    {% else %}<a class="link-btn text-xs" href="?page={{ number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}" aria-label="Page {{ number }}">{{ number }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if pager.page.has_next %}
+    {% if target %}
+  <button type="button" class="btn btn-outline text-xs"
+          hx-get="{{ pager.url }}?page={{ pager.page.next_page_number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}"
+          hx-target="#{{ target }}" hx-swap="innerHTML" aria-label="Next page">Next →</button>
+    {% else %}
+  <a class="btn btn-outline text-xs" href="?page={{ pager.page.next_page_number }}{% if pager.query %}&amp;{{ pager.query }}{% endif %}" aria-label="Next page">Next →</a>
+    {% endif %}
+  {% endif %}
+</nav>
+{% endif %}

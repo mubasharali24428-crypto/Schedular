@@ -1,11 +1,14 @@
 """A5 P31 — solver bench harness: measure-only, no thresholds.
 
 The G3 matrix asserts correctness (zero hard violations + frozen placement
-counts). This harness is the time/size/load table per CI run: one solve() per
-case (gen small/medium + the four frozen samples; large env-gated like G3 via
-SCHED_MATRIX_LARGE=1), rows overwritten into bench/bench-latest.json and one
+counts). This harness is the time/size/load table per CI run: MIN of three
+solves per case (shared CI runners add up to ~80% jitter to single samples,
+and solve() is deterministic — verified across the repeats here), gen
+small/medium + the four frozen samples; large env-gated like G3 via
+SCHED_MATRIX_LARGE=1. Rows overwritten into bench/bench-latest.json and one
 line appended per run to bench-history.jsonl. Regressions show up as deltas
-between runs — nothing here asserts a performance threshold.
+between runs — nothing here asserts a performance threshold (bench_alert.py
+does, against the committed baseline).
 """
 
 from __future__ import annotations
@@ -27,18 +30,31 @@ BASELINE = BENCH_DIR / "baseline.json"
 ROW_KEYS = {"case", "sessions", "rooms", "placed", "conflicts", "score", "wall_s"}
 
 
+REPEATS = 3  # min-of-N: shared CI runners jitter single samples; solves are deterministic
+
+
 def _run(case: str, payload: dict) -> dict:
-    start = time.perf_counter()
-    result = solve(payload)
-    return {
-        "case": case,
-        "sessions": len(payload["sessions"]),
-        "rooms": len(payload["rooms"]),
-        "placed": len(result["assignments"]),
-        "conflicts": len(result["conflicts"]),
-        "score": result["score"],
-        "wall_s": round(time.perf_counter() - start, 3),
-    }
+    walls = []
+    row = None
+    for _ in range(REPEATS):
+        start = time.perf_counter()
+        result = solve(payload)
+        walls.append(time.perf_counter() - start)
+        current = {
+            "case": case,
+            "sessions": len(payload["sessions"]),
+            "rooms": len(payload["rooms"]),
+            "placed": len(result["assignments"]),
+            "conflicts": len(result["conflicts"]),
+            "score": result["score"],
+        }
+        if row is None:
+            row = current
+        else:
+            for key in ("placed", "conflicts", "score"):
+                assert current[key] == row[key], f"{case}: {key} drifted across repeats"
+    row["wall_s"] = round(min(walls), 3)
+    return row
 
 
 def test_bench_artifact():

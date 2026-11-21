@@ -19,13 +19,13 @@
       <td>{{ s.section_count|default:"0" }}</td>
       <td>{{ s.published_blocks|default:"0" }}</td>
       <td>
-        {% if can_write %}
-        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:section_delete' s.id %}" hx-target="#sections-grid" hx-swap="outerHTML">Delete</button>
+        {% if can_write and s.id %}
+        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:section_delete' s.id %}" hx-target="#sections-grid" hx-swap="innerHTML" hx-confirm="Delete section {{ s.name }}? This cannot be undone.">Delete</button>
         {% endif %}
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="6" class="text-gray-500 text-sm">No sections yet — mock data above.</td></tr>
+    <tr><td colspan="6" class="text-gray-500 text-sm">No sections yet — add one above or import a sessions sheet.</td></tr>
     {% endfor %}
   </tbody>
 </table>

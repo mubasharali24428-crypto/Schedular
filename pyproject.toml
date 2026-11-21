@@ -14,14 +14,16 @@ where = ["."]
 include = ["scheduler*", "solver*", "export*", "ai*"]
 
 [tool.pytest.ini_options]
-addopts = "-q --strict-markers --strict-config --create-db"
+# No `-q` here: CI/scripts pass it explicitly. Putting it here too made every
+# documented `pytest -q` run `-qq`, which suppresses the final "N passed" line.
+addopts = "--strict-markers --strict-config --create-db"
 pythonpath = ["."]
 DJANGO_SETTINGS_MODULE = "config.settings_dev"
 markers = [
     "django_db: marks test as requiring django database",
     "slow: marks test as slow",
 ]
-testpaths = ["scheduler", "tests_e2e", "solver", "ai"]
+testpaths = ["scheduler", "tests_e2e", "solver", "ai", "export"]
 
 [tool.coverage.run]
 source = ["scheduler", "solver", "export", "ai"]

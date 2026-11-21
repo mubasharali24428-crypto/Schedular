@@ -12,19 +12,19 @@
 <div class="card mb-4">
   {% if can_write %}
   <h3 class="font-medium mb-2">Add Section</h3>
-  <form id="section-form" hx-post="{% url 'ui:sections' %}" hx-swap="outerHTML" hx-target="#sections-grid">
+  <form id="section-form" hx-post="{% url 'ui:sections' %}" hx-swap="innerHTML" hx-target="#sections-grid">
     <div class="grid grid-cols-3 gap-4 mb-4">
       <div>
-        <label class="form-label">Name</label>
-        <input aria-label="Section name" class="form-input" required>
+        <label class="form-label" for="section-name">Name</label>
+        <input id="section-name" name="name" aria-label="Section name" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Semester</label>
-        <input aria-label="Semester" class="form-input" required>
+        <label class="form-label" for="section-semester">Semester</label>
+        <input id="section-semester" name="semester" aria-label="Semester" class="form-input" required>
       </div>
       <div>
-        <label class="form-label">Department</label>
-        <input aria-label="Department" class="form-input" required>
+        <label class="form-label" for="section-department">Department</label>
+        <input id="section-department" name="department" aria-label="Department" class="form-input" required>
       </div>
     </div>
     <button type="submit" class="btn btn-primary">Add Section</button>

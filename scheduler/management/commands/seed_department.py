@@ -21,11 +21,20 @@ class Command(BaseCommand):
     help = "Load a MOCK department dataset (rooms, windows, sessions, sections, teachers, requests)."
 
     def add_arguments(self, parser):
+        parser.add_argument("--allow-production", action="store_true",
+                            help="allow seeding a DB with DEBUG off (default: refuse)")
         parser.add_argument("--dept", default="CSE", choices=[*DATASETS, "all"],
                             help="CSE (default), ECE, MECH or all three")
 
     @transaction.atomic
     def handle(self, *args, **options):
+        from django.conf import settings
+        from django.db import connection
+        from scheduler.management.commands._seed_guard import require_seedable
+
+        require_seedable("seed_department", debug=settings.DEBUG,
+                         db_name=connection.settings_dict.get("NAME"),
+                         allow_production=options.get("allow_production", False))
         counts = {"rooms": 0, "windows": 0, "sessions": 0, "sections": 0, "teachers": 0,
                   "teachers_dept_repaired": 0, "teachers_linked": 0, "requests": 0}
         chosen = list(DATASETS) if options["dept"] == "all" else [options["dept"]]

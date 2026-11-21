@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Shadow compare — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Shadow compare</h1>
+  <span class="badge {% if result and result.green %}badge-ok{% elif result %}badge-conflict{% else %}badge-mock{% endif %}">
+    {% if result %}{% if result.green %}bench deltas green{% else %}bench deltas not green{% endif %}{% else %}no run yet{% endif %}
+  </span>
+</div>
+
+<div class="card mb-4">
+  <p class="text-sm mb-3" style="color: var(--text-muted)">
+    Heuristic vs CP-SAT over the current data (5.6). A run is green when CP-SAT
+    places at least as many blocks with no more conflicts. This is a feasibility
+    comparison; the default-engine decision also requires the benchmark and
+    soft-score gates in the project runbook. Per-version opt-in: set the engine on a
+    draft's weights panel; the global default flips only when this page stays
+    green on real data.
+  </p>
+  {% if can_write %}
+  <form method="post" action="{% url 'ui:shadow_page' %}">
+    {% csrf_token %}
+    <button class="btn btn-primary" type="submit">Run comparison now</button>
+    <span class="text-sm" style="color: var(--text-muted)">solves both engines read-only; records nothing</span>
+  </form>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">Read-only for your role.</p>
+  {% endif %}
+</div>
+
+{% if result %}
+<div class="grid grid-cols-2 gap-4 mb-4">
+  <div class="card">
+    <h3 class="font-medium mb-2">Heuristic</h3>
+    <p class="text-sm">{{ result.heuristic.placed }} placed · {{ result.heuristic.conflicts }} conflicts
+      {% if result.heuristic.score is not None %}· score {{ result.heuristic.score }}{% endif %}
+      · {{ result.heuristic.ms }} ms</p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-2">CP-SAT (feasibility)</h3>
+    <p class="text-sm">{{ result.cpsat.placed }} placed · {{ result.cpsat.conflicts }} conflicts
+      {% if result.cpsat.score is not None %}· score {{ result.cpsat.score }}{% endif %}
+      · {{ result.cpsat.ms }} ms</p>
+  </div>
+</div>
+<div class="card mb-4">
+  <h3 class="font-medium mb-2">Delta (CP-SAT vs heuristic)</h3>
+  <p class="text-sm mb-2">{{ result.delta.notes|join:"; " }}</p>
+  {% if result.delta.moved %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>Session</th><th>Reason</th></tr></thead>
+    <tbody>{% for m in result.delta.moved %}<tr><td>{{ m.session_id }}</td><td>{{ m.reason }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3 class="font-medium mb-4">Recent solve runs (bench history)</h3>
+  {% if runs %}
+  <div class="table-scroll">
+  <table class="table">
+    <thead><tr><th>When</th><th>Version</th><th>Engine</th><th>Status</th><th>Placed</th><th>Conflicts</th><th>Score</th></tr></thead>
+    <tbody>{% for r in runs %}
+      <tr><td class="text-xs">{{ r.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="text-xs">{{ r.version_id }}</td>
+          <td><span class="badge badge-mock">{{ r.engine }}</span></td>
+          <td>{{ r.status }}</td><td>{{ r.placed }}</td><td>{{ r.conflicts }}</td>
+          <td>{{ r.score|default:"—" }}</td></tr>
+      {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-sm" style="color: var(--text-muted)">No SolveRun rows yet.</p>
+  {% endif %}
+  {% if avg_scores %}
+  <p class="text-sm mt-3" style="color: var(--text-muted)">Mean score by engine:
+    {% for engine, mean in avg_scores.items %}{{ engine }} {{ mean }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+</div>
+{% endblock %}

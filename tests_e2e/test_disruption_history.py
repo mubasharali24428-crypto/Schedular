@@ -16,11 +16,17 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture()
 def client():
-    """seed_mock writes DATA. The empty-state tests below delete every version to
-    arrange their world; the `db` fixture rolls that back, so the snapshot/restore
-    dance they used to need is gone."""
+    """seed_mock writes DATA, then an admin signs in: the page is
+    department-scoped (H-3), so an anonymous caller has no department to read
+    and is refused. The `db` fixture rolls everything back."""
+    from django.contrib.auth.models import User
+
     call_command("seed_mock", verbosity=0)
-    return Client()
+    User.objects.filter(username="hist-admin").delete()
+    user = User.objects.create_superuser("hist-admin", password="Hist-Admin-2026!")
+    client = Client()
+    client.force_login(user)
+    return client
 
 
 @pytest.fixture
@@ -89,6 +95,7 @@ def test_expand_reveals_full_json(client, published_version):
 
 def test_page_handles_no_versions_gracefully(client):
     # Delete all versions to test empty state
+    TimetableVersion.objects.filter(state="published").update(state="draft")
     TimetableVersion.objects.all().delete()
     DisruptionEvent.objects.all().delete()
 
@@ -100,6 +107,8 @@ def test_page_handles_no_versions_gracefully(client):
 
 
 def test_falls_back_to_latest_draft_when_no_published(client):
+    # Unpublish first: the D2 model guard refuses deleting published snapshots.
+    TimetableVersion.objects.filter(state="published").update(state="draft")
     TimetableVersion.objects.filter(state="published").delete()
     # Create a draft version for this test
     draft = TimetableVersion.objects.create(semester="FALL2026", department="TEST", state="draft")

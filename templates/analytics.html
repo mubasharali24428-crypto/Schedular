@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Analytics — Scheduler{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Analytics</h1>
+  <div class="flex items-center gap-2">
+    <form method="get" action="{% url 'ui:analytics_page' %}" class="flex items-center gap-2">
+      <label class="form-label" for="analytics-dept">Department</label>
+      <select id="analytics-dept" class="form-input" name="department">
+        <option value="">all</option>
+        {% for d in depts %}<option value="{{ d }}" {% if d == department %}selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-outline text-sm" type="submit">Apply</button>
+    </form>
+    <a class="btn btn-outline text-sm" href="{% url 'ui:analytics_page' %}{% if department %}?department={{ department|urlencode }}&{% else %}?{% endif %}format=csv">CSV</a>
+  </div>
+</div>
+
+{% if report.version %}
+<div class="grid grid-cols-3 gap-4 mb-4">
+  <div class="card"><div class="text-3xl font-bold">{{ report.overall_pct }}%</div>
+    <p class="text-sm" style="color: var(--text-muted)">room utilization — {{ report.label }}</p></div>
+  <div class="card"><div class="text-3xl font-bold">{{ report.unassigned.pct }}%</div>
+    <p class="text-sm" style="color: var(--text-muted)">unassigned sessions ({{ report.unassigned.count }} of {{ report.unassigned.total }})</p></div>
+  <div class="card">
+    <div class="text-3xl font-bold">{% if requests.approval_rate is not None %}{{ requests.approval_rate }}%{% else %}—{% endif %}</div>
+    <p class="text-sm" style="color: var(--text-muted)">request approval rate ({{ requests.total }} requests)</p></div>
+</div>
+
+<div class="grid grid-cols-2 gap-4">
+  <div class="card">
+    <h3 class="font-medium mb-4">Room utilization (minutes/week)</h3>
+    <div class="heat-rows">
+      {% for row in report.rooms %}
+      <div class="heat-row">
+        <span class="heat-room">{{ row.room }}</span>
+        <span class="heat-track"><span class="heat-fill" style="width: {{ row.pct }}%;"></span></span>
+        <span class="heat-pct">{{ row.pct }}%</span>
+      </div>
+      {% empty %}<p class="text-sm" style="color: var(--text-muted)">No rooms.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-4">Teacher load</h3>
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Teacher</th><th>Blocks</th><th>Minutes/week</th></tr></thead>
+      <tbody>{% for row in report.teachers %}
+        <tr><td>{{ row.teacher }}</td><td>{{ row.blocks }}</td><td>{{ row.minutes }}</td></tr>
+        {% empty %}<tr><td colspan="3" class="text-sm" style="color: var(--text-muted)">Nothing placed.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-4">Change-request hotspots (5.5)</h3>
+    {% if requests.hotspots %}
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Proposed room</th><th>Requests</th></tr></thead>
+      <tbody>{% for row in requests.hotspots %}
+        <tr><td>{{ row.room }}</td><td>{{ row.count }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="text-sm" style="color: var(--text-muted)">No room-tagged requests.</p>{% endif %}
+    <p class="text-sm mt-3" style="color: var(--text-muted)">
+      Status: {{ requests.by_status.pending }} pending · {{ requests.by_status.approved }} approved · {{ requests.by_status.rejected }} rejected
+      {% if requests.median_decision %} · median decision time {{ requests.median_decision }}{% endif %}
+    </p>
+  </div>
+  <div class="card">
+    <h3 class="font-medium mb-4">Placement trend per version</h3>
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Term</th><th>State</th><th>Created</th><th>Placed</th><th>Utilization</th></tr></thead>
+      <tbody>{% for row in report.trend %}
+        <tr><td>{{ row.label }}</td><td>{{ row.state }}</td>
+            <td class="text-xs">{{ row.created|date:"Y-m-d H:i" }}</td>
+            <td>{{ row.placed }}</td><td>{{ row.pct }}%</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-sm" style="color: var(--text-muted)">No versions yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card"><p class="text-sm" style="color: var(--text-muted)">Nothing published yet — publish a draft first.</p></div>
+{% endif %}
+{% endblock %}
