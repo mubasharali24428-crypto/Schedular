@@ -3414,6 +3414,116 @@ def check_draft_move(version: TimetableVersion, session_id: str, part_index,
     return True, None
 
 
+EXPLAIN_REASON_LABELS = {
+    "room_overlap": "the room is already booked in this slot",
+    "teacher_overlap": "the teacher already teaches in this slot",
+    "section_overlap": "the student group already has a class in this slot",
+    "capacity_exceeded": "the room is too small for the group",
+    "room_type_mismatch": "the room type does not match the session",
+    "feature_mismatch": "the room lacks a required feature",
+    "window_violation": "outside the room's open windows",
+}
+_EXPLAIN_ALTERNATIVE_CAP = 12
+
+
+def explain_block(version: TimetableVersion, session_id: str, part_index,
+                  to_day=None, to_start=None) -> dict:
+    """Explainability sweep for one draft block (council F1): why a slot refuses
+    the block, per room, plus the nearest legal alternatives.
+
+    Read-only by contract: builds the same `_State` `check_draft_move` does,
+    seeded with all OTHER draft rows, and only asks `can_place` — no writes, no
+    audit rows (reads are not events). Reason strings are the solver's own
+    codes verbatim, never paraphrased; the human labels in
+    EXPLAIN_REASON_LABELS are a fixed map, so the UI cannot contradict the
+    solver. Deterministic: identical inputs produce identical output.
+    """
+    if version.state != "draft":
+        return {"ok": False,
+                "error": "published snapshots are immutable (D2) — move blocks on a draft"}
+    target = draft_block(version, session_id, part_index)
+    if target is None:
+        return {"ok": False, "error": "no such block in this draft"}
+    duration = minutes(target.end) - minutes(target.start)
+    from solver.solver import _State
+    from solver.types import normalize_request
+
+    payload = normalize_request(solver_request_from_db())
+    sessions = {s["id"]: s for s in payload["sessions"]}
+    if session_id not in sessions:
+        return {"ok": False, "error": f"unknown session {session_id!r}"}
+    state = _State(payload)
+    sibling_days: set[int] = set()
+    for row in version.assignments.all():
+        if row.pk == target.pk:
+            continue
+        if row.session_id == session_id:
+            sibling_days.add(row.day)
+        other = sessions.get(row.session_id)
+        if other is None:
+            continue
+        other = {**other, "teacher_id": row.substitute_teacher or other.get("teacher_id")}
+        state.add(other, row.day, minutes(row.start), minutes(row.end), row.room_id)
+    candidate = {**sessions[session_id],
+                 "teacher_id": target.substitute_teacher or sessions[session_id].get("teacher_id")}
+    room_codes = list(Room.objects.order_by("code").values_list("code", flat=True))
+
+    def _day_ok(day: int) -> str | None:
+        if target.part_index is not None and day in sibling_days:
+            return "split parts must stay on distinct days"
+        return None
+
+    slot = {"day": None, "start": None, "end": None, "reasons": None, "verdicts": None,
+            "error": None}
+    base_day, base_start = target.day, minutes(target.start)
+    if to_day is not None or to_start:
+        start = None
+        if isinstance(to_day, bool) or not isinstance(to_day, int) or not 0 <= to_day <= 6:
+            slot["error"] = "day must be 0-6"
+        else:
+            start = minutes(to_start)
+            if start is None or start % 30 or start < 8 * 60:
+                slot["error"] = f"start {to_start!r} is off the 08:00-18:00 half-hour grid"
+            elif to_start != f"{start // 60:02d}:{start % 60:02d}":
+                slot["error"] = "start must use HH:MM"
+            elif start + duration > 18 * 60:
+                slot["error"] = f"{to_start}+{duration}min runs past 18:00"
+        if slot["error"] is None:
+            slot.update(day=to_day, start=to_start, end=f"{(start + duration) // 60:02d}:{(start + duration) % 60:02d}")
+            day_refusal = _day_ok(to_day)
+            slot["reasons"] = {code: day_refusal if day_refusal
+                               else state.can_place(candidate, to_day, start, start + duration, code)
+                               for code in room_codes}
+            slot["verdicts"] = [{"room": code, "reason": slot["reasons"][code],
+                                 "label": None if slot["reasons"][code] is None
+                                 else EXPLAIN_REASON_LABELS.get(slot["reasons"][code])}
+                                for code in room_codes]
+            base_day, base_start = to_day, start
+
+    alternatives = []
+    for day in range(7):
+        if _day_ok(day) is not None:
+            continue
+        for start in range(8 * 60, 18 * 60 - duration + 1, 30):
+            for code in room_codes:
+                if state.can_place(candidate, day, start, start + duration, code) is None:
+                    alternatives.append({"day": day, "day_name": DAY_NAMES[day],
+                                         "start": f"{start // 60:02d}:{start % 60:02d}",
+                                         "room": code})
+    alternatives.sort(key=lambda alt: (abs(alt["day"] - base_day),
+                                       abs(minutes(alt["start"]) - base_start), alt["room"]))
+    session_row = Session.objects.filter(code=session_id).first()
+    return {"ok": True, "error": None,
+            "block": {"session_id": session_id, "part_index": target.part_index,
+                      "course": getattr(session_row, "course", "") or "",
+                      "day": target.day, "day_name": DAY_NAMES[target.day] if 0 <= target.day <= 6 else target.day,
+                      "start": target.start, "end": target.end,
+                      "room_id": target.room_id},
+            "slot": slot,
+            "alternatives": alternatives[:_EXPLAIN_ALTERNATIVE_CAP],
+            "total_alternatives": len(alternatives)}
+
+
 @transaction.atomic
 def apply_draft_move(user, version: TimetableVersion, session_id: str, part_index,
                      to_day: int, to_start: str, to_room: str, *, expected_updated_at=None) -> Assignment:
