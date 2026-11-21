@@ -32,6 +32,10 @@ _SOLVE = re.compile(
 _SLOT_WORDS = re.compile(
     r"\b(room|rooms|teacher|teachers|slot|slots|available|availability|free|busy|"
     r"class|classes|lecture|lectures|teach|teaches|teaching|book|booked)\b", re.I)
+# C1: "why" aimed at a session code is an explain question; a bare "why" is
+# ordinary chat and never touches the engine.
+_EXPLAIN = re.compile(r"\bwhy\b", re.I)
+_CODE_LIKE = re.compile(r"\b[A-Za-z]{1,6}[-_ ]?\d{1,4}\b")
 
 _DAY_WORDS = {
     "monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "tues": 1,
@@ -125,6 +129,8 @@ def detect(question: str) -> str | None:
     answered from unrelated data.
     """
     text = question or ""
+    if _EXPLAIN.search(text) and _CODE_LIKE.search(text):
+        return "explain"
     if _CLASHES.search(text):
         return "clashes"
     if _UTILISATION.search(text):
@@ -220,6 +226,69 @@ def visual_spec(user, kind: str, query: str = ""):
         log.exception("visual spec failed for %s", kind)
     return None
 
+
+
+
+# --- explain one block (C1) ---------------------------------------------------
+
+
+def _explain_answer(user, scope, question):
+    """Deterministic 'why is S101 ...' answer over the caller's newest draft —
+    the F1 explainability sweep through chat. Read-only: drafts only (D2),
+    and every refusal is an honest sentence, never a guessed explanation."""
+    from scheduler.models_version import TimetableVersion
+    from scheduler.services import explain_block
+
+    # visible_sessions_safe yields code strings (flat=True), not tuples.
+    codes = sorted(set(visible_sessions_safe(user)), key=len, reverse=True)
+    text = question or ""
+    session_id = next((code for code in codes
+                       if re.search(rf"\b{re.escape(code)}\b", text, re.I)), None)
+    if session_id is None:
+        return {"kind": "explain", "label": None, "spec": None,
+                "summary": ("No matching session code in your scope. Ask with the "
+                            "code, e.g. 'why is S101 at 09:00'."),
+                "facts": {"matched_session": None}}
+    drafts = TimetableVersion.objects.filter(state="draft")
+    if scope:
+        drafts = drafts.filter(department=scope)
+    draft = drafts.order_by("-created_at").first()
+    if draft is None:
+        return {"kind": "explain", "label": None, "spec": None,
+                "summary": (f"{session_id} matched, but there is no draft to explain — "
+                            "explanations run against a draft; published snapshots are "
+                            "immutable. Open the draft editor and ask there."),
+                "facts": {"matched_session": session_id, "draft": None}}
+    result = explain_block(draft, session_id, None)
+    if not result.get("ok"):
+        return {"kind": "explain", "label": None, "spec": None,
+                "summary": result["error"],
+                "facts": {"matched_session": session_id, "draft": draft.pk}}
+    block = result["block"]
+    alternatives = result["alternatives"]
+    nearest = alternatives[0] if alternatives else None
+    summary = (f"{session_id} ({block['course']}) sits {block['day_name']} "
+               f"{block['start']}-{block['end']} in {block['room_id']}. "
+               + (f"{result['total_alternatives']} legal alternative slot(s) exist; nearest: "
+                  f"{nearest['day_name']} {nearest['start']} in {nearest['room']} — the full "
+                  "per-room sweep is on the draft's Explain page."
+                  if nearest else
+                  "No legal alternative slot exists this week — the block is grid-locked."))
+    return {"kind": "explain", "label": f"{draft.semester}/{draft.department} draft #{draft.pk}",
+            "spec": None, "summary": summary,
+            "facts": {"matched_session": session_id, "draft": draft.pk,
+                      "url": f"/drafts/{draft.pk}/explain/", "saved": False,
+                      "alternatives_shown": len(alternatives),
+                      "total_alternatives": result["total_alternatives"]}}
+
+
+def visible_sessions_safe(user):
+    """visible_sessions without the HTTP assumption — guests see nothing."""
+    try:
+        return services.visible_sessions(user).values_list("code", flat=True)
+    except Exception:
+        log.exception("visible_sessions failed in the explain path")
+        return []
 
 # --- dry-run solve ------------------------------------------------------------
 
@@ -715,6 +784,8 @@ def answer(user, question: str):
     if scope == "":
         return None
     try:
+        if kind == "explain":
+            return _explain_answer(user, scope, question)
         if kind == "solve":
             return _solve_answer(user, scope)
         if kind == "availability":
