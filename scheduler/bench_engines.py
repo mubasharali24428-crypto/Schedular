@@ -74,3 +74,40 @@ def record_engine_deltas(cases: list | None = None,
     with (out_dir / "engine-deltas.jsonl").open("a") as history:
         history.write(json.dumps(run) + "\n")
     return run
+
+
+PROMOTION_STREAK_REQUIRED = 10
+
+
+def promotion_status(history_path: Path | None = None) -> dict:
+    """Council F4 — the shadow→champion evidence, parsed read-only from the
+    append-only `engine-deltas.jsonl`.
+
+    The trailing streak of consecutive all_green runs is the evidence a
+    promotion decision rests on; eligibility here is EVIDENCE ONLY. The
+    default engine stays heuristic until the operator flips it (the S11-E /
+    ISSUE-9 gate) — nothing in this module touches the engine choice.
+    """
+    path = Path(history_path) if history_path is not None else BENCH_DIR / "engine-deltas.jsonl"
+    if not path.exists():
+        return {"runs": 0, "streak": 0, "required": PROMOTION_STREAK_REQUIRED,
+                "eligible": False, "last_run": None, "recent": [],
+                "note": "no bench history yet — run manage.py bench_engines"}
+    runs, streak, last_run, recent = 0, 0, None, []
+    with path.open() as history:
+        for line in history:
+            line = line.strip()
+            if not line:
+                continue
+            run = json.loads(line)
+            runs += 1
+            last_run = run.get("generated_at")
+            if run.get("all_green"):
+                streak += 1
+            else:
+                streak = 0
+            recent.append({"generated_at": last_run, "all_green": bool(run.get("all_green")),
+                           "cases": len(run.get("cases") or [])})
+    return {"runs": runs, "streak": streak, "required": PROMOTION_STREAK_REQUIRED,
+            "eligible": streak >= PROMOTION_STREAK_REQUIRED, "last_run": last_run,
+            "recent": list(reversed(recent))[:10], "note": ""}
