@@ -95,6 +95,13 @@
 
 ## Handoff Notes
 
+- 2026-11-21 (Stage 0 shipped — push/CI/merge/tag, ZCode/GLM executor) — no code-contract change; two CI-infrastructure fixes; one release tag.
+  - Did: pushed `r0-secure-baseline` (37 commits); root-caused the CI-only SQLite failures with a temporary table-count probe (removed after use); the SQLite CI job now migrates + seeds the configured DB and `pilot_dry_run.sh` surfaces crashed imports; both pinned in `tests_e2e/test_ci_workflow.py`; full CI green at `507481f` (run 44891125766); merged r0 → `main` (`d86909e`) with post-merge CI green (44893764152); tagged + pushed `pilot-v0.1-rc1` on the verified SHA. Wrote `docs/STATUS_10X_PLAN.md` (six-stage 10x plan) and `docs/p96_pilot_pack.md` (one-page P96 ask). Nightly full-suite automation created (02:30 local, evidence-only, never pushes).
+  - Verify: full CI matrix green on the branch head AND on `main`; tag resolves on origin to `507481f`; `scripts/pilot_dry_run.sh` PASS; standard block clean.
+  - Next: Stage 1 is human gates only — hand `docs/p96_pilot_pack.md` to the department, set `APP_RESTART_CMD` for the target host, get `docs/go_nogo_v2.md` signed. Stages 2–5 stay trigger-gated. Deploy is NOT executed (no target host configured).
+  - Risk: `deploy.sh --check` fails closed until `APP_RESTART_CMD` exists; the CI drills now depend on the seed step (pinned); nightly automation runs unattended on the workstation.
+  - Contract drift: none (CI infra + scripts + docs only; frozen contracts untouched).
+
 - 2026-11-21 (recommendations 1.1–1.10 batch, ZCode/GLM executor) — 6 built, 4 verified already-done; one migration (0034), no dependency, no frozen-contract change.
   - Did: 1.7 lint page (`services.lint_draft` + `GET /publish/<pk>/lint/`, recurrence.build_report over the draft's weekly pattern + rules validation); 1.6 per-user AI tool throttle on the 3 mutating endpoints (fail-open, 429 envelope + Retry-After, inside the role gate); 1.8 raw-ID share placeholder removed — signed expiring `/share/<token>/` is the only link, owner-mint per `/my/ics/`, audited `student_share_mint`; 1.9 `ApiVersionUsage` counter (both API lanes) + student-lane Deprecation/Sunset marking + `api_usage` command; 1.1 wire-level signed-webhook e2e (HMAC verified over received bytes + tamper-negative); 1.10 SolveRun history on the draft grid. 1.2/1.3/1.4/1.5 verified shipped with existing pins.
   - Verify: fast gate **2231 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 23 new tests in `tests_e2e/test_publish_lint.py`, `tests_e2e/test_publish_signed_webhook.py`, `scheduler/test_phase1_audit.py`, `scheduler/test_phase1_api.py`, `scheduler/test_phase1_publish.py`, `scheduler/test_student_timetable.py`.

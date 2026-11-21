@@ -3,6 +3,38 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-21 — Stage 0 shipped: r0 pushed, full CI green on both DBs, merged to main, pilot-v0.1-rc1 tagged
+
+The 10x plan's biggest multiplier is done (`docs/STATUS_10X_PLAN.md` Stage 0). Two
+CI-only gaps were root-caused and fixed on the way — both invisible locally because a
+dev checkout carries a migrated, seeded `db.sqlite3` while a fresh CI checkout did not:
+
+- **The SQLite CI job had no migrate step** — `test_pilot_dry_run_script` failed with
+  "no such table: scheduler_room" (runs 44880039947 / 44883524805). A temporary
+  table-count probe (run 44887080856, uploaded artifact) proved tables=0 from the very
+  first test: the step had simply never existed on that job, and pytest's real order
+  (alphabetical across suites) is why ~1,600 tests ran before the script test. Fixed:
+  both test jobs migrate the configured DB (`3fd9327`), pinned in
+  `tests_e2e/test_ci_workflow.py`.
+- **The live_db drills then ran for the first time and needed a seeded configured DB**
+  ("no published version in backup", run 44889386572) — they had always skipped silently
+  on the fresh checkout's empty file. Fixed: the SQLite job migrates AND seeds (`507481f`),
+  pinned alongside the migrate step.
+- Also surfaced by the first CI run: `scripts/pilot_dry_run.sh` swallowed a crashed import
+  under `set -e` (`41c3f0a`) — a non-zero import now echoes everything it captured before
+  failing, which is what made the root cause visible at all.
+
+Full CI green on `r0-secure-baseline` at `507481f` (run 44891125766: SQLite full suite
+including the slow solver matrix, Postgres, bench). Merged to `main` (`d86909e`), with
+post-merge CI green (run 44893764152), and tagged `pilot-v0.1-rc1` on the verified SHA
+per `docs/RELEASE_RC.md`. Deploy itself remains gated: `scripts/deploy.sh --check` fails
+closed on `APP_RESTART_CMD` (a target-host value) and the P96 human inputs
+(`docs/p96_pilot_pack.md`) are unmet.
+
+Named verify: full CI matrix green on the pushed head and on `main`; the tag resolves on
+origin to `507481f`; `scripts/pilot_dry_run.sh` PASS; check / `makemigrations --check` /
+ruff clean.
+
 ## 2026-11-21 — Recommendations 1.1–1.10 finished: pre-publish lint, AI throttle, signed-share completion, v1 usage counter, wire-level webhook proof
 
 The 10-item recommendations table audited and finished: four items were already shipped
