@@ -90,6 +90,19 @@
     <button class="btn btn-primary" type="submit">Apply as new draft →</button>
     <span class="text-sm" style="color: var(--text-muted)">creates a draft — publish it to make it live</span>
   </form>
+  <form method="post" action="{% url 'ui:reschedule_auto_apply' %}" class="mt-2">
+    {% csrf_token %}
+    <input type="hidden" name="kind" value="{{ form.kind }}">
+    <input type="hidden" name="day" value="{{ form.day }}">
+    <input type="hidden" name="room" value="{{ form.room }}">
+    <input type="hidden" name="teacher" value="{{ form.teacher }}">
+    {% if form.whole_week %}<input type="hidden" name="whole_week" value="on">{% endif %}
+    {% if form.allow_day_move %}
+    <input type="hidden" name="allow_day_move" value="on">
+    {% endif %}
+    <button class="btn" type="submit">⚡ Auto-assign substitutes &amp; create draft</button>
+    <span class="text-sm" style="color: var(--text-muted)">picks qualified, free candidates for every uncovered block (fewest same-day blocks first), then mints the same kind of draft — publish to make it live</span>
+  </form>
   {% endif %}
   {% else %}
   <p class="text-sm" style="color: var(--text-muted)">No changes needed — nothing to apply.</p>

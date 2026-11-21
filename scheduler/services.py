@@ -1677,6 +1677,58 @@ def apply_reschedule(events: list, created_by: str = "admin",
     return draft, stats
 
 
+def disruption_auto_repair(user, events: list, *,
+                           department: str | None = None) -> dict:
+    """Auto-repair pipeline (B1): disruption events -> mechanical substitute
+    choices -> repair draft -> acting user's inbox receipt.
+
+    The choice a HOD makes by hand, made mechanical and deterministic per
+    affected block: qualified for the course (TeacherSkill), free in the
+    original slot, fewest blocks already that day, then name order. Blocks with
+    no qualified+free candidate are reported as `uncovered` and left to the
+    planner's own move — never silently uncovered.
+
+    Never publishes (D2): the draft lands like any apply, and approval stays
+    the existing two-gate publish flow. Propagates the planner's own exceptions
+    verbatim, exactly like apply_reschedule.
+    """
+    from scheduler import reschedule_api
+    plan = reschedule_api.preview(events, department=department)
+    suggestions = substitute_suggestions(events, plan)
+    load: dict[tuple, int] = {}
+    for row in plan.get("assignments", []):
+        teacher = row.get("substitute_teacher") or ""
+        if teacher:
+            load[(teacher, row["day"])] = load.get((teacher, row["day"]), 0) + 1
+    chosen: dict[str, str] = {}
+    uncovered: list[dict] = []
+    for suggestion in suggestions:
+        ranked = sorted(
+            (candidate for candidate in suggestion["candidates"] if candidate["free"]),
+            key=lambda c: (load.get((c["teacher"], suggestion["day"]), 0), c["teacher"]))
+        if ranked:
+            chosen[suggestion["session_id"]] = ranked[0]["teacher"]
+            load_key = (ranked[0]["teacher"], suggestion["day"])
+            load[load_key] = load.get(load_key, 0) + 1
+        else:
+            uncovered.append({key: suggestion[key]
+                              for key in ("session_id", "course", "day", "start", "end")})
+    draft, stats = apply_reschedule(events, created_by=getattr(user, "username", "") or "system",
+                                    substitutes=chosen or None, department=department)
+    audit("disruption_auto_repair", "TimetableVersion", draft.pk,
+          f"{len(chosen)} auto-substituted, {len(uncovered)} uncovered")
+    from django.urls import reverse
+    deliver_notification(
+        user, "repair",
+        title=f"Auto-repair draft created for {draft.semester}/{draft.department}",
+        body=(f"{stats['changed']} of {stats['total']} blocks changed; "
+              f"{len(chosen)} substitute(s) auto-assigned"
+              + (f", {len(uncovered)} block(s) uncovered — review before publishing."
+                 if uncovered else " — review and publish it.")),
+        url=reverse("ui:publish_page"))
+    return {"draft": draft, "stats": stats, "substitutes": chosen, "uncovered": uncovered}
+
+
 # --- bulk import --------------------------------------------------------------
 # Preview stores the uploaded bytes behind a one-time cache token; applying
 # re-validates those bytes and writes them through the same management command the

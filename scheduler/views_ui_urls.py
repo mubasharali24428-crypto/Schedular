@@ -92,6 +92,9 @@ urlpatterns = [
     path("reschedule/", views.reschedule_page, name="reschedule_page"),
     path("reschedule/preview/", views.reschedule_preview, name="reschedule_preview"),
     path("reschedule/apply/", views.reschedule_apply, name="reschedule_apply"),
+    # B1: one-click auto-repair — qualified substitutes chosen mechanically,
+    # draft minted; approval stays the publish gate.
+    path("reschedule/auto-apply/", views.reschedule_auto_apply, name="reschedule_auto_apply"),
     # Phase 3 scheduling power tools: skills matrix (3.1), availability prefs
     # (3.9), drag-drop draft editor with weights + scoped re-solve (3.3-3.6),
     # what-if compare (3.10), room feature tags (3.7).

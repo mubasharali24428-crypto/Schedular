@@ -1843,6 +1843,42 @@ def reschedule_apply(request):
     return redirect("ui:publish_page")
 
 
+@require_write_role(refusal="html")
+def reschedule_auto_apply(request):
+    """POST-only (B1): auto-assign qualified substitutes and mint the repair
+    draft in one click — the same events the preview planned, no manual
+    candidate picking. Approval stays the publish gate; this never publishes."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    department = _department_scope(getattr(request, "user", None))
+    if department == "":
+        return _forbidden_response(request)
+    try:
+        result = services.disruption_auto_repair(
+            getattr(request, "user", None), _events_from_form(request.POST),
+            department=department)
+    except (ContractError, RescheduleError, ValueError) as exc:
+        messages.error(request, f"Auto-repair failed: {exc}")
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("ui:reschedule_page")
+            return response
+        return redirect("ui:reschedule_page")
+    stats = result["stats"]
+    substitutes, uncovered = result["substitutes"], result["uncovered"]
+    detail = "; ".join(f"{sid} -> {teacher}" for sid, teacher in substitutes.items())
+    message = (f"Auto-repair draft created ({stats['changed']} of {stats['total']} blocks changed)"
+               + (f"; substitutes: {detail}" if detail else "; no qualified free substitute found")
+               + (f"; {len(uncovered)} block(s) uncovered — review before publishing."
+                  if uncovered else " — review and publish it."))
+    messages.success(request, message)
+    if request.headers.get("HX-Request"):
+        response = HttpResponse(status=204)
+        response["HX-Redirect"] = reverse("ui:publish_page")
+        return response
+    return redirect("ui:publish_page")
+
+
 # --- P17: bulk import page (/import/) ---------------------------------------
 
 IMPORT_TTL = 600  # preview token lifetime in seconds; confirm consumes it once
