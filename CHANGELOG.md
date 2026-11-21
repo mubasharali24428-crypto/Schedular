@@ -3,6 +3,53 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-21 — Recommendations 1.1–1.10 finished: pre-publish lint, AI throttle, signed-share completion, v1 usage counter, wire-level webhook proof
+
+The 10-item recommendations table audited and finished: four items were already shipped
+and only needed verification (1.2 extra_class, 1.3 export version picker, 1.4 rules API
+served, 1.5 assistant thread persistence — each pinned by existing tests); six got their
+missing half. One migration (0034), no new dependency, no frozen-contract change.
+
+- **1.7 — Pre-publish lint** `services.lint_draft` runs `recurrence.build_report` over a
+  draft's weekly pattern (each assignment expanded as a one-week meeting, Mon..Sun of the
+  current local week) plus `scheduler/rules_api.py::validate_session` over every scheduled
+  session. Read-only results page `GET /publish/<pk>/lint/` with the Validate precedent
+  (dept-scoped 404, one `lint_draft` audit row, deterministic output), linked "Lint" from
+  the publish table and the draft grid. Pinned in `tests_e2e/test_publish_lint.py`.
+- **1.6 — AI tool throttle** `scheduler/security.py::ai_tool_rate_limited` bounds the three
+  mutating AI endpoints (`/ai/ai/`, `/ai/advanced/execute/`, `/ai/advanced/api/tools/`) at
+  30 calls / 5 min per user (`SCHED_AI_TOOL_RATE_LIMIT` / `SCHED_AI_TOOL_RATE_WINDOW`),
+  fail-open exactly like the login throttle. The 429 carries the standard envelope +
+  `Retry-After`, and the limiter sits inside the role gate so refusals are free and one
+  budget spans all three lanes. WRITE_ROLES gating and the error envelope were already
+  done (P1.7 / R1.5); the throttle was the missing third leg.
+- **1.8 — Student share tokens** the share page's raw-ID placeholder is gone: the only
+  link handed out is the signed expiring `/share/<token>/` URL, minted by whoever
+  `AppUser.can_view_student` admits (admin, own-dept HOD, the linked student themselves —
+  the `/my/ics/` owner-mint pattern), audited as `student_share_mint`. My timetable gains
+  a self-serve "Share my timetable" entry point. Pins in `scheduler/test_student_timetable.py`.
+- **1.9 — v1 usage counter** `ApiVersionUsage` (one row per version-day, `F()` increment,
+  best-effort by the same contract as `ApiToken.request_count`) totals authenticated calls
+  on `/api/v1/*` and `/api/v2/*` across BOTH lanes: the ninja API records in
+  `V1AwareNinjaAPI.create_temporal_response`, the session-auth student API in
+  `_api_login_required` — which now also carries the same `Deprecation`/`Sunset` marking
+  as the ninja lane. `manage.py api_usage` prints the inventory; anonymous 401s are
+  probes, not usage, and count for nothing.
+- **1.1 — wire-level webhook proof** the outbox wiring existed (P1.6); the missing pin is
+  `tests_e2e/test_publish_signed_webhook.py`: a real publish POST captured at the
+  transport boundary verifies `X-Sched-Signature` as HMAC-SHA256 over the exact received
+  bytes with the endpoint secret, plus a tamper-negative half.
+- **1.10 — solve telemetry on the version page** the draft grid lists the version's
+  `SolveRun` history (engine, status, placed/conflicts, score, runtime, input-hash
+  prefix) with an honest empty state — telemetry recorded since P1.8 is finally visible
+  where the solve happens.
+- Test infra: `conftest.py` clears the file cache before every test. The cache outlives
+  test DBs and its keys repeat (the trap `test_phase5_hardening` documents locally); the
+  per-test reset matches the DB's per-test behavior and un-poisons throttle/budget tests.
+
+Named verify: check, `makemigrations --check`, `ruff`, `git diff --check` clean; fast gate
+**2231 passed / 10 skipped** (23 new tests, zero regressions).
+
 ## 2026-11-21 — Council backlog complete: F3 swap marketplace, F4 promotion dashboard, F10 daily-cap rule
 
 The remaining three council-approved features ship, completing the five-seat backlog

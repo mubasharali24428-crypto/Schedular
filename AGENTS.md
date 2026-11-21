@@ -95,6 +95,13 @@
 
 ## Handoff Notes
 
+- 2026-11-21 (recommendations 1.1–1.10 batch, ZCode/GLM executor) — 6 built, 4 verified already-done; one migration (0034), no dependency, no frozen-contract change.
+  - Did: 1.7 lint page (`services.lint_draft` + `GET /publish/<pk>/lint/`, recurrence.build_report over the draft's weekly pattern + rules validation); 1.6 per-user AI tool throttle on the 3 mutating endpoints (fail-open, 429 envelope + Retry-After, inside the role gate); 1.8 raw-ID share placeholder removed — signed expiring `/share/<token>/` is the only link, owner-mint per `/my/ics/`, audited `student_share_mint`; 1.9 `ApiVersionUsage` counter (both API lanes) + student-lane Deprecation/Sunset marking + `api_usage` command; 1.1 wire-level signed-webhook e2e (HMAC verified over received bytes + tamper-negative); 1.10 SolveRun history on the draft grid. 1.2/1.3/1.4/1.5 verified shipped with existing pins.
+  - Verify: fast gate **2231 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 23 new tests in `tests_e2e/test_publish_lint.py`, `tests_e2e/test_publish_signed_webhook.py`, `scheduler/test_phase1_audit.py`, `scheduler/test_phase1_api.py`, `scheduler/test_phase1_publish.py`, `scheduler/test_student_timetable.py`.
+  - Next: owner gates unchanged (push r0, merge to main, tag); Phase 8.1 CP-SAT solution hints remains the queued build item; the recommendations table is empty.
+  - Risk: `conftest.py` now clears the file cache per test (matches per-test DB reset; any future test relying on cross-test cache residue must seed its own state). Run-1 of the gate saw two login-throttle tests fail transiently; two clean full-gate runs since.
+  - Contract drift: none (throttle/counter additive; lint read-only; share-page wording changed by design with the pin updated).
+
 - 2026-11-21 (council backlog complete: F3+F4+F10, ZCode/GLM executor) — additive features; no migration, no dependency, no contract change, engine default untouched.
   - Did: F3 `services.swap_candidates` + `/my/swaps/candidates/` + per-block buttons + live swap status on My timetable (`4880701`, `6ef28b8`, `8221e57`); F4 `bench_engines.promotion_status` + writer-only `/bench/` page (`5ebb02d`, `e4ac2fc`, `9b237da`); F10 `teacher_daily_cap_min` soft rule default-OFF wired through resolve/form/panel (`44947f4`, `0f19cfc`, `13ef1f6`); RELEASE_RC O1 citation fix (`edf5054`).
   - Verify: fast gate **2208 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 24 new tests across `tests_e2e/test_swap_marketplace.py`, `tests_e2e/test_bench_promotion.py`, `tests_e2e/test_daily_cap_rule.py`.
