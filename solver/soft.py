@@ -48,6 +48,12 @@ BUFFER_KEY = "teacher_buffer_min"
 BUFFER_DEFAULT = 0
 WEIGHT_MIN, WEIGHT_MAX = 0.0, 4.0
 BUFFER_MAX = 120
+# Council F10 (rule-builder v1): the first built rule beyond the buffer — a
+# teacher's total teaching minutes per day, capped. 0 = off (historical).
+DAILY_CAP_KEY = "teacher_daily_cap_min"
+DAILY_CAP_DEFAULT = 0
+DAILY_CAP_MAX = 600
+DAILY_CAP_PENALTY = 8  # per full 30-minute slot the day runs over the cap
 
 _RUNTIME: ContextVar[dict | None] = ContextVar("solver_weights", default=None)
 
@@ -70,6 +76,12 @@ def validate_weights(raw) -> dict:
             else:
                 cleaned[key] = value
             continue
+        if key == DAILY_CAP_KEY:
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= DAILY_CAP_MAX:
+                problems.append(f"{key} {value!r} must be an int 0-{DAILY_CAP_MAX}")
+            else:
+                cleaned[key] = value
+            continue
         if key not in WEIGHT_DEFAULTS:
             problems.append(f"unknown weight {key!r}")
             continue
@@ -88,6 +100,7 @@ def runtime_weights() -> dict:
     """The live weight dict: defaults overridden by whatever runtime set."""
     weights = dict(WEIGHT_DEFAULTS)
     weights[BUFFER_KEY] = BUFFER_DEFAULT
+    weights[DAILY_CAP_KEY] = DAILY_CAP_DEFAULT
     weights.update(_RUNTIME.get() or {})
     return weights
 
@@ -220,6 +233,22 @@ def gap_delta(busy: dict, resources: list, day: int, start: int, end: int) -> in
     return delta * GAP_SLOT
 
 
+def daily_cap_cost(state, session: dict, day: int, start: int, end: int) -> int:
+    """Daily-hours rule (council F10): the teacher's total teaching minutes
+    that day, including this block, running over `teacher_daily_cap_min` cost
+    DAILY_CAP_PENALTY per full 30-minute slot of overrun. 0 = off (historical
+    behavior — the default, so goldens stay byte-identical)."""
+    cap = weight(DAILY_CAP_KEY)
+    if not cap or not isinstance(cap, int):
+        return 0
+    total = end - start + sum(o_end - o_start
+                              for o_start, o_end in _teacher_blocks(state, session, day))
+    overrun = total - cap
+    if overrun <= 0:
+        return 0
+    return -(-overrun // 30) * DAILY_CAP_PENALTY
+
+
 def placement_cost(state, session: dict, day: int, start: int, end: int, room_id: str) -> int:
     """The one soft ranking both engines read. Every term scales through
     `weight()`, so the 3.4 weight editor drives the whole surface from here."""
@@ -229,5 +258,6 @@ def placement_cost(state, session: dict, day: int, start: int, end: int, room_id
     cost += waste_cost(session, state.rooms[room_id]) * weights["waste_strength"]
     cost += room_change_cost(state, session, day, start, end, room_id) * weights["room_moves_strength"]
     cost += buffer_cost(state, session, day, start, end)
+    cost += daily_cap_cost(state, session, day, start, end)
     cost += availability_cost(session, day, start, end)
     return cost
