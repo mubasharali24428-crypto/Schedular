@@ -13,6 +13,7 @@ signature; swapping in CP-SAT later is drop-in.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 
 from solver import repair, score, soft
 from solver.grid import SCHEDULABLE_DAYS, _schedulable_days, overlaps, start_times, to_hhmm
@@ -24,6 +25,11 @@ from solver.windows import any_slot_open, has_mock
 SOLVED_SESSION = "A2 S10"
 CONTRACT_VERSION = "s10"
 MOCK_NOTE = " (MOCK-labelled windows — not official timings)"
+
+# Phase 8.5 seam: an alternate ordering for restart variants, set only by
+# solver/restarts.py. None (the default) means every loop below consumes the
+# frozen hardest-first order exactly as before — the goldens cannot move.
+_ORDER_HOOK: ContextVar = ContextVar("solver_order_hook", default=None)
 
 # Reason codes A2 emits; A3/A5 match on these. S8 adds the change-request reasons.
 CONFLICT_CODES = (
@@ -282,6 +288,10 @@ def _public(placement: dict) -> dict:
 def solve(request: dict) -> dict:
     """Place every session for the week. Raises ContractError on payload drift."""
     payload = normalize_request(request)  # gate: drift raises before any placement work
+    ordered_sessions = _ordered(payload["sessions"])
+    hook = _ORDER_HOOK.get()  # 8.5: None by default — the frozen order, untouched
+    if hook is not None:
+        ordered_sessions = hook(payload["sessions"], ordered_sessions)
 
     # Warm-start: pre-place any sessions with provided initial placements
     warm_started = 0
@@ -293,7 +303,7 @@ def solve(request: dict) -> dict:
         conflicts: list = []
 
         placed_sessions = set()
-        for session in _ordered(payload["sessions"]):
+        for session in ordered_sessions:
             if session["id"] in warm_map:
                 ws = warm_map[session["id"]]
                 parts = _parts(session)
@@ -312,7 +322,7 @@ def solve(request: dict) -> dict:
                         warm_started += 1
                         continue
 
-        for session in _ordered(payload["sessions"]):
+        for session in ordered_sessions:
             if session["id"] in placed_sessions:
                 continue
             session_placements, reason = _place_session(state, session)
@@ -339,7 +349,7 @@ def solve(request: dict) -> dict:
     state = _State(payload)
     placements: list = []
     conflicts: list = []
-    for session in _ordered(payload["sessions"]):
+    for session in ordered_sessions:
         session_placements, reason = _place_session(state, session)
         if session_placements is None:
             conflicts.append(
