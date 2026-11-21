@@ -27,6 +27,8 @@ import secrets
 import uuid
 
 from django import forms
+import json
+
 from django.conf import settings as dj_settings
 from django.contrib import messages
 from django.contrib.auth.forms import UserCreationForm
@@ -3016,6 +3018,63 @@ def system_health(request):
                   {"health": health_report.collect(), "can_write": True})
 
 
+def push_subscribe(request):
+    """C2 — register a browser push subscription (login required; JSON POST).
+
+    The endpoint is unique per browser: a re-subscribe replaces its keys
+    instead of stacking. Fails closed on malformed payloads."""
+    if not getattr(request.user, "is_authenticated", False):
+        return JsonResponse({"ok": False, "error": "login required"}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "POST only"}, status=405)
+    try:
+        payload = json.loads(request.body or b"{}")
+        endpoint = str(payload.get("endpoint") or "").strip()
+        keys = payload.get("keys") or {}
+        p256dh = str(keys.get("p256dh") or "").strip()
+        auth = str(keys.get("auth") or "").strip()
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "bad JSON"}, status=400)
+    if not endpoint.startswith("https://") or not p256dh or not auth:
+        return JsonResponse({"ok": False, "error": "endpoint/keys required (https endpoint)"}, status=400)
+    from scheduler.models_notify import PushSubscription
+    subscription, created = PushSubscription.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={"user": request.user, "p256dh": p256dh[:128], "auth": auth[:64]})
+    audit("push_subscribe", "PushSubscription", subscription.pk,
+          "created" if created else "renewed")
+    return JsonResponse({"ok": True, "created": created})
+
+
+def push_unsubscribe(request):
+    """C2 — drop one push subscription (login required; the owner's only)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return JsonResponse({"ok": False, "error": "login required"}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "POST only"}, status=405)
+    try:
+        payload = json.loads(request.body or b"{}")
+        endpoint = str(payload.get("endpoint") or "").strip()
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "bad JSON"}, status=400)
+    from scheduler.models_notify import PushSubscription
+    deleted, _ = PushSubscription.objects.filter(endpoint=endpoint, user=request.user).delete()
+    if deleted:
+        audit("push_unsubscribe", "PushSubscription", endpoint[:200], "")
+    return JsonResponse({"ok": True, "deleted": bool(deleted)})
+
+
+def push_status(request):
+    """C2 — whether this server can actually deliver pushes (keys + lib)."""
+    return JsonResponse({
+        "vapid_ready": services._vapid_ready(),
+        "pywebpush": services._webpush_fn() is not None,
+        "subscriptions": (request.user.push_subscriptions.count()
+                          if getattr(request.user, "is_authenticated", False) else 0),
+    })
+
+
+
 def settings_hub(request):
     """The workspace settings overview.
 
@@ -3080,6 +3139,15 @@ def settings_hub(request):
         "default_credential": default_credential,
         "prefs_count": prefs.count(),
         "event_types": len(NOTIFY_EVENTS),
+        # C2: push posture for the settings card — honest, not aspirational.
+        "push_ready": services._vapid_ready() and services._webpush_fn() is not None,
+        "push_state": ("VAPID keys are set but pywebpush is not installed"
+                       if services._vapid_ready() else
+                       "has no VAPID keys configured (SCHED_VAPID_* env)"),
+        "push_subscriptions": (request.user.push_subscriptions.count()
+                               if getattr(request.user, "is_authenticated", False) else 0),
+        "push_vapid_key_json": (getattr(dj_settings, "SCHED_VAPID_PUBLIC_KEY", "") or ""
+                                if services._vapid_ready() else ""),
         "pending_links": (StudentIdentityLink.objects.filter(status="pending").count()
                           if is_admin else 0),
         "counts": counts,

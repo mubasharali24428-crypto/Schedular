@@ -43,6 +43,7 @@ NOTIFY_EVENTS = (
 NOTIFY_CHANNELS = (
     ("inapp", "In-app inbox"),
     ("email", "Email"),
+    ("push", "Web push (installable app)"),
 )
 
 
@@ -83,6 +84,7 @@ class NotificationPreference(models.Model):
     event_type = models.CharField(max_length=32, choices=NOTIFY_EVENTS)
     inapp = models.BooleanField(default=True)
     email = models.BooleanField(default=True)
+    push = models.BooleanField(default=True)  # C2: opt-out like the other channels
 
     class Meta:
         constraints = [
@@ -91,7 +93,7 @@ class NotificationPreference(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.user}: {self.event_type} (inapp={self.inapp}, email={self.email})"
+        return f"{self.user}: {self.event_type} (inapp={self.inapp}, email={self.email}, push={self.push})"
 
 
 class ChangeRequestComment(models.Model):
@@ -157,3 +159,25 @@ class WebhookEndpoint(models.Model):
 
     def __str__(self) -> str:
         return f"{self.label} -> {self.url}"
+
+
+class PushSubscription(models.Model):
+    """C2 — one browser push subscription (self-hosted VAPID web push).
+
+    Delivered through pywebpush when the deployment installs it and configures
+    the SCHED_VAPID_* keys; without either, delivery is skipped (never an
+    error) and the inbox/email channels stand. Endpoints are unique: a
+    re-subscribe of the same browser replaces its keys instead of stacking.
+    """
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE,
+                             related_name="push_subscriptions")
+    endpoint = models.URLField(max_length=500, unique=True)
+    p256dh = models.CharField(max_length=128)
+    auth = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"push -> {getattr(self.user, 'username', '?')} ({self.endpoint[:40]}…)"

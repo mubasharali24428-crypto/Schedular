@@ -438,6 +438,11 @@ SCHED_API_TOKEN = _env("SCHED_API_TOKEN", "")
 # from the environment like every other deploy value (they were settings-only,
 # so no deployment could actually configure the webhook).
 SCHED_WEBHOOK_URL = _env("SCHED_WEBHOOK_URL", "")
+# C2 web push (self-hosted VAPID). Delivery is skipped (never an error) when
+# these are unset or pywebpush is not installed — the inbox/email channels stand.
+SCHED_VAPID_PRIVATE_KEY = _env("SCHED_VAPID_PRIVATE_KEY", "")
+SCHED_VAPID_PUBLIC_KEY = _env("SCHED_VAPID_PUBLIC_KEY", "")
+SCHED_VAPID_SUBJECT = _env("SCHED_VAPID_SUBJECT", "mailto:ops@example.edu")
 SCHED_WEBHOOK_SECRET = _env("SCHED_WEBHOOK_SECRET", "")
 # P1.10: API v1 deprecation. Empty = no Sunset header (Deprecation header still
 # emitted); an ISO date like "2027-04-30" is emitted as an RFC 8594 HTTP-date.

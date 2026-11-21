@@ -12,7 +12,6 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from scheduler.models import Room, Session
-from scheduler.models_assignments import Assignment
 from scheduler.models_audit import AuditLog
 from scheduler.models_version import TimetableVersion
 
@@ -72,7 +71,7 @@ def test_apply_imports_solves_lints_and_prints_the_checklist(capsys):
                  "--semester", SEM, "--apply")
     out = capsys.readouterr().out
     assert "applied" in out
-    assert f"draft #" in out and "placed " in out and "scorecard" in out
+    assert "draft #" in out and "placed " in out and "scorecard" in out
     assert "go/no-go checklist" in out and "signed go/no-go" in out
     assert "onboarding complete" in out
     assert Room.objects.filter(home_dept=DEPT).count() > 0

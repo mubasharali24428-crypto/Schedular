@@ -1333,7 +1333,7 @@ def notify_wants(user, event_type: str, channel: str) -> bool:
     """
     if user is None or getattr(user, "pk", None) is None:
         return False
-    if channel not in ("inapp", "email"):
+    if channel not in ("inapp", "email", "push"):
         return False
     pref = NotificationPreference.objects.filter(user=user, event_type=event_type).first()
     if pref is not None:
@@ -1373,6 +1373,56 @@ def deliver_notification(user, event_type: str, **kwargs) -> str:
         return "skipped:failed"
 
 
+def _vapid_ready() -> bool:
+    from django.conf import settings
+    return bool(getattr(settings, "SCHED_VAPID_PRIVATE_KEY", "")
+                and getattr(settings, "SCHED_VAPID_PUBLIC_KEY", ""))
+
+
+def _webpush_fn():
+    """The pywebpush delivery callable, or None when the optional dependency is
+    absent. Import is guarded: a deployment without it keeps every other
+    channel working (C2's dependency posture — an A0 sign request is recorded
+    for adding pywebpush to requirements)."""
+    try:
+        from pywebpush import webpush  # noqa: F401
+        return webpush
+    except Exception:
+        return None
+
+
+def send_push(user, *, title: str, body: str = "", url: str = "") -> str:
+    """C2 — web push to every subscription the user registered. Skips (never
+    raises) when the VAPID keys are unset, pywebpush is missing, or there are
+    no subscriptions. Returns a short outcome string."""
+    if user is None or getattr(user, "pk", None) is None:
+        return "skipped:no-user"
+    if not _vapid_ready():
+        return "skipped:vapid-unset"
+    webpush = _webpush_fn()
+    if webpush is None:
+        return "skipped:pywebpush-absent"
+    from django.conf import settings
+    from scheduler.models_notify import PushSubscription
+    sent, removed = 0, []
+    for subscription in PushSubscription.objects.filter(user=user):
+        payload = json.dumps({"title": title, "body": body, "url": url})
+        try:
+            webpush(subscription_info={
+                "endpoint": subscription.endpoint,
+                "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
+            }, data=payload, vapid_private_key=settings.SCHED_VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": settings.SCHED_VAPID_SUBJECT})
+            sent += 1
+        except Exception:
+            # A 404/410 means the browser is gone: drop the dead subscription,
+            # anything else stays for the next send.
+            removed.append(subscription.pk)
+    for pk in removed:
+        PushSubscription.objects.filter(pk=pk).delete()
+    return f"pushed:{sent}" if sent else "skipped:no-subscriptions"
+
+
 def _deliver_notification(user, event_type: str, *, title: str, body: str = "",
                          url: str = "", email: tuple[str, str] | None = None) -> str:
     """One event, one recipient, honoring master switch then matrix row.
@@ -1403,6 +1453,10 @@ def _deliver_notification(user, event_type: str, *, title: str, body: str = "",
                 audit("notify_failed", event_type, to, str(exc)[:200])
             else:
                 outcome.append("email")
+    if notify_wants(user, event_type, "push"):
+        push_outcome = send_push(user, title=title or event_type, body=body, url=url)
+        if push_outcome.startswith("pushed"):
+            outcome.append("push")
     return "+".join(outcome) if outcome else "skipped:channels-off"
 
 

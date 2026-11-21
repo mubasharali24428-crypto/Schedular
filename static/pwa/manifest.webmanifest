@@ -1,0 +1,17 @@
+{
+  "name": "Scheduler",
+  "short_name": "Scheduler",
+  "description": "Faculty classroom scheduler — timetables, drafts and repair reviews.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f7fb",
+  "theme_color": "#312e81",
+  "icons": [
+    {
+      "src": "/static/pwa/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

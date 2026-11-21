@@ -62,6 +62,71 @@
     </div>
   </section>
 
+  <section class="card" id="push">
+    <h2 class="section-title">Mobile app &amp; web push</h2>
+    <p class="settings-hint">
+      {% if push_ready %}Push is live on this server — {{ push_subscriptions }} device(s) subscribed.{% else %}Install the app and subscribe: this server {{ push_state }} — deliveries fall back to the in-app inbox until it is configured.{% endif %}
+    </p>
+    <div class="settings-actions">
+      <button class="btn" id="push-enable" type="button">Enable push on this device</button>
+      <button class="btn btn-outline" id="push-disable" type="button">Remove this device</button>
+      <span class="settings-line" id="push-result" role="status"></span>
+    </div>
+    <script>
+      (function () {
+        // C2: browser push subscription against this origin's service worker.
+        // Every refusal writes an honest sentence — no silent dead buttons.
+        function urlB64ToUint8Array (base64) {
+          const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+          const b64 = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+          const raw = atob(b64);
+          return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+        }
+        function $ (id) { return document.getElementById(id); }
+        function say (text) { $("push-result").textContent = text; }
+        async function subscribe () {
+          if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+            say("This browser does not support push."); return;
+          }
+          try {
+            const reg = await navigator.serviceWorker.register("/static/pwa/sw.js");
+            const permission = await Notification.requestPermission();
+            if (permission !== "granted") { say("Notifications were not allowed."); return; }
+            const vapid = $("push-vapid-key").textContent.trim();
+            const sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: vapid ? urlB64ToUint8Array(vapid) : undefined,
+            });
+            const body = sub.toJSON();
+            const response = await fetch("{% url 'ui:push_subscribe' %}", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            });
+            say((await response.json()).ok ? "Subscribed — test a publish to see it." : "Subscribe failed.");
+          } catch (err) { say("Push setup failed: " + err.message); }
+        }
+        async function unsubscribe () {
+          try {
+            const reg = await navigator.serviceWorker.getRegistration();
+            const sub = reg && await reg.pushManager.getSubscription();
+            if (!sub) { say("No subscription on this device."); return; }
+            await fetch("{% url 'ui:push_unsubscribe' %}", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ endpoint: sub.endpoint }),
+            });
+            await sub.unsubscribe();
+            say("Removed.");
+          } catch (err) { say("Removal failed: " + err.message); }
+        }
+        document.addEventListener("click", function (event) {
+          if (event.target.id === "push-enable") subscribe();
+          if (event.target.id === "push-disable") unsubscribe();
+        });
+      })();
+    </script>
+    <p class="settings-hint" hidden aria-hidden="true" id="push-vapid-key">{{ push_vapid_key_json }}</p>
+  </section>
+
   {% if is_admin %}
   <section class="card" id="access">
     <h2 class="section-title">Access &amp; roles</h2>

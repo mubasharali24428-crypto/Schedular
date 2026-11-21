@@ -9,6 +9,8 @@
     // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
     try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
+  <link rel="manifest" href="{% static 'pwa/manifest.webmanifest' %}">
+  <meta name="theme-color" content="#312e81">
   <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
   <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=2">
   <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=3">

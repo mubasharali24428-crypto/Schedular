@@ -27,6 +27,10 @@ urlpatterns = [
     path("assistant/<int:pk>/", assistant, name="assistant_thread"),
     path("settings/", views.settings_hub, name="settings"),
     path("settings/health/", views.system_health, name="settings_health"),
+    # C2: self-hosted web push (PWA).
+    path("settings/push/subscribe/", views.push_subscribe, name="push_subscribe"),
+    path("settings/push/unsubscribe/", views.push_unsubscribe, name="push_unsubscribe"),
+    path("settings/push/status/", views.push_status, name="push_status"),
     path("settings/profile/", views.settings_profile, name="settings_profile"),
     path("settings/people/", views.settings_people, name="settings_people"),
     path("settings/people/<int:pk>/", views.settings_person_update, name="settings_person_update"),
