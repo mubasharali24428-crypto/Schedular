@@ -1072,6 +1072,24 @@ def validate_draft_page(request, pk: int):
                   {"version": version, "result": result, "can_write": _can_write(request)})
 
 
+def publish_scorecard_view(request, pk: int):
+    """Council F5 — publish-readiness scorecard for one draft, read-only.
+
+    Same department scope as the Validate Draft page it sits beside
+    (hide-don't-confirm); audited like it, since both record the operator's
+    pre-publish diligence. No publish side-effects: nothing here mutates.
+    """
+    version = get_object_or_404(TimetableVersion, pk=pk)
+    scope = _department_scope(getattr(request, "user", None))
+    if scope is not None and scope != (version.department or ""):
+        raise Http404("No TimetableVersion matches the given query.")
+    card = services.publish_scorecard(version)
+    audit("publish_scorecard", "TimetableVersion", pk,
+          f"score {card['score']}, {len(card['hard'])} hard, {len(card['warnings'])} warnings")
+    return render(request, "partials/publish_scorecard.html",
+                  {"version": version, "card": card, "can_write": _can_write(request)})
+
+
 @require_write_role(refusal="html")  # view-level gate, not only the middleware
 def archive_version(request, pk: int):
     if request.method not in MUTATING:

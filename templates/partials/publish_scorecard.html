@@ -1,0 +1,39 @@
+{# Council F5 — publish-readiness scorecard: one number plus the checklist #}
+{# behind it. Aggregates validate_draft, honor_rate and capacity_waste_report; #}
+{# hard>0 renders blocked exactly like validate_draft's blocking semantics. #}
+{# Read-only: nothing here mutates; the view records one audit row like its #}
+{# sibling Validate Draft page. #}
+<div class="card mb-4" id="scorecard-card">
+  <h3 class="font-medium mb-2">Publish readiness — {{ version.semester }}/{{ version.department }}</h3>
+  {% if card.blocked %}
+    <p class="text-sm mb-2" style="color: var(--danger)">
+      <strong>Blocked — {{ card.hard|length }} hard violation{{ card.hard|length|pluralize }}.</strong>
+      Publish refuses until these are fixed:
+    </p>
+    <ul class="text-sm mb-2">
+      {% for problem in card.hard %}<li style="color: var(--danger)">⚠ {{ problem }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <p class="text-sm mb-2">
+    <strong>Score: {{ card.score }}/100</strong>
+    {% if card.blocked %}(blocked){% elif card.score >= 90 %} — ready{% elif card.score >= 70 %} — review the warnings{% else %} — rough draft{% endif %}
+  </p>
+  <ul class="text-sm">
+    <li>Coverage: {{ card.coverage.placed }}/{{ card.coverage.total }} schedulable sessions placed</li>
+    <li>Warnings: {{ card.warnings|length }} (each costs 20% of the warning slice)
+      {% if card.warnings %}
+        <ul>{% for warning in card.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+      {% endif %}
+    </li>
+    <li>
+      Availability honored:
+      {% if card.honor.mean is not None %}
+        {{ card.honor.mean }}% average
+        {% for entry in card.honor.rates %}{% if entry.rate is not None %}({{ entry.teacher }} {{ entry.rate }}%){% endif %}{% endfor %}
+      {% else %}
+        nothing to honor — no teacher has avoid windows (component not scored)
+      {% endif %}
+    </li>
+    <li>Empty seats across the draft: {{ card.waste_total }} (not scored — a preference, not correctness)</li>
+  </ul>
+</div>
