@@ -3,6 +3,38 @@
 Pre-pilot; no tagged releases. Newest first. Audit findings (F-nn) and roadmap items (Rn.n) refer to
 `docs/audit_roadmap_2026-10-13.md`.
 
+## 2026-11-21 — Council backlog complete: F3 swap marketplace, F4 promotion dashboard, F10 daily-cap rule
+
+The remaining three council-approved features ship, completing the five-seat backlog
+(F1 explainability and F5 scorecard shipped earlier today). No migrations, no new
+dependencies, no contract changes; the engine default stays heuristic.
+
+- **F3 — Swap marketplace** `services.swap_candidates` sweeps one published snapshot
+  read-only: a colleague qualifies only when they hold another block, both sides are free
+  at the other's slot (my busy set spans every name linked to the login), and both
+  directions pass the `TeacherSkill` matrix when the matrix is in use at all (empty matrix
+  = vacuous, the honor_rate precedent). Same-day swaps sort first. `GET
+  my/swaps/candidates/` renders the panel; each card posts through the existing two-party
+  `request_swap`, which notifies the counterpart. My timetable gains per-block
+  "Find swap candidates" buttons and a live swap-status card (awaiting consent /
+  consented / decided). Pinned in `tests_e2e/test_swap_marketplace.py`.
+- **F4 — Engine promotion dashboard** `bench_engines.promotion_status` parses the
+  append-only bench JSONL into the trailing all-green streak (10-run bar). Writer-only
+  page at `bench/` gates like the metrics page and keeps provenance honest: bench evidence
+  is MOCK fixture data, the heuristic remains the default engine, the flip is named as the
+  operator's manual decision. Pinned in `tests_e2e/test_bench_promotion.py`.
+- **F10 — Rule-builder v1: daily teaching cap** `solver/soft.py::daily_cap_cost` scores a
+  teacher's total daily minutes over `teacher_daily_cap_min` (8 points per full half-hour
+  over). Default 0 = off, so goldens stay byte-identical; the pinned S14 runtime dict
+  extends deliberately, exactly as it did for the buffer. Wired through
+  `scheduler/assignments_api.py::resolve_weights` (fail-safe per key), the weights form
+  and the panel with its legend entry. Pinned in `tests_e2e/test_daily_cap_rule.py`.
+- `docs/RELEASE_RC.md` cites the dual signoff and independent verify instead of the
+  never-written Batch 3 executor handoff (O1, uncommitted until now).
+
+Named verify: check, `makemigrations --check`, `ruff`, `git diff --check` clean; fast gate
+**2208 passed / 10 skipped** (9 F3 + 8 F4 + 7 F10 new tests, zero regressions).
+
 ## 2026-11-21 — Five-agent council ranks the 10x backlog; ships F1 explainability + F5 readiness scorecard
 
 A five-seat agent council (product/UX, engineering feasibility, correctness & safety,

@@ -95,6 +95,14 @@
 
 ## Handoff Notes
 
+- 2026-11-21 (council backlog complete: F3+F4+F10, ZCode/GLM executor) — additive features; no migration, no dependency, no contract change, engine default untouched.
+  - Did: F3 `services.swap_candidates` + `/my/swaps/candidates/` + per-block buttons + live swap status on My timetable (`4880701`, `6ef28b8`, `8221e57`); F4 `bench_engines.promotion_status` + writer-only `/bench/` page (`5ebb02d`, `e4ac2fc`, `9b237da`); F10 `teacher_daily_cap_min` soft rule default-OFF wired through resolve/form/panel (`44947f4`, `0f19cfc`, `13ef1f6`); RELEASE_RC O1 citation fix (`edf5054`).
+  - Verify: fast gate **2208 passed / 10 skipped**; check/makemigrations/ruff/diff-check clean; 24 new tests across `tests_e2e/test_swap_marketplace.py`, `tests_e2e/test_bench_promotion.py`, `tests_e2e/test_daily_cap_rule.py`.
+  - Deliberate contract extension: S14's pinned `runtime_weights()` dict gains `teacher_daily_cap_min: 0` — same move as the buffer's addition; goldens byte-identical at default.
+  - Next: the council backlog is DONE (F1>F5>F3>F4>F10 all shipped; F2/F7/F8 deferred, F9/F6 vetoed). Owner gates: push, `APPROVE MERGE r0 → main`, tag `pilot-v0.1-rc1` (retarget the SHA to the newest verified commit). Human P96 gates unchanged.
+  - Contract drift: none.
+  - Risk: swap sweep is O(blocks) per published snapshot — fine at pilot scale; promotion streak needs scheduled `bench_engines` runs to accumulate evidence.
+
 - 2026-11-21 (five-agent council + F1/F5, ZCode/GLM executor) — additive features; no migration, no dependency, no contract change, engine default untouched.
   - Council: 5 seats (product/UX, feasibility, safety, daily-user, strategy) ranked 10 candidates. Approved order F1>F5>F3>F4>F10; vetoed multi-campus + W31 wiring; deferred copilot/calendar/PWA.
   - Did: F1 `services.explain_block` + `/drafts/<pk>/explain/` + failed-drop "Why?" link + `draft_move` explicit `to_room` honored first (commits `0ba30a8`, `64b3ff8`, `a588166`); F5 `services.publish_scorecard` + `/publish/<pk>/scorecard/` + Readiness link (`b6fc8c2`, `b1122a7`, `d57c99e`).
