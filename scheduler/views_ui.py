@@ -3497,12 +3497,20 @@ def draft_move(request, pk: int):
     except (TypeError, ValueError):
         to_day = -1
     to_start = request.POST.get("to_start", "")
+    posted_room = (request.POST.get("to_room") or "").strip()
     row = services.draft_block(version, session_id, part_index)
     error, chosen = None, None
     if row is None:
         error = "no such block in this draft"
     else:
-        candidates = [row.room_id] + [r.code for r in Room.objects.order_by("code") if r.code != row.room_id]
+        # Room preference: an explicit to_room (the explainer's alternative
+        # buttons, council F1) is honored first when legal; a bare grid drop
+        # keeps the block's own room first; either way the sweep falls back
+        # through the remaining rooms in code order.
+        candidates = [row.room_id]
+        if posted_room and posted_room != row.room_id:
+            candidates = [posted_room, row.room_id]
+        candidates += [r.code for r in Room.objects.order_by("code") if r.code not in candidates]
         for code in dict.fromkeys(candidates):
             ok, reason = services.check_draft_move(version, session_id, part_index, to_day, to_start, code)
             if ok:
@@ -3518,7 +3526,45 @@ def draft_move(request, pk: int):
             error = None
         except services.DomainError as exc:
             error = "; ".join(exc.errors)
-    return render(request, "partials/draft_grid.html", _draft_grid_context(request, version, error=error))
+    context = _draft_grid_context(request, version, error=error)
+    if error and row is not None:
+        from urllib.parse import urlencode
+        context["explain_url"] = (reverse("ui:draft_explain", args=[version.pk]) + "?"
+                                  + urlencode({"session_id": session_id, "part_index": raw_part,
+                                               "to_day": to_day, "to_start": to_start}))
+    return render(request, "partials/draft_grid.html", context)
+
+
+def draft_explain(request, pk: int):
+    """Council F1 GET — the placement explainer panel: per-room verdicts verbatim
+    from the solver's own `can_place` plus the nearest legal alternatives.
+    Read-only by contract (no writes, no audit rows); scoped like the draft page
+    itself: hide-don't-confirm on the version, and a department-scoped user
+    asking about an invisible session gets a blank 404."""
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+    version = _visible_version(request, pk)
+    session_id = request.GET.get("session_id", "")
+    if (services.department_scope(request.user) is not None
+            and not services.visible_sessions(request.user).filter(code=session_id).exists()):
+        return HttpResponse(status=404)
+    raw_part = (request.GET.get("part_index") or "").strip()
+    try:
+        part_index = int(raw_part) if raw_part else None
+    except ValueError:
+        return HttpResponseBadRequest("Invalid part index")
+    raw_day = (request.GET.get("to_day") or "").strip()
+    try:
+        to_day = int(raw_day) if raw_day else None
+    except ValueError:
+        to_day = -1
+    data = services.explain_block(version, session_id, part_index,
+                                  to_day=to_day, to_start=request.GET.get("to_start", ""))
+    return render(request, "partials/draft_explain.html", {
+        "version": version, "data": data,
+        "can_write": _can_write(request),
+        "revision": version.updated_at.isoformat(),
+    })
 
 
 def draft_weights(request, pk: int):

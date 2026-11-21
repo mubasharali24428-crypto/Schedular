@@ -2,8 +2,12 @@
 {# is replaced after every move/weights/resolve POST so the grid, panel and #}
 {# messages never drift apart. Expects the _draft_grid_context dict. #}
 <div id="draft-grid-root" data-revision="{{ version.updated_at.isoformat }}">
-  {% if error %}<div class="card mb-4"><p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p></div>{% endif %}
+  {% if error %}<div class="card mb-4"><p class="text-sm" style="color: var(--danger)">⚠ {{ error }}
+    {% if explain_url %}<a class="btn btn-outline btn-sm" href="{{ explain_url }}"
+       hx-get="{{ explain_url }}" hx-target="#explain-panel" hx-swap="innerHTML">Why? Show reasons &amp; free slots</a>{% endif %}
+  </p></div>{% endif %}
   {% if notice %}<div class="card mb-4"><p class="text-sm" style="color: var(--primary-600)">✓ {{ notice }}</p></div>{% endif %}
+  <div id="explain-panel" class="mb-4"></div>
 
   <div class="card mb-4">
     <h3 class="font-medium mb-2">Draft grid — drag a block onto any slot to move it</h3>

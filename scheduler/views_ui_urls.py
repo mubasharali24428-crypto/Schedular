@@ -97,6 +97,7 @@ urlpatterns = [
     path("availability/", views.availability_page, name="availability_page"),
     path("drafts/<int:pk>/", views.draft_grid, name="draft_grid"),
     path("drafts/<int:pk>/move/", views.draft_move, name="draft_move"),
+    path("drafts/<int:pk>/explain/", views.draft_explain, name="draft_explain"),
     path("drafts/<int:pk>/weights/", views.draft_weights, name="draft_weights"),
     path("drafts/<int:pk>/resolve/", views.draft_resolve, name="draft_resolve"),
     path("compare/", views.compare_page, name="compare_page"),
