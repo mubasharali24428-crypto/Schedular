@@ -818,12 +818,12 @@ def test_notifications_page_renders_matrix_and_saves_it():
     })
     prefs = {p.event_type: p for p in NotificationPreference.objects.filter(user=user)}
     assert set(prefs) == {"publish", "request_decided", "request_comment",
-                          "repair", "pending_reminder", "weekly_digest"}
+                          "repair", "autopilot", "pending_reminder", "weekly_digest"}
     assert prefs["publish"].inapp and prefs["publish"].email
     assert not prefs["repair"].inapp and not prefs["repair"].email
     # a second save flips values in place — still one row per event type
     client.post(reverse("ui:notifications"), {"action": "prefs"})
-    assert NotificationPreference.objects.filter(user=user).count() == 6
+    assert NotificationPreference.objects.filter(user=user).count() == 7
     prefs["publish"].refresh_from_db()
     assert not prefs["publish"].inapp
 

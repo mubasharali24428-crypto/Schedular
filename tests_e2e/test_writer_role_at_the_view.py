@@ -194,6 +194,10 @@ def test_guard_scan_leaves_no_mutating_view_ungated():
         "settings_profile",    # own name + email
         "swap_request_view",   # asks for a swap; a writer still has to apply it
         "inbox",               # mark-read, always filtered on user=request.user
+        # C2 self-service device management: a subscription belongs to the
+        # caller (owner-scoped delete pinned by test_unsubscribe_is_owner_scoped).
+        "push_subscribe",
+        "push_unsubscribe",
     }
     # Refused by something other than a `_forbidden_response` in the view body,
     # so each entry is pinned by a named test below — `test_the_allow_list_is_pinned`
