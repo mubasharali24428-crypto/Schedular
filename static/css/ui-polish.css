@@ -833,3 +833,20 @@ tr:focus-within .row-delete,
   color: var(--tint-danger-fg);
   text-decoration: underline;
 }
+
+/* --- Overlapping classes sit side by side (Session 1, chunk 8) --------------
+   build_weekgrid gives every block --lane (its 0-based lane that day) and
+   --lanes (how many lanes that day uses). A block with no overlap is lane 0 of
+   1 and fills its column exactly as before. This is a property of the BLOCK
+   only: the draft editor's .wg-drop cells keep covering the whole day column,
+   so a drop still lands wherever the pointer is. The draggable rule in base.css
+   (z-index: 3) is more specific and still lifts a block above the drop cells. */
+.wg-block {
+  box-sizing: border-box;
+  width: calc(100% / var(--lanes, 1));
+  margin-inline-start: calc((var(--lane, 0) * 100%) / var(--lanes, 1));
+  min-width: 0;
+  justify-self: start;
+  position: relative;
+  z-index: 2;
+}

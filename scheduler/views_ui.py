@@ -1348,6 +1348,42 @@ GRID_DAY_START_MIN = 8 * 60  # mirrors solver/grid.py DAY_START_MIN (data, not i
 GRID_SLOT_MIN = 30
 
 
+def _assign_week_lanes(blocks: list) -> None:
+    """Give each block a `lane` and its day a `lanes` count (interval colouring).
+
+    Two classes whose half-open row ranges [row, row + span) overlap must not paint
+    on top of each other, so on every day they take different lanes and the CSS
+    lays the lanes side by side. This is overlap, not "same start time": a 09:00-10:30
+    and a 10:00-11:00 class clash although they start apart.
+
+    Per day, blocks are taken in (row, span, title) order and each gets the smallest
+    lane whose last block has already ended — the classic greedy that uses the fewest
+    lanes. `lanes` is the number of lanes that day used (>= 1). Days never share a
+    count, so a Monday clash cannot narrow Tuesday. Pure and in place: it sets two
+    keys, never adds, drops or reorders blocks, so it honours whatever `days` the
+    caller asked for (the draft editor passes 7).
+    """
+    by_day: dict = {}
+    for block in blocks:
+        by_day.setdefault(block["day"], []).append(block)
+    for day_blocks in by_day.values():
+        day_blocks.sort(key=lambda b: (b["row"], b["span"], str(b.get("title") or "")))
+        lane_ends: list[int] = []  # lane_ends[i]: first free row after lane i's last block
+        for block in day_blocks:
+            start, end = block["row"], block["row"] + block["span"]
+            for lane, lane_end in enumerate(lane_ends):
+                if lane_end <= start:
+                    lane_ends[lane] = end
+                    block["lane"] = lane
+                    break
+            else:
+                block["lane"] = len(lane_ends)
+                lane_ends.append(end)
+        lanes = max(1, len(lane_ends))
+        for block in day_blocks:
+            block["lanes"] = lanes
+
+
 def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5,
                    room_names: dict | None = None) -> dict:
     """Solver-shaped assignment rows -> weekgrid partial dict (pure, Mon-Fri).
@@ -1388,6 +1424,7 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5
             "room_name": room_label,
             "url": None,
         })
+    _assign_week_lanes(blocks)
     return {
         "days": [{"index": d, "name": name} for d, name in enumerate(DAY_NAMES[:days])],
         "slots": slots, "blocks": blocks,

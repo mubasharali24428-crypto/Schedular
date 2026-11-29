@@ -28,7 +28,7 @@
       <div class="wg-block wg-{{ block.kind }}{% if block.changed %} wg-changed{% endif %}" draggable="true"
            data-session-id="{{ block.session_id }}" data-part-index="{{ block.part_index|default_if_none:'' }}"
            data-room="{{ block.room_id }}"
-           style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
+           style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }}; --lane: {{ block.lane|default:0 }}; --lanes: {{ block.lanes|default:1 }};"
            title="{{ block.title }} — {{ block.subtitle }}">
         <span class="wg-title">{{ block.title }}</span>
         <span class="wg-sub">{{ block.subtitle }}</span>

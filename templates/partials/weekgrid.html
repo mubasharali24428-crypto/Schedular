@@ -18,7 +18,7 @@
   <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}{% if block.changed %} wg-changed{% endif %}"
      role="gridcell" aria-label="{{ block.title }} — {{ block.subtitle }}{% if block.kind == 'lab' %} (lab){% endif %}"
      data-wg-col="{{ block.day }}" data-wg-row="{{ block.row }}"
-     style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }};"
+     style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }}; --lane: {{ block.lane|default:0 }}; --lanes: {{ block.lanes|default:1 }};"
      {% if block.url %}href="{{ block.url }}"{% else %}href="#" onclick="return false"{% endif %}
      title="{{ block.title }} — {{ block.subtitle }}">
     <span class="wg-title">{{ block.title }}</span>
