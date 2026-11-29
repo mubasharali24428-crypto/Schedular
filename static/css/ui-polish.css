@@ -806,3 +806,7 @@ body {
 }
 
 .cmd-item.is-recent .cmd-hint::before { content: "Recent \00a0"; }
+
+/* --- Phone bar of five (Session 1, chunk 5) --------------------------------
+   "More" is a <button>, so give it the same look as the four links beside it. */
+button.bottom-link { background: none; border: 0; font: inherit; font-size: 0.625rem; cursor: pointer; }

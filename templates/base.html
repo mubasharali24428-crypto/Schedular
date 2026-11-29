@@ -16,7 +16,7 @@
   <meta name="theme-color" content="#312e81">
   <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
   <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=7">
   <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -180,15 +180,16 @@
       </footer>
     </div>
 
-    <nav class="mobile-bottom-nav">
+    <nav class="mobile-bottom-nav" aria-label="Quick navigation">
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:dashboard' %} active{% endif %}" href="{% url 'ui:dashboard' %}"><span class="ico">{% include "partials/icon.html" with name="dashboard" %}</span><span class="lbl">Dashboard</span></a>
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:sessions' %} active{% endif %}" href="{% url 'ui:sessions' %}"><span class="ico">{% include "partials/icon.html" with name="sessions" %}</span><span class="lbl">Sessions</span></a>
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:timetable_grid' %} active{% endif %}" href="{% url 'ui:timetable_grid' %}"><span class="ico">{% include "partials/icon.html" with name="grid" %}</span><span class="lbl">Grid</span></a>
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="ico">{% include "partials/icon.html" with name="requests" %}</span><span class="lbl">Requests</span></a>
       {% if can_write %}
       <a class="bottom-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="ico">{% include "partials/icon.html" with name="publish" %}</span><span class="lbl">Publish</span></a>
+      {% else %}
+      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="ico">{% include "partials/icon.html" with name="timetable" %}</span><span class="lbl">My week</span></a>
       {% endif %}
-      <a class="bottom-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="ico">{% include "partials/icon.html" with name="export" %}</span><span class="lbl">Export</span></a>
+      <button type="button" class="bottom-link js-sidebar-open" aria-label="Open menu" aria-controls="sidebar"><span class="ico" aria-hidden="true">☰</span><span class="lbl">More</span></button>
     </nav>
   </div>
 
@@ -262,6 +263,10 @@
         });
       }
       if (openBtn) openBtn.addEventListener('click', function () { setOpen(true); });
+      /* The phone bar's "More" opens the same drawer as the hamburger. */
+      document.querySelectorAll('.js-sidebar-open').forEach(function (btn) {
+        btn.addEventListener('click', function () { setOpen(true); });
+      });
       if (overlay) overlay.addEventListener('click', function () { setOpen(false); });
 
       function paintThemeButtons() {

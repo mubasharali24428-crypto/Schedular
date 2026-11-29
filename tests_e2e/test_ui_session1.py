@@ -178,3 +178,40 @@ def test_palette_script_remembers_recents_and_can_switch_theme(admin):
     for needle in ("scheduler-recent-pages", "scheduler-nav-groups", "Switch theme", "function toggleTheme"):
         assert needle in html, needle
     assert "getElementById('nav-search')" not in html
+
+
+# --- chunk 5: the phone bar holds five --------------------------------------
+
+def _bottom_bar(html):
+    start = html.index('<nav class="mobile-bottom-nav"')
+    return html[start:html.index("</nav>", start)]
+
+
+def _bar_labels(bar):
+    import re
+
+    return re.findall(r'<span class="lbl">([^<]+)</span>', bar)
+
+
+def test_writer_bar_is_dashboard_grid_requests_publish_more(admin):
+    bar = _bottom_bar(admin.get("/").content.decode())
+    assert _bar_labels(bar) == ["Dashboard", "Grid", "Requests", "Publish", "More"]
+    assert reverse("ui:publish_page") in bar and "Export" not in bar and "Sessions" not in bar
+
+
+def test_teacher_bar_swaps_publish_for_my_week(teacher):
+    bar = _bottom_bar(teacher.get("/").content.decode())
+    assert _bar_labels(bar) == ["Dashboard", "Grid", "Requests", "My week", "More"]
+    assert reverse("ui:my_timetable") in bar and reverse("ui:publish_page") not in bar
+
+
+def test_more_is_a_button_that_opens_the_existing_drawer_and_grid_survives_anonymous():
+    anon = Client().get("/").content.decode()
+    bar = _bottom_bar(anon)
+    assert 'href="/grid/"' in bar and 'class="mobile-bottom-nav' in anon
+    more = bar[bar.index("<button"):bar.index("</button>")]
+    assert 'type="button"' in more and "js-sidebar-open" in more and 'aria-label="Open menu"' in more
+    assert ">More<" in more
+    assert "document.querySelectorAll('.js-sidebar-open')" in anon and "setOpen(true)" in anon
+    # The sidebar keeps the destinations the bar dropped.
+    assert 'href="/sessions/"' in anon[:anon.index('<nav class="mobile-bottom-nav"')]
