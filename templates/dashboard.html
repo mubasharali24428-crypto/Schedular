@@ -74,7 +74,7 @@
       {% endfor %}
     </ol>
     {% elif publication %}
-    <p class="empty-hint">No sessions are placed today. The published week has {{ grid.blocks|length }} block{{ grid.blocks|length|pluralize }} — <a href="{% url 'ui:timetable_grid' %}">open the full grid</a>.</p>
+    <p class="empty-hint empty-hint--compact">No classes today — {{ grid.blocks|length }} block{{ grid.blocks|length|pluralize }} in the published week. <a href="{% url 'ui:timetable_grid' %}">Open week grid</a></p>
     {% else %}
     <p class="empty-hint">Nothing is published yet, so there is no “today” to show. {% if can_write %}<a href="{% url 'ui:publish_page' %}">Review drafts →</a>{% else %}Your published timetable will appear here.{% endif %}</p>
     {% endif %}

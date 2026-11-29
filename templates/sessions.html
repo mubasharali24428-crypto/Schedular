@@ -6,14 +6,13 @@
 {% block content %}
 <div class="flex items-center justify-between mb-6">
   <h1 class="text-2xl font-bold text-gray-900">Sessions</h1>
-  <span class="badge badge-mock">MOCK DATA</span>
 </div>
 
 <div class="grid grid-cols-2 gap-4 mb-6">
   {% if can_write %}
   <div class="card">
     <h3 class="font-medium mb-2">Create Session</h3>
-    <form id="session-form" hx-post="{% url 'ui:sessions' %}" hx-swap="innerHTML" hx-target="#sessions-grid">
+    <form id="session-form" hx-post="{% url 'ui:sessions' %}" hx-swap="innerHTML" hx-target="#sessions-grid" hx-indicator="#hx-spinner">
       <div class="grid grid-cols-2 gap-4 mb-4">
         <div>
           <label class="form-label">Course</label>
@@ -69,7 +68,7 @@
     <button type="button" class="filter-chip" data-filter-kind data-value="lab">Lab</button>
     <button type="button" class="filter-chip" data-filter-kind data-value="theory">Theory</button>
   </div>
-  <div id="sessions-grid">
+  <div id="sessions-grid" data-hx-skeleton>
     {% include "partials/sessions_table.html" %}
   </div>
 </div>

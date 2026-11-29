@@ -1,6 +1,6 @@
-/* Conversation-first workspace; existing timetable components keep their contracts. */
-:root { --sidebar-width:248px; --bg-primary:#fff; --bg-secondary:#fafafa; --card-bg:#fff; --text-primary:#24252b; --text-secondary:#656770; --text-muted:#70727b; --border-color:#e9e9ed; --card-shadow:none; --primary-50:#edf3ff; --primary-100:#e3edff; --primary-200:#cedeff; --primary-500:#4d7ef7; --primary-600:#3465d9; --primary-700:#2854be; }
-.dark { --bg-primary:#202124; --bg-secondary:#191a1d; --card-bg:#242529; --text-primary:#ececf0; --text-secondary:#b2b3bd; --text-muted:#a2a4ae; --border-color:#36373d; --block-bg:#303137; --card-shadow:none; --primary-50:#27344e; --primary-100:#2e4062; --primary-200:#3a5282; --primary-500:#81a7ff; --primary-600:#9abbff; --primary-700:#aec9ff; }
+/* Conversation-first workspace; tokens live in base.css — layout and density only. */
+:root { --card-shadow: none; }
+.dark { --card-shadow: none; }
 [hidden] { display:none !important; } html { color-scheme:light; } html.dark { color-scheme:dark; }
 body { background:var(--bg-primary); font-size:14px; } button,input,select,textarea { font:inherit; }
 .icon-btn { color:var(--text-secondary); }.sidebar { background:var(--bg-secondary); border-right:0; }
@@ -14,7 +14,7 @@ body { background:var(--bg-primary); font-size:14px; } button,input,select,texta
 .nav-search input { width:100%; border:1px solid var(--border-color); border-radius:9px; padding:10px 12px; background:var(--bg-primary); color:var(--text-primary); }.nav-search input::placeholder { color:var(--text-muted); }
 .sidebar-footer { border:0; padding:16px 20px; background:var(--bg-secondary); }.user-avatar { background:var(--primary-100); color:var(--primary-700); }.sidebar-close { display:none; }
 .main-content { padding:32px 42px; max-width:1360px; }.main-content > .card + .card { margin-top:20px; }.card { border-radius:14px; padding:24px; }
-.btn { border-radius:9px; min-height:40px; padding:9px 16px; font-weight:500; }.btn-primary { background:#3465d9; color:#fff; border-color:#3465d9; }.btn-primary:hover { background:#2854be; color:#fff; }
+.btn { border-radius:9px; min-height:40px; padding:9px 16px; font-weight:500; }.btn-primary { background:var(--primary-600); color:#fff; border-color:var(--primary-600); }.btn-primary:hover { background:var(--primary-700); color:#fff; }
 .btn:disabled,button:disabled { cursor:not-allowed; opacity:.5; }.form-input { border-radius:9px; }.page-footer { border:0; background:transparent; padding:22px; font-size:11px; }
 .eyebrow { color:var(--text-muted); letter-spacing:1.7px; font-size:10px; font-weight:650; }.workspace-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; flex-wrap:wrap; }
 .workspace-heading h1,.workspace-heading h2 { margin:6px 0 0; font-size:20px; font-weight:550; letter-spacing:-.5px; }
@@ -42,7 +42,7 @@ body { background:var(--bg-primary); font-size:14px; } button,input,select,texta
 .composer-area { margin-top:auto; padding-top:24px; }.chat-composer { background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:22px; padding:16px; }.chat-composer:focus-within { border-color:var(--primary-500); }
 .chat-composer textarea { display:block; width:100%; resize:vertical; min-height:80px; max-height:300px; border:0; background:transparent; color:var(--text-primary); padding:4px; line-height:1.6; }.chat-composer textarea:focus-visible { outline:0; }
 .composer-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:10px; }.reasoning-chip { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:8px 10px; border:1px solid var(--border-color); border-radius:20px; cursor:pointer; }
-.reasoning-chip:has(input:checked) { background:var(--primary-100); color:var(--primary-700); }.send-button { background:#3465d9; color:#fff; border:0; border-radius:22px; min-height:40px; padding:8px 16px; cursor:pointer; }
+.reasoning-chip:has(input:checked) { background:var(--primary-100); color:var(--primary-700); }.send-button { background:var(--primary-600); color:#fff; border:0; border-radius:22px; min-height:40px; padding:8px 16px; cursor:pointer; }
 .composer-note { color:var(--text-muted); font-size:11px; line-height:1.7; text-align:center; margin:12px 8px 0; }.connection-notice { background:var(--primary-50); color:var(--text-primary); border-radius:10px; font-size:12px; line-height:1.7; padding:12px; }
 .chat-transcript { padding:12px 0 24px; }.conversation-title { font-size:16px; font-weight:500; color:var(--text-secondary); overflow-wrap:anywhere; }.chat-message { margin:24px 0; padding:8px 0; }
 .message-label { display:block; font-size:11px; font-weight:600; color:var(--text-secondary); margin-bottom:10px; }.message-content { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.85; }.message-user { margin-left:12%; background:var(--bg-secondary); padding:18px 22px; border-radius:18px; }

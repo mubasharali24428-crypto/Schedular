@@ -9,13 +9,20 @@
      style="--wg-rows: {{ grid.slots|length }};">
   <div role="row" style="display: contents;">
   <div class="wg-corner" role="columnheader">Time</div>
-  {% for day in grid.days %}<div class="wg-dayhead" role="columnheader">{{ day.name }}</div>{% endfor %}
+  {% for day in grid.days %}<div class="wg-dayhead{% if grid.today_col == day.index %} wg-dayhead--today{% endif %}" role="columnheader">{{ day.name }}</div>{% endfor %}
   </div>
+  {% if grid.empty_days %}{% for day_index in grid.empty_days %}
+  <div class="wg-empty-day" style="grid-column: {{ day_index|add:2 }}; grid-row: 2 / span {{ grid.slots|length }};" aria-hidden="true">No classes</div>
+  {% endfor %}{% endif %}
+  {% if grid.now_row is not None and grid.today_col is not None %}
+  <div class="wg-now" style="grid-column: {{ grid.today_col|add:2 }}; grid-row: {{ grid.now_row }};" aria-hidden="true"></div>
+  {% endif %}
   {% for r in grid|grid_rows %}
   <div role="row" aria-rowindex="{{ r.row }}" style="display: contents;">
   <div class="wg-slot" role="rowheader" style="grid-row: {{ r.row }};">{{ r.slot }}</div>
   {% for block in r.blocks %}
   <a class="wg-block wg-{{ block.kind }}{% if block.merged %} wg-merged{% endif %}{% if block.changed %} wg-changed{% endif %}"
+     data-cat="{{ block.cat|default:0 }}"
      role="gridcell" aria-label="{{ block.title }} — {{ block.subtitle }}{% if block.kind == 'lab' %} (lab){% endif %}"
      data-wg-col="{{ block.day }}" data-wg-row="{{ block.row }}"
      style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }}; --lane: {{ block.lane|default:0 }}; --lanes: {{ block.lanes|default:1 }};"

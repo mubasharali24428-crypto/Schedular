@@ -1,7 +1,7 @@
 {# Phase 3 (3.3) — the swappable draft-editor fragment. The whole #draft-grid-root #}
 {# is replaced after every move/weights/resolve POST so the grid, panel and #}
 {# messages never drift apart. Expects the _draft_grid_context dict. #}
-<div id="draft-grid-root" data-revision="{{ version.updated_at.isoformat }}"{% if focus_session_id %} data-focus-session="{{ focus_session_id }}" data-focus-part="{{ focus_part_index }}"{% endif %}>
+<div id="draft-grid-root" data-hx-skeleton data-revision="{{ version.updated_at.isoformat }}"{% if focus_session_id %} data-focus-session="{{ focus_session_id }}" data-focus-part="{{ focus_part_index }}"{% endif %}>
   {% if error %}<div class="card mb-4"><p class="text-sm" style="color: var(--danger)">⚠ {{ error }}
     {% if explain_url %}<a class="btn btn-outline btn-sm" href="{{ explain_url }}"
        hx-get="{{ explain_url }}" hx-target="#explain-panel" hx-swap="innerHTML">Why? Show reasons &amp; free slots</a>{% endif %}

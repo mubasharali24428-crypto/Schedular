@@ -554,8 +554,16 @@ button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; fon
 .stat-value { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
 @keyframes rise-in {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.62; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
+}
+@keyframes skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes move-highlight {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary-500) 45%, transparent); }
+  to { box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary-500) 0%, transparent); }
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slide-down {
@@ -575,12 +583,19 @@ button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; fon
   50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-500) 0%, transparent); }
 }
 
-/* One entrance for the page, staggered by position — not per component. */
-.main-content > * { animation: rise-in var(--dur-3) var(--ease-out) both; }
-.main-content > :nth-child(2) { animation-delay: 40ms; }
-.main-content > :nth-child(3) { animation-delay: 80ms; }
-.main-content > :nth-child(4) { animation-delay: 120ms; }
-.main-content > :nth-child(n+5) { animation-delay: 160ms; }
+/* One entrance for the page, staggered by position — kept under 200ms per block. */
+.main-content > * { animation: rise-in var(--dur-2) var(--ease-out) both; }
+.main-content > :nth-child(2) { animation-delay: 24ms; }
+.main-content > :nth-child(3) { animation-delay: 48ms; }
+.main-content > :nth-child(4) { animation-delay: 72ms; }
+.main-content > :nth-child(n+5) { animation-delay: 96ms; }
+
+@view-transition { navigation: auto; }
+::view-transition-old(main-content),
+::view-transition-new(main-content) {
+  animation-duration: var(--dur-2);
+  animation-timing-function: var(--ease-out);
+}
 
 /* Controls: lift on hover, settle on press. Pointer-only so touch taps do not
    leave a card floating. */
@@ -597,7 +612,9 @@ button.nav-link { width: 100%; background: none; border: 0; cursor: pointer; fon
     transition: box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out),
                 border-color var(--dur-2) var(--ease-out);
   }
-  .card:hover {
+  a.card:hover,
+  .stat-card:hover,
+  .card[role="link"]:hover {
     box-shadow: var(--shadow-2);
     transform: translateY(-1px);
     border-color: color-mix(in srgb, var(--primary-500) 16%, var(--border-color));
@@ -876,18 +893,85 @@ tr:focus-within .row-delete,
   color: var(--text-primary);
   font-size: 0.875rem;
   cursor: pointer;
+  transition: border-color var(--dur-1) ease, background-color var(--dur-1) ease,
+              color var(--dur-1) ease, transform var(--dur-1) var(--ease-out);
 }
 .filter-chip.is-on { border-color: var(--primary-500); background: var(--primary-50); color: var(--primary-700); }
+.filter-chip:active { transform: scale(0.97); }
+
+.empty-hint--compact { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.5; }
+
+.is-hx-skeleton {
+  position: relative;
+  min-height: 5rem;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.is-hx-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--bg-secondary) 0%,
+    color-mix(in srgb, var(--border-color) 55%, var(--bg-secondary)) 45%,
+    var(--bg-secondary) 90%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.wg-dayhead--today {
+  color: var(--primary-700);
+  background: color-mix(in srgb, var(--primary-50) 80%, var(--card-bg));
+}
+.wg-empty-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 0;
+}
+.wg-now {
+  height: 2px;
+  margin-top: 12px;
+  background: var(--danger);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 30%, transparent);
+  z-index: 4;
+  pointer-events: none;
+  align-self: start;
+}
+.wg-block[data-cat="0"] { border-left-color: var(--primary-600); background: color-mix(in srgb, var(--primary-50) 40%, var(--block-bg)); }
+.wg-block[data-cat="1"] { border-left-color: var(--info); background: color-mix(in srgb, var(--tint-info-bg) 55%, var(--block-bg)); }
+.wg-block[data-cat="2"] { border-left-color: var(--success); background: color-mix(in srgb, var(--tint-success-bg) 50%, var(--block-bg)); }
+.wg-block[data-cat="3"] { border-left-color: var(--warning); background: color-mix(in srgb, var(--tint-warn-bg) 45%, var(--block-bg)); }
+.wg-block[data-cat="4"] { border-left-color: #7c3aed; background: color-mix(in srgb, #ede9fe 50%, var(--block-bg)); }
+.wg-block[data-cat="5"] { border-left-color: #0891b2; background: color-mix(in srgb, #cffafe 45%, var(--block-bg)); }
+.wg-block[data-cat="6"] { border-left-color: #db2777; background: color-mix(in srgb, #fce7f3 45%, var(--block-bg)); }
+.wg-block[data-cat="7"] { border-left-color: #65a30d; background: color-mix(in srgb, #ecfccb 50%, var(--block-bg)); }
+.wg-block.wg-changed { animation: move-highlight 0.65s var(--ease-out) 1; }
+.move-list-row:has(.wg-move:focus-visible) { border-color: var(--primary-500); background: var(--primary-50); }
+
 @media (max-width: 1023px) {
-  .sidebar.is-open {
+  .sidebar {
     top: auto;
-    bottom: 0;
     left: 0;
     right: 0;
+    bottom: 0;
     width: 100%;
+    height: auto;
     max-height: min(78vh, 560px);
     border-radius: 16px 16px 0 0;
-    transform: translateY(0);
+    transform: translateY(100%);
+    transition: transform var(--dur-2) var(--ease-out);
     box-shadow: var(--shadow-lg);
   }
+  .sidebar.is-open { transform: translateY(0); }
+  .mobile-overlay { transition: opacity var(--dur-2) ease; }
+  body.menu-open .mobile-overlay { opacity: 1; }
 }

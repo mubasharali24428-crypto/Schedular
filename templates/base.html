@@ -14,9 +14,9 @@
   </script>
   <link rel="manifest" href="{% static 'pwa/manifest.webmanifest' %}">
   <meta name="theme-color" content="#312e81">
-  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=8">
-  <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=11">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=9">
+  <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=12">
   <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -55,12 +55,12 @@
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:my_timetable' %} active{% endif %}" href="{% url 'ui:my_timetable' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>My timetable</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:timetable_grid' %} active{% endif %}" href="{% url 'ui:timetable_grid' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Week grid</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:requests' %} active{% endif %}" href="{% url 'ui:requests' %}"><span class="nav-ico">{% include "partials/icon.html" with name="requests" %}</span>Requests</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:term_schedule' %} active{% endif %}" href="{% url 'ui:term_schedule' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Term schedule</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:term_schedule' %} active{% endif %}" href="{% url 'ui:term_schedule' %}"><span class="nav-ico">{% include "partials/icon.html" with name="term" %}</span>Term schedule</a>
           {% if can_write %}
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:reschedule_page' %} active{% endif %}" href="{% url 'ui:reschedule_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Reschedule</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:skills_page' %} active{% endif %}" href="{% url 'ui:skills_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="teachers" %}</span>Skills</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:availability_page' %} active{% endif %}" href="{% url 'ui:availability_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="timetable" %}</span>Availability</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Compare</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:compare_page' %} active{% endif %}" href="{% url 'ui:compare_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="compare" %}</span>Compare</a>
           {% else %}
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:export' %} active{% endif %}" href="{% url 'ui:export' %}"><span class="nav-ico">{% include "partials/icon.html" with name="export" %}</span>Export</a>
           {% endif %}
@@ -69,15 +69,15 @@
         <details class="nav-group"{% if vn == 'ui:import_page' or vn == 'ui:erp_drift_page' or vn == 'ui:analytics_page' or vn == 'ui:advanced_ai_scheduling' or vn == 'ui:audit_page' or vn == 'ui:shadow_page' or vn == 'ui:errors_page' or vn == 'ui:exams_page' or vn == 'ui:bookings_page' or vn == 'ui:blackouts_page' or vn == 'ui:publish_page' or vn == 'ui:export' %} open{% endif %}>
           <summary class="nav-group-label">Operations</summary>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:import_page' %} active{% endif %}" href="{% url 'ui:import_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>Import</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:erp_drift_page' %} active{% endif %}" href="{% url 'ui:erp_drift_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="import" %}</span>ERP drift</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:analytics_page' %} active{% endif %}" href="{% url 'ui:analytics_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Analytics</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:advanced_ai_scheduling' %} active{% endif %}" href="{% url 'ui:advanced_ai_scheduling' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Advanced tools</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:erp_drift_page' %} active{% endif %}" href="{% url 'ui:erp_drift_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="drift" %}</span>ERP drift</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:analytics_page' %} active{% endif %}" href="{% url 'ui:analytics_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="analytics" %}</span>Analytics</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:advanced_ai_scheduling' %} active{% endif %}" href="{% url 'ui:advanced_ai_scheduling' %}"><span class="nav-ico">{% include "partials/icon.html" with name="advanced" %}</span>Advanced tools</a>
           {% if current_role == 'admin' %}
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="grid" %}</span>Audit log</a>
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:shadow_page' %} active{% endif %}" href="{% url 'ui:shadow_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="reschedule" %}</span>Solver comparison</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:audit_page' %} active{% endif %}" href="{% url 'ui:audit_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="audit" %}</span>Audit log</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:shadow_page' %} active{% endif %}" href="{% url 'ui:shadow_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="shadow" %}</span>Solver comparison</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:errors_page' %} active{% endif %}" href="{% url 'ui:errors_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="notifications" %}</span>Error log</a>
           {% endif %}
-          <a class="nav-link{% if request.resolver_match.view_name == 'ui:exams_page' %} active{% endif %}" href="{% url 'ui:exams_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="sessions" %}</span>Exams</a>
+          <a class="nav-link{% if request.resolver_match.view_name == 'ui:exams_page' %} active{% endif %}" href="{% url 'ui:exams_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="exams" %}</span>Exams</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:bookings_page' %} active{% endif %}" href="{% url 'ui:bookings_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="rooms" %}</span>Bookings</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:blackouts_page' %} active{% endif %}" href="{% url 'ui:blackouts_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="windows" %}</span>Blackouts</a>
           <a class="nav-link{% if request.resolver_match.view_name == 'ui:publish_page' %} active{% endif %}" href="{% url 'ui:publish_page' %}"><span class="nav-ico">{% include "partials/icon.html" with name="publish" %}</span>Publish</a>
@@ -140,7 +140,7 @@
 
     <div class="main-col">
       <header class="mobile-topbar">
-        <span class="brand-name-sm">Faculty Scheduler</span>
+        <span class="brand-name-sm">Scheduler</span>
         <div class="flex items-center gap-2">
           <button type="button" class="icon-btn js-cmd-open" aria-haspopup="dialog" aria-controls="cmd-palette" aria-label="Jump to a page">
             {% include "partials/icon.html" with name="search" %}
@@ -456,7 +456,8 @@
         function go(href, label) {
           if (!href) return;
           remember(href, label || href);
-          window.location.assign(href);
+          if (window.schedulerNavigate) window.schedulerNavigate(href);
+          else window.location.assign(href);
         }
 
         function activate(item) {
@@ -506,6 +507,53 @@
           if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
             event.preventDefault();
             if (dialog.hidden) open(); else close();
+          }
+        });
+      })();
+
+      /* Page motion: soften full loads with View Transitions on <main> when supported. */
+      (function () {
+        var main = document.getElementById('main-content');
+        if (main && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          main.style.viewTransitionName = 'main-content';
+        }
+        function navigate(href) {
+          if (!href || href === location.href) return;
+          if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            location.assign(href);
+            return;
+          }
+          document.startViewTransition(function () { location.assign(href); });
+        }
+        window.schedulerNavigate = navigate;
+        document.addEventListener('click', function (event) {
+          if (event.defaultPrevented || event.button !== 0) return;
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          var link = event.target.closest('a[href]');
+          if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+          if (link.closest('.cmd-backdrop') || link.getAttribute('href').charAt(0) === '#') return;
+          var url;
+          try { url = new URL(link.href, location.href); } catch (e) { return; }
+          if (url.origin !== location.origin || url.pathname === location.pathname) return;
+          event.preventDefault();
+          navigate(url.href);
+        });
+      })();
+
+      /* HTMX skeleton placeholders on slow targets (paired with data-hx-skeleton). */
+      (function () {
+        document.body.addEventListener('htmx:beforeRequest', function (evt) {
+          var elt = evt.detail.target;
+          if (elt && elt.hasAttribute && elt.hasAttribute('data-hx-skeleton')) {
+            elt.classList.add('is-hx-skeleton');
+            elt.setAttribute('aria-busy', 'true');
+          }
+        });
+        document.body.addEventListener('htmx:afterRequest', function (evt) {
+          var elt = evt.detail.target;
+          if (elt && elt.classList && elt.classList.contains('is-hx-skeleton')) {
+            elt.classList.remove('is-hx-skeleton');
+            elt.removeAttribute('aria-busy');
           }
         });
       })();

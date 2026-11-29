@@ -1385,6 +1385,12 @@ def _assign_week_lanes(blocks: list) -> None:
             block["lanes"] = lanes
 
 
+def _weekgrid_category(session_id: str, title: str) -> int:
+    """Stable categorical hue bucket (0–7) from course/session code — not a status carrier."""
+    key = (session_id or title or "X")[:4].upper()
+    return sum(ord(c) for c in key) % 8
+
+
 def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5,
                    room_names: dict | None = None) -> dict:
     """Solver-shaped assignment rows -> weekgrid partial dict (pure, Mon-Fri).
@@ -1424,11 +1430,23 @@ def build_weekgrid(rows: list, courses: dict, room_types: dict, *, days: int = 5
             "part_index": row.get("part_index"), "room_id": room_id,
             "room_name": room_label,
             "url": None,
+            "cat": _weekgrid_category(session_id, courses.get(session_id, session_id)),
         })
     _assign_week_lanes(blocks)
+    days_with = {b["day"] for b in blocks}
+    today_idx = timezone.localdate().weekday()
+    now_row = None
+    if today_idx < days:
+        now = timezone.localtime()
+        mins = now.hour * 60 + now.minute
+        if GRID_DAY_START_MIN <= mins < 18 * 60:
+            now_row = (mins - GRID_DAY_START_MIN) // GRID_SLOT_MIN + 2
     return {
         "days": [{"index": d, "name": name} for d, name in enumerate(DAY_NAMES[:days])],
         "slots": slots, "blocks": blocks,
+        "empty_days": [d for d in range(days) if d not in days_with],
+        "today_col": today_idx if today_idx < days else None,
+        "now_row": now_row,
     }
 
 

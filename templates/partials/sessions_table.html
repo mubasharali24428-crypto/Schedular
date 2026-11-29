@@ -14,9 +14,9 @@
     {% for s in sessions %}
     <tr data-dept="{{ s.dept|default:'' }}" data-kind="{{ s.required_room_type|default:'theory' }}">
       <td>{{ s.course }}</td>
-      <td>{{ s.duration_min }}min</td>
+      <td><span class="badge badge-muted tabular-nums">{{ s.duration_min }}&nbsp;min</span></td>
       <td>{{ s.section_ids|join:", "|default:"—" }}</td>
-      <td>{{ s.is_merged|yesno:"yes,no" }}</td>
+      <td>{% if s.is_merged %}<span class="badge badge-ok">Merged</span>{% else %}<span class="badge badge-muted" aria-label="Not merged">—</span>{% endif %}</td>
       <td>
         {% if can_write %}
         <button class="row-delete text-sm" hx-delete="{% url 'ui:session_delete' s.id %}" hx-target="#sessions-grid" hx-swap="innerHTML" hx-confirm="Delete session {{ s.code }}? Its timetable rows and requests keep their history; this cannot be undone.">Delete</button>
