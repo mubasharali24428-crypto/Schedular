@@ -295,3 +295,16 @@ def test_teacher_never_gets_a_move_control():
         body = response.content.decode()
         assert "wg-move" not in body and "Move a class" not in body
         assert reverse("ui:draft_explain", args=[version.pk]) not in body
+
+
+def test_refusal_leads_with_the_plain_label_and_the_code_comes_second():
+    version = _draft_world()
+    body = _client().get(reverse("ui:draft_explain", args=[version.pk]),
+                         {"session_id": PREFIX + "S2", "to_day": 0, "to_start": "09:00"}).content.decode()
+    for code, label in (("room_overlap", "The room is already booked in this slot"),
+                        ("teacher_overlap", "The teacher already teaches in this slot")):
+        assert label in body, label
+        assert body.index(label) < body.index(code), f"{code} printed before its label"
+    # The code stays on the page, but quiet: never a bare <code> leading a line.
+    assert "<code>room_overlap</code>" not in body
+    assert 'class="reason-code"' in body

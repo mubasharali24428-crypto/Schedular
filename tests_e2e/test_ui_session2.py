@@ -93,3 +93,17 @@ def test_teacher_can_still_open_the_dashboard_by_url():
     client = Client()
     client.force_login(user)
     assert client.get(reverse("ui:dashboard")).status_code == 200
+
+
+# --- chunk 2: plain-language refusals ----------------------------------------
+
+def test_reschedule_unresolved_list_leads_with_the_sentence_not_the_code():
+    from django.template.loader import render_to_string
+
+    plan = {"stats": {"changed": 0, "total": 3}, "changes": [],
+            "conflicts": [{"code": "no_alternative_room", "session_id": "CS101",
+                           "detail": "room R1 closed on Monday; no same-day alternative"}]}
+    html = render_to_string("partials/reschedule_result.html", {"plan": plan, "change_rate": 0})
+    assert "Room R1 closed on Monday" in html
+    assert html.index("Room R1 closed on Monday") < html.index("no_alternative_room")
+    assert 'class="reason-code"' in html

@@ -48,7 +48,7 @@
     <p class="text-sm font-medium mb-2" style="color: var(--danger)">Unresolved ({{ plan.conflicts|length }})</p>
     <ul class="text-sm space-y-1">
       {% for conflict in plan.conflicts %}
-      <li>{{ conflict.code }} on {{ conflict.session_id|default:"?" }} — {{ conflict.detail }}</li>
+      <li><strong>{{ conflict.session_id|default:"?" }}</strong> — {{ conflict.detail|default:conflict.code|capfirst }}{% if conflict.detail and conflict.code %} <code class="reason-code" style="color: var(--text-muted)">{{ conflict.code }}</code>{% endif %}</li>
       {% endfor %}
     </ul>
   </div>

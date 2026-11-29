@@ -1,5 +1,5 @@
 {# Council F1 — the placement explainer: per-room verdicts verbatim from the #}
-{# solver's own can_place (codes shown as-is, labels are a fixed map), plus #}
+{# solver's own can_place (plain label first, the verbatim code after it, muted), plus #}
 {# the nearest legal alternatives, each one click from the audited move path. #}
 {# Read-only: this panel performs no writes and creates no audit rows. #}
 <div class="card mb-4" id="explain-card">
@@ -23,7 +23,7 @@
           <li>
             <strong>{{ verdict.room }}</strong> —
             {% if verdict.reason %}
-              <code>{{ verdict.reason }}</code>{% if verdict.label %} ({{ verdict.label }}){% endif %}
+              {% if verdict.label %}{{ verdict.label|capfirst }} <code class="reason-code" style="color: var(--text-muted)">{{ verdict.reason }}</code>{% else %}{{ verdict.reason|capfirst }}{% endif %}
             {% else %}
               ✓ fits
             {% endif %}
