@@ -7,7 +7,7 @@
        hx-get="{{ explain_url }}" hx-target="#explain-panel" hx-swap="innerHTML">Why? Show reasons &amp; free slots</a>{% endif %}
   </p></div>{% endif %}
   {% if notice %}<div class="card mb-4"><p class="text-sm" style="color: var(--primary-600)">✓ {{ notice }}</p></div>{% endif %}
-  <div id="explain-panel" class="mb-4"></div>
+  <div id="explain-panel" class="mb-4" role="region" aria-label="Move options" aria-live="polite"></div>
 
   <div class="card mb-4">
     <h3 class="font-medium mb-2">Draft grid — drag a block onto any slot to move it</h3>
@@ -37,6 +37,27 @@
       {% endfor %}
     </div>
     </div>
+    {% if can_write %}
+    {# WCAG 2.5.7: moving never requires a drag. One button per class asks the read-only explain #}
+    {# GET for that block with no target slot, so the panel lists the nearest legal slots; each of #}
+    {# those already POSTs the audited draft_move. A list (not a button inside the block) because #}
+    {# a block is a 26px-per-half-hour drag handle sitting over the drop cells. #}
+    <section class="move-list" aria-labelledby="move-a-class-title">
+      <h4 class="font-medium mt-4 mb-1" id="move-a-class-title">Move a class</h4>
+      <p class="text-sm mb-2" style="color: var(--text-muted)">No dragging needed: choose Move to see the nearest legal times for a class, then choose one.</p>
+      <ul class="move-list-items">
+        {% for day in grid.days %}{% for block in grid.blocks|dictsort:"row" %}{% if block.day == day.index %}
+        <li class="move-list-row">
+          <span class="move-list-what"><strong>{{ block.title }}</strong> <span class="text-sm" style="color: var(--text-muted)">{{ day.name }} · {{ block.subtitle }}</span></span>
+          <button type="button" class="btn btn-outline wg-move" draggable="false"
+                  aria-label="Move {{ block.title }} ({{ day.name }}, {{ block.subtitle }})"
+                  hx-get="{% url 'ui:draft_explain' version.pk %}?session_id={{ block.session_id|urlencode }}&amp;part_index={{ block.part_index|default_if_none:'' }}"
+                  hx-target="#explain-panel" hx-swap="innerHTML">Move</button>
+        </li>
+        {% endif %}{% endfor %}{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
     {% else %}
     <p class="text-sm" style="color: var(--text-muted)">This draft has no placements yet — solve it (full or scoped) or publish a draft with rows first.</p>
     {% endif %}

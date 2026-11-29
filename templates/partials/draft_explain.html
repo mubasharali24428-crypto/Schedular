@@ -7,6 +7,9 @@
   {% if data.error %}
     <p class="text-sm" style="color: var(--danger)">⚠ {{ data.error }}</p>
   {% else %}
+    {% if not data.slot.verdicts and not data.slot.error %}
+    <p class="text-sm mb-2">You haven't picked a time yet. Choose one of the legal times below; nothing moves until you do.</p>
+    {% endif %}
     <p class="text-sm mb-2" style="color: var(--text-muted)">
       {{ data.block.course }} ({{ data.block.session_id }}) — currently
       {{ data.block.day_name }}, {{ data.block.start }}–{{ data.block.end }} @ {{ data.block.room_id }}

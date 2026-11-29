@@ -850,3 +850,20 @@ tr:focus-within .row-delete,
   position: relative;
   z-index: 2;
 }
+
+/* --- Move a class without dragging (Session 1, chunk 9) ----------------------
+   A plain list under the draft grid: one Move button per class, each a full
+   44px hit target, so the non-drag path needs no precision and never sits on
+   top of a drop cell. */
+.move-list-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 20rem; overflow-y: auto; }
+.move-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+.move-list-what { min-width: 0; overflow-wrap: anywhere; }
+.wg-move { flex: none; min-height: 44px; min-width: 44px; }

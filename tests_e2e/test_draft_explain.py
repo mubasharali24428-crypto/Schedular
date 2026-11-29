@@ -227,3 +227,71 @@ def test_alternative_button_posts_through_the_audited_move_path():
     assert AuditLog.objects.count() == audits_before + 1
     row = version.assignments.get(session_id=PREFIX + "S2")
     assert (row.day, row.start, row.room_id) == (alt["day"], alt["start"], alt["room"])
+
+
+# --- Session 1, chunk 9: move a class without dragging ------------------------
+
+def _move_controls(body):
+    """(hx-get URL, tag) for every Move button on the draft page."""
+    import html as html_lib
+    import re
+
+    tags = [t for t in re.findall(r"<button[^>]*>", body, re.S) if "wg-move" in t]
+    return [(html_lib.unescape(re.search(r'hx-get="([^"]+)"', t).group(1)), t) for t in tags]
+
+
+def test_writer_draft_page_offers_a_move_control_per_block_that_asks_the_explain_view():
+    version = _draft_world()
+    body = _client().get(reverse("ui:draft_grid", args=[version.pk])).content.decode()
+    assert "Move a class" in body
+    explain = reverse("ui:draft_explain", args=[version.pk])
+    controls = _move_controls(body)
+    assert len(controls) == 2                                    # one per placed block (S1, S2)
+    assert {url.split("session_id=")[1].split("&")[0] for url, _ in controls} == {PREFIX + "S1", PREFIX + "S2"}
+    for url, tag in controls:
+        assert url.startswith(explain + "?session_id=")
+        assert "to_day" not in url and "to_start" not in url     # picker mode: no target slot
+        assert 'hx-target="#explain-panel"' in tag and 'hx-swap="innerHTML"' in tag
+        assert 'type="button"' in tag and 'draggable="false"' in tag
+        assert 'aria-label="Move F1 ' in tag                      # names the class it moves
+        assert "hx-trigger" not in tag                            # a click, never a load
+    assert ">Move</button>" in body
+    assert 'id="explain-panel"' in body and 'aria-live="polite"' in body
+
+
+def test_move_control_keeps_a_split_part_index_of_zero():
+    version = _draft_world()
+    Assignment.objects.filter(version=version, session_id=PREFIX + "S1").update(part_index=0)
+    body = _client().get(reverse("ui:draft_grid", args=[version.pk])).content.decode()
+    s1 = next(url for url, _ in _move_controls(body) if f"session_id={PREFIX}S1" in url)
+    assert s1.endswith("part_index=0")                            # `default:''` would have blanked this
+
+
+def test_the_move_control_leads_to_a_read_only_panel_of_legal_slots():
+    version = _draft_world()
+    client = _client()
+    body = client.get(reverse("ui:draft_grid", args=[version.pk])).content.decode()
+    url = next(u for u, _ in _move_controls(body) if f"session_id={PREFIX}S2" in u)
+    audits_before = AuditLog.objects.count()
+    before = list(version.assignments.order_by("pk").values_list("session_id", "day", "start", "room_id"))
+    panel = client.get(url)
+    assert panel.status_code == 200
+    html = panel.content.decode()
+    assert "Nearest legal slots" in html and "You haven't picked a time yet" in html
+    assert 'action="' + reverse("ui:draft_move", args=[version.pk]) + '"' in html   # alternatives POST the audited move
+    assert AuditLog.objects.count() == audits_before                                 # opening it writes nothing
+    assert list(version.assignments.order_by("pk").values_list("session_id", "day", "start", "room_id")) == before
+
+
+def test_teacher_never_gets_a_move_control():
+    version = _draft_world()
+    teacher = User.objects.create_user("f1-teacher", password="x")
+    AppUser.objects.create(name="f1-teacher", role="teacher", user=teacher, department=DEPT)
+    client = Client()
+    client.force_login(teacher)
+    response = client.get(reverse("ui:draft_grid", args=[version.pk]))
+    assert response.status_code in (200, 403, 404)
+    if response.status_code == 200:
+        body = response.content.decode()
+        assert "wg-move" not in body and "Move a class" not in body
+        assert reverse("ui:draft_explain", args=[version.pk]) not in body

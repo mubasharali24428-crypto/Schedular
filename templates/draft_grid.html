@@ -60,6 +60,13 @@
   // the fragment (#draft-grid-root) is replaced wholesale after each POST.
   (function () {
     var payload = null;
+    // The Move list sits under the grid but the explain panel sits above it: when
+    // the panel loads, scroll it into view (delegated on <body>, which a fragment
+    // swap never replaces).
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+      var target = event.detail && event.detail.target;
+      if (target && target.id === "explain-panel") target.scrollIntoView({ block: "nearest" });
+    });
     document.addEventListener("dragstart", function (event) {
       var block = event.target.closest(".wg-block");
       if (!block) return;
