@@ -171,6 +171,17 @@ def test_flash_styles_exist():
     assert "bg-red-50" not in (Path("templates") / "partials" / "messages_oob.html").read_text()
 
 
+def test_messages_region_is_announced_and_stays_oob():
+    """WCAG 4.1.3 (ARIA22): a flash that arrives over HTMX is announced, as one unit,
+    without moving it — it stays in flow at the top of <main>, not a fixed toast."""
+    from pathlib import Path
+
+    src = (Path("templates") / "partials" / "messages_oob.html").read_text()
+    tag = src[src.index('<div id="messages"'):].split(">", 1)[0]
+    assert 'role="status"' in tag and 'aria-atomic="true"' in tag
+    assert 'hx-swap-oob="true"' in tag
+
+
 def test_global_loading_feedback_present(client):
     html = client.get("/sessions/").content.decode()
     assert 'id="hx-spinner"' in html
