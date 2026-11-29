@@ -162,3 +162,37 @@ def test_publish_table_offers_readiness_for_drafts():
     body = response.content.decode()
     assert reverse("ui:publish_scorecard", args=[version.pk]) in body
     assert "Readiness" in body
+
+
+def test_publish_page_states_what_will_change_before_the_buttons():
+    """Session 1, chunk 7: a coordinator reads what Publish does before reaching it,
+    and merely opening the page never runs the (audited) readiness scorecard."""
+    version = _draft([
+        (PREFIX + "S1", "Prof One", 0, "09:00", PREFIX + "HALL"),
+    ])
+    _admin()
+    client = Client()
+    client.force_login(User.objects.get(username="f5-admin"))
+    before = AuditLog.objects.filter(action="publish_scorecard").count()
+    body = client.get(reverse("ui:publish_page")).content.decode()
+
+    assert 'id="publish-check"' in body
+    assert body.index('id="publish-check"') < body.index('id="drafts-grid"')
+    card = body[body.index('id="publish-check"'):body.index('id="drafts-grid"')]
+    for sentence in (
+        "Publishing replaces the week teachers and students see.",
+        "ERP reads the published snapshot only. Drafts are not visible to them.",
+        "Nothing is published until you press Publish on a specific draft.",
+        "Press Readiness on that draft first.",
+        "fix the hard violations before publishing",
+        "Archive hides a published week from ERP. It does not delete history.",
+    ):
+        assert sentence in card, sentence
+    # The per-draft controls are still there and still explicit, not fired on load.
+    assert "Readiness" in body and reverse("ui:publish_scorecard", args=[version.pk]) in body
+    url_at = body.index(reverse("ui:publish_scorecard", args=[version.pk]))
+    scorecard_tag = body[body.rindex("<a ", 0, url_at):body.index(">", url_at)]
+    assert "hx-trigger" not in scorecard_tag
+    assert AuditLog.objects.filter(action="publish_scorecard").count() == before
+    for label in ("Validate", "Lint", "Publish dept only", "Edit grid"):
+        assert label in body, label
