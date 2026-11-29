@@ -10,7 +10,7 @@ from django.urls import include, path, reverse_lazy
 
 from scheduler import health
 from scheduler.api import api
-from scheduler.auth_views import PasswordResetView
+from scheduler.auth_views import PasswordResetView, RoleLandingLoginView
 from scheduler.views_ai import ai_assistant_patterns
 from scheduler.views_student_api import student_api_urls
 from scheduler.views_advanced_ai import advanced_ai_scheduling, execute_advanced_tool
@@ -21,7 +21,7 @@ urlpatterns = [
     # Session auth (stack-locked equivalent of FaceScope's JWT flow).
     path(
         "accounts/login/",
-        auth_views.LoginView.as_view(template_name="login.html"),
+        RoleLandingLoginView.as_view(),
         name="login",
     ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),

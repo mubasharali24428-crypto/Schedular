@@ -58,3 +58,36 @@ class PasswordResetView(auth_views.PasswordResetView):
             form.add_error(None, "Too many password reset requests. Try again later.")
             return self.form_invalid(form)
         return super().form_valid(form)
+
+
+def landing_url_for(user) -> str:
+    """Where a fresh login lands when no `?next=` asks for somewhere else.
+
+    Admin and hod land on the dashboard. An account bound to a student record
+    (an approved identity link or an operator-set ERP id) lands on that
+    student's timetable. Everyone else is a teacher and lands on My week.
+    Every page stays reachable by URL; this only picks the first one.
+    """
+    from django.urls import reverse
+
+    from scheduler.security import WRITE_ROLES, role_of
+    from scheduler.student_identity import linked_student
+
+    if role_of(user) in WRITE_ROLES:
+        return reverse("ui:dashboard")
+    if linked_student(user) is not None:
+        return reverse("ui:student_own")
+    return reverse("ui:my_timetable")
+
+
+class RoleLandingLoginView(auth_views.LoginView):
+    template_name = "login.html"
+
+    def get_success_url(self):
+        # The login form posts next="/" when nobody asked for a page (and the
+        # login gate sends a bare visit to the root as ?next=/). Treat both as
+        # "no preference" so the role landing applies; any other safe next wins.
+        wanted = self.get_redirect_url()
+        if wanted and wanted != "/":
+            return wanted
+        return landing_url_for(self.request.user)
