@@ -8,12 +8,15 @@
   <script>
     // Theme bootstrap before first paint (FaceScope pattern: persisted light/dark).
     try { if (localStorage.getItem('scheduler-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+    // Mock-data strip: dismissed for this tab only (sessionStorage), so a new visit sees it again.
+    // Set on <html> before first paint so a dismissed strip never flashes.
+    try { if (sessionStorage.getItem('scheduler-mock-dismissed') === '1') document.documentElement.classList.add('mock-dismissed'); } catch (e) {}
   </script>
   <link rel="manifest" href="{% static 'pwa/manifest.webmanifest' %}">
   <meta name="theme-color" content="#312e81">
   <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
   <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=4">
   <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -27,7 +30,6 @@
       <div class="sidebar-brand">
         <div class="brand-name"><span class="brand-symbol" aria-hidden="true">✳</span> Scheduler</div>
         <div class="brand-sub">Your scheduling workspace</div>
-        <span class="badge badge-mock" title="Seed rows and lab windows are mock until official timings arrive">MOCK DATA</span>
       </div>
 
       <nav class="sidebar-nav" aria-label="Main navigation">
@@ -147,6 +149,10 @@
           uses a block comment.
         {% endcomment %}
         {% include "partials/messages_oob.html" %}
+        <div id="mock-strip" class="mock-strip" role="note">
+          <p><strong>MOCK data.</strong> Lab timings are not official and must be checked before publishing.</p>
+          <button type="button" id="mock-dismiss" class="mock-dismiss" aria-label="Dismiss mock-data notice">Dismiss</button>
+        </div>
         {% if breadcrumbs %}
         <nav class="breadcrumbs" aria-label="Breadcrumb">
           {% for crumb in breadcrumbs %}{% if not forloop.last %}<a href="{{ crumb.url }}">{{ crumb.label }}</a><span aria-hidden="true"> / </span>{% else %}<span aria-current="page">{{ crumb.label }}</span>{% endif %}{% endfor %}
@@ -212,6 +218,17 @@
         document.querySelectorAll('.nav-group-label').forEach(function (label) { label.hidden = !!query; });
         document.getElementById('nav-empty').hidden = found > 0;
       });
+      var mockStrip = document.getElementById('mock-strip');
+      var mockDismiss = document.getElementById('mock-dismiss');
+      if (mockStrip && mockDismiss) {
+        mockDismiss.addEventListener('click', function () {
+          try { sessionStorage.setItem('scheduler-mock-dismissed', '1'); } catch (e) {}
+          document.documentElement.classList.add('mock-dismissed');
+          /* The focused button is about to disappear: park focus on <main> so a
+             keyboard user is not dropped back to the top of the document. */
+          document.getElementById('main-content').focus();
+        });
+      }
       if (openBtn) openBtn.addEventListener('click', function () { setOpen(true); });
       if (overlay) overlay.addEventListener('click', function () { setOpen(false); });
 

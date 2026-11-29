@@ -694,3 +694,37 @@ body {
   background-image: radial-gradient(900px 420px at 12% -12%,
     color-mix(in srgb, var(--primary-500) 14%, transparent) 0%, transparent 72%);
 }
+
+/* --- One mock-data strip (Session 1, chunk 2) -----------------------------
+   The single place the app says the seed and lab windows are not official.
+   Dismissal is per tab (sessionStorage); the <html> class is set from <head>
+   so a dismissed strip never paints. It sits in flow at the top of <main>. */
+.mock-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--tint-warn-border);
+  border-radius: var(--radius-sm);
+  background: var(--tint-warn-bg);
+  color: var(--tint-warn-fg);
+  font-size: 0.8125rem;
+}
+.mock-strip p { margin: 0; }
+.mock-dismiss {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--tint-warn-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mock-dismiss:hover { background: var(--card-bg); }
+.mock-dismissed .mock-strip { display: none; }
+@media (pointer: coarse) {
+  .mock-dismiss { min-height: 44px; min-width: 44px; }
+}
