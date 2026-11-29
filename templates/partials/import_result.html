@@ -1,9 +1,9 @@
 {% if error %}
-<div class="card">
+<div class="card" id="import-result-{{ kind }}">
   <p class="text-sm" style="color: var(--danger)">⚠ {{ error }}</p>
 </div>
 {% else %}
-<div class="card">
+<div class="card" id="import-result-{{ kind }}">
   <div class="flex items-center justify-between mb-4">
     <h3 class="font-medium">{{ kind|title }} import preview</h3>
     <span class="badge {% if rejected %}badge-conflict{% else %}badge-ok{% endif %}">{{ ok }} ok, {{ rejected }} rejected</span>
@@ -21,7 +21,8 @@
   {% if teachers %}<p class="text-sm mb-4">{{ teachers|length }} distinct teachers: {{ teachers|join:", " }}</p>{% endif %}
   {% if ok %}
   {% if can_write %}
-  <form method="post" action="{% url 'ui:import_apply' kind %}">
+  <form method="post" action="{% url 'ui:import_apply' kind %}"
+        hx-post="{% url 'ui:import_apply' kind %}" hx-target="#import-result-{{ kind }}" hx-swap="outerHTML">
     {% csrf_token %}
     <input type="hidden" name="token" value="{{ token }}">
     <button class="btn btn-primary" type="submit">Confirm import →</button>

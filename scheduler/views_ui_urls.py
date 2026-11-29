@@ -39,6 +39,7 @@ urlpatterns = [
     path("settings/feeds/", views.settings_feeds, name="settings_feeds"),
     path("settings/webhooks/", views.settings_webhooks, name="settings_webhooks"),
     path("", views.dashboard, name="dashboard"),
+    path("palette-search/", views.palette_search, name="palette_search"),
     path("sections/", views.sections, name="sections"),
     path("sections/<int:pk>/delete/", views.section_delete, name="section_delete"),
     path("sections/<str:code>/", views.section_timeline, name="section_timeline"),

@@ -18,11 +18,7 @@
    ========================================================================== */
 
 :root {
-  /* Missing steps in the palette: .wg-drop already referenced --primary-400
-     and silently lost its hover border without it. */
-  --primary-300: #93b2fb;
-  --primary-400: #6f95f9;
-
+  /* Core hue steps live in base.css; this file adds layout + component tokens. */
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -867,3 +863,31 @@ tr:focus-within .row-delete,
 }
 .move-list-what { min-width: 0; overflow-wrap: anywhere; }
 .wg-move { flex: none; min-height: 44px; min-width: 44px; }
+
+/* --- Session 2: filter chips, phone bottom sheet, long-request spinner ------ */
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filter-chip {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.filter-chip.is-on { border-color: var(--primary-500); background: var(--primary-50); color: var(--primary-700); }
+@media (max-width: 1023px) {
+  .sidebar.is-open {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-height: min(78vh, 560px);
+    border-radius: 16px 16px 0 0;
+    transform: translateY(0);
+    box-shadow: var(--shadow-lg);
+  }
+}

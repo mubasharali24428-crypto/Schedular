@@ -1889,7 +1889,7 @@ def preview_diff(kind: str, ok_rows: list) -> dict | None:
     return {"new": new, "update": len(codes) - new}
 
 
-def apply_import(kind: str, raw: bytes, actor: str = "web") -> tuple[int, int]:
+def apply_import(kind: str, raw: bytes, actor: str = "web") -> tuple[int, int, int]:
     """Re-validate `raw` and write it via `call_command(..., --confirm)`.
 
     Returns `(written, rejected)`. A published version makes the command refuse,
@@ -1918,7 +1918,7 @@ def apply_import(kind: str, raw: bytes, actor: str = "web") -> tuple[int, int]:
             os.remove(path)
     audit("import_apply", kind, f"{len(ok)} rows",
           f"wrote {batch.written} {kind}, skipped {batch.rejected} rejected")
-    return batch.written, batch.rejected
+    return batch.written, batch.rejected, batch.pk
 
 
 def undo_import(batch_id: int, user=None) -> dict:

@@ -1,7 +1,7 @@
 {# Phase 3 (3.3) — the swappable draft-editor fragment. The whole #draft-grid-root #}
 {# is replaced after every move/weights/resolve POST so the grid, panel and #}
 {# messages never drift apart. Expects the _draft_grid_context dict. #}
-<div id="draft-grid-root" data-revision="{{ version.updated_at.isoformat }}">
+<div id="draft-grid-root" data-revision="{{ version.updated_at.isoformat }}"{% if focus_session_id %} data-focus-session="{{ focus_session_id }}" data-focus-part="{{ focus_part_index }}"{% endif %}>
   {% if error %}<div class="card mb-4"><p class="text-sm" style="color: var(--danger)">⚠ {{ error }}
     {% if explain_url %}<a class="btn btn-outline btn-sm" href="{{ explain_url }}"
        hx-get="{{ explain_url }}" hx-target="#explain-panel" hx-swap="innerHTML">Why? Show reasons &amp; free slots</a>{% endif %}
@@ -14,7 +14,8 @@
     <p class="text-sm mb-2" style="color: var(--text-muted)">Drops are checked with the solver's own placement rules (overlaps, capacity, room type, features, windows); an illegal drop is refused with the reason, and the room falls back to the first legal one when the current room can't take the slot. Every drop is audited.</p>
     {% if grid and grid.blocks %}
     <div class="weekgrid-scroll">
-    <div class="weekgrid" id="draft-weekgrid" style="--wg-rows: {{ grid.slots|length }}; --wg-days: {{ grid.days|length }};" data-move-url="{% url 'ui:draft_move' version.pk %}">
+    <div class="weekgrid" id="draft-weekgrid" role="grid" aria-label="Draft timetable grid" tabindex="0"
+         style="--wg-rows: {{ grid.slots|length }}; --wg-days: {{ grid.days|length }};" data-move-url="{% url 'ui:draft_move' version.pk %}">
       <div class="wg-corner"></div>
       {% for day in grid.days %}<div class="wg-dayhead">{{ day.name }}</div>{% endfor %}
       {% for slot in grid.slots %}
@@ -25,7 +26,7 @@
         {% endfor %}
       {% endfor %}
       {% for block in grid.blocks %}
-      <div class="wg-block wg-{{ block.kind }}{% if block.changed %} wg-changed{% endif %}" draggable="true"
+      <div class="wg-block wg-{{ block.kind }}{% if block.changed %} wg-changed{% endif %}" draggable="true" tabindex="-1"
            data-session-id="{{ block.session_id }}" data-part-index="{{ block.part_index|default_if_none:'' }}"
            data-room="{{ block.room_id }}"
            style="grid-column: {{ block.day|add:2 }}; grid-row: {{ block.row }} / span {{ block.span }}; --lane: {{ block.lane|default:0 }}; --lanes: {{ block.lanes|default:1 }};"

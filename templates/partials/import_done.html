@@ -1,0 +1,11 @@
+<div class="card" id="import-done">
+  <h3 class="font-medium mb-2">Import confirmed</h3>
+  <p class="text-sm mb-3">Wrote <strong>{{ written }}</strong> {{ kind }}{% if rejected %} ({{ rejected }} rows skipped){% endif %}.</p>
+  {% if can_write and batch_id %}
+  <form method="post" action="{% url 'ui:import_batch_undo' batch_id %}" class="inline">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-outline">Undo this import</button>
+  </form>
+  <span class="text-sm" style="color: var(--text-muted)">Rolls the batch back if nothing else depends on those rows.</span>
+  {% endif %}
+</div>

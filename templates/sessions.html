@@ -62,8 +62,50 @@
 
 <div class="card">
   <h3 class="font-medium mb-4">Session Grid</h3>
+  <div class="filter-chips" role="group" aria-label="Filter sessions" data-filter-target="#sessions-grid tbody tr">
+    <button type="button" class="filter-chip is-on" data-filter-dept data-value="">All departments</button>
+    <button type="button" class="filter-chip" data-filter-dept data-value="CSE">CSE</button>
+    <button type="button" class="filter-chip" data-filter-dept data-value="ECE">ECE</button>
+    <button type="button" class="filter-chip" data-filter-kind data-value="lab">Lab</button>
+    <button type="button" class="filter-chip" data-filter-kind data-value="theory">Theory</button>
+  </div>
   <div id="sessions-grid">
     {% include "partials/sessions_table.html" %}
   </div>
 </div>
+<script>
+(function () {
+  var dept = '', kind = '';
+  var bar = document.querySelector('.filter-chips[data-filter-target]');
+  if (!bar) return;
+  function rows() { return document.querySelectorAll(bar.getAttribute('data-filter-target') || 'tbody tr'); }
+  function apply() {
+    rows().forEach(function (row) {
+      var show = true;
+      if (dept && row.getAttribute('data-dept') !== dept) show = false;
+      if (kind && row.getAttribute('data-kind') !== kind) show = false;
+      row.hidden = !show;
+    });
+  }
+  bar.addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-filter-dept], [data-filter-kind]');
+    if (!btn) return;
+    var value = btn.getAttribute('data-value') || '';
+    if (btn.hasAttribute('data-filter-dept')) {
+      dept = btn.classList.contains('is-on') && dept === value ? '' : value;
+      bar.querySelectorAll('[data-filter-dept]').forEach(function (b) {
+        b.classList.toggle('is-on', dept && b.getAttribute('data-value') === dept);
+      });
+      if (!dept) bar.querySelector('[data-filter-dept][data-value=""]').classList.add('is-on');
+    }
+    if (btn.hasAttribute('data-filter-kind')) {
+      kind = btn.classList.contains('is-on') && kind === value ? '' : value;
+      bar.querySelectorAll('[data-filter-kind]').forEach(function (b) {
+        b.classList.toggle('is-on', kind && b.getAttribute('data-value') === kind);
+      });
+    }
+    apply();
+  });
+})();
+</script>
 {% endblock %}

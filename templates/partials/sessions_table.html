@@ -12,7 +12,7 @@
   </thead>
   <tbody>
     {% for s in sessions %}
-    <tr>
+    <tr data-dept="{{ s.dept|default:'' }}" data-kind="{{ s.required_room_type|default:'theory' }}">
       <td>{{ s.course }}</td>
       <td>{{ s.duration_min }}min</td>
       <td>{{ s.section_ids|join:", "|default:"—" }}</td>

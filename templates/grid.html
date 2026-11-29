@@ -10,8 +10,45 @@
 
 {% if grid and grid.blocks %}
 <div class="card">
+  <div class="filter-chips" role="group" aria-label="Filter week grid" data-grid-filter>
+    <button type="button" class="filter-chip is-on" data-grid-day data-value="">All days</button>
+    {% for day in grid.days %}<button type="button" class="filter-chip" data-grid-day data-value="{{ day.index }}">{{ day.name }}</button>{% endfor %}
+    <button type="button" class="filter-chip" data-grid-kind data-value="lab">Lab</button>
+    <button type="button" class="filter-chip" data-grid-kind data-value="theory">Theory</button>
+  </div>
   {% include "partials/weekgrid.html" with grid=grid %}
 </div>
+<script>
+(function () {
+  var day = '', kind = '';
+  var card = document.querySelector('[data-grid-filter]');
+  if (!card) return;
+  function apply() {
+    document.querySelectorAll('.weekgrid .wg-block').forEach(function (block) {
+      var show = true;
+      if (day !== '' && block.dataset.wgCol !== day) show = false;
+      if (kind && !block.classList.contains('wg-' + kind)) show = false;
+      block.style.opacity = show ? '' : '0.25';
+      block.style.pointerEvents = show ? '' : 'none';
+    });
+  }
+  card.addEventListener('click', function (event) {
+    var btn = event.target.closest('.filter-chip');
+    if (!btn) return;
+    if (btn.hasAttribute('data-grid-day')) {
+      day = btn.getAttribute('data-value') || '';
+      card.querySelectorAll('[data-grid-day]').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+    }
+    if (btn.hasAttribute('data-grid-kind')) {
+      kind = btn.classList.contains('is-on') && btn === event.target ? '' : (btn.getAttribute('data-value') || '');
+      card.querySelectorAll('[data-grid-kind]').forEach(function (b) {
+        b.classList.toggle('is-on', kind && b.getAttribute('data-value') === kind);
+      });
+    }
+    apply();
+  });
+})();
+</script>
 {% else %}
 <div class="card">
   <p class="text-gray-500 text-sm">Nothing published yet — publish a draft first, then the week grid appears here.</p>

@@ -63,9 +63,23 @@
     // The Move list sits under the grid but the explain panel sits above it: when
     // the panel loads, scroll it into view (delegated on <body>, which a fragment
     // swap never replaces).
+    function focusMovedBlock(root) {
+      if (!root || !root.dataset.focusSession) return;
+      var sel = '.wg-block[data-session-id="' + root.dataset.focusSession + '"]';
+      if (root.dataset.focusPart !== undefined && root.dataset.focusPart !== "") {
+        sel += '[data-part-index="' + root.dataset.focusPart + '"]';
+      }
+      var block = root.querySelector(sel) || root.querySelector(sel.split('[')[0]);
+      if (block) {
+        block.tabIndex = 0;
+        block.focus();
+        block.scrollIntoView({ block: 'nearest' });
+      }
+    }
     document.body.addEventListener("htmx:afterSwap", function (event) {
       var target = event.detail && event.detail.target;
       if (target && target.id === "explain-panel") target.scrollIntoView({ block: "nearest" });
+      if (target && target.id === "draft-grid-root") focusMovedBlock(target);
     });
     document.addEventListener("dragstart", function (event) {
       var block = event.target.closest(".wg-block");
@@ -107,9 +121,53 @@
           if (!holder.firstElementChild || holder.firstElementChild.id !== "draft-grid-root") {
             throw new Error("Your session changed. Reload the page before editing.");
           }
-          root.replaceWith(holder.firstElementChild);
+          var next = holder.firstElementChild;
+          root.replaceWith(next);
+          focusMovedBlock(next);
         }).catch(function (error) { window.alert(error.message); });
     });
+    (function () {
+      var grid = document.getElementById('draft-weekgrid');
+      if (!grid || grid.dataset.wgNav) return;
+      grid.dataset.wgNav = '1';
+      var all = function () { return Array.prototype.slice.call(grid.querySelectorAll('.wg-block')); };
+      all().forEach(function (b, i) { b.tabIndex = i === 0 ? 0 : -1; });
+      grid.addEventListener('keydown', function (event) {
+        if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(event.key) < 0) return;
+        var blocks = all();
+        if (!blocks.length) return;
+        var active = document.activeElement;
+        var index = active && active.classList && active.classList.contains('wg-block') ? blocks.indexOf(active) : -1;
+        if (index < 0) { event.preventDefault(); blocks[0].focus(); return; }
+        var col = +blocks[index].style.gridColumnStart || +blocks[index].parentElement && 0;
+        col = parseInt((blocks[index].style.gridColumn || '0').split(' ')[0], 10) - 2;
+        var row = parseInt((blocks[index].style.gridRow || '0').split(' ')[0], 10);
+        var pick = null;
+        if (event.key === 'ArrowDown') {
+          pick = blocks.find(function (b) {
+            var r = parseInt((b.style.gridRow || '0').split(' ')[0], 10);
+            var c = parseInt((b.style.gridColumn || '0').split(' ')[0], 10) - 2;
+            return c === col && r > row;
+          });
+        } else if (event.key === 'ArrowUp') {
+          var up = blocks.filter(function (b) {
+            var r = parseInt((b.style.gridRow || '0').split(' ')[0], 10);
+            var c = parseInt((b.style.gridColumn || '0').split(' ')[0], 10) - 2;
+            return c === col && r < row;
+          });
+          pick = up[up.length - 1];
+        } else if (event.key === 'Home') {
+          pick = blocks[0];
+        } else if (event.key === 'End') {
+          pick = blocks[blocks.length - 1];
+        }
+        if (pick) {
+          event.preventDefault();
+          blocks.forEach(function (b) { b.tabIndex = b === pick ? 0 : -1; });
+          pick.focus();
+        }
+      });
+    })();
   })();
 </script>
 {% endif %}

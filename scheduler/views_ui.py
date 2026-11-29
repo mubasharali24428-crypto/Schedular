@@ -1980,10 +1980,14 @@ def import_apply(request, kind):
     try:
         actor = request.user.username if getattr(request, "user", None) \
             and request.user.is_authenticated else "web"
-        written, rejected = services.apply_import(kind, raw, actor=actor)
+        written, rejected, batch_id = services.apply_import(kind, raw, actor=actor)
     except services.DomainError as exc:
         messages.error(request, f"Import refused: {exc.errors[0]}")
         return redirect("ui:import_page")
+    if request.headers.get("HX-Request"):
+        return render(request, "partials/import_done.html", {
+            "kind": kind, "written": written, "rejected": rejected,
+            "batch_id": batch_id, "can_write": True})
     messages.success(request, f"Imported {written} {kind} ({rejected} rows rejected).")
     return redirect("ui:rooms" if kind == "rooms" else "ui:sessions")
 
@@ -3768,7 +3772,8 @@ def _visible_version(request, pk: int) -> TimetableVersion:
     return version
 
 
-def _draft_grid_context(request, version, error=None, notice=None) -> dict:
+def _draft_grid_context(request, version, error=None, notice=None, *,
+                        focus_session_id=None, focus_part_index="") -> dict:
     from scheduler.assignments_api import resolve_weights
     courses = {s.code: s.course for s in Session.objects.all()}
     rooms_qs = list(Room.objects.all())
@@ -3789,6 +3794,8 @@ def _draft_grid_context(request, version, error=None, notice=None) -> dict:
         "profiles": services.SOLVER_PROFILES,
         "days": DAY_NAMES,
         "weight_explanations": services.WEIGHT_EXPLANATIONS,
+        "focus_session_id": focus_session_id or "",
+        "focus_part_index": focus_part_index or "",
     }
 
 
@@ -3859,7 +3866,11 @@ def draft_move(request, pk: int):
             error = None
         except services.DomainError as exc:
             error = "; ".join(exc.errors)
-    context = _draft_grid_context(request, version, error=error)
+    focus_sid, focus_part = "", ""
+    if chosen is not None and error is None:
+        focus_sid, focus_part = session_id, raw_part
+    context = _draft_grid_context(request, version, error=error,
+                                  focus_session_id=focus_sid, focus_part_index=focus_part)
     if error and row is not None:
         from urllib.parse import urlencode
         context["explain_url"] = (reverse("ui:draft_explain", args=[version.pk]) + "?"
@@ -4565,6 +4576,25 @@ def print_card(request):
     audit("export", "TimetableVersion", label or "none", f"print card: {title}")
     return render(request, "print_card.html", {"title": title, "sub": sub, "rows": rows,
                                                "provenance": provenance_line(provenance)})
+
+
+def palette_search(request):
+    """JSON lookup for ⌘K — rooms and people by typed prefix (read-only navigation)."""
+    from django.db.models import Q
+    from scheduler.models import Room, Session
+    from scheduler.models_version import AppUser
+
+    q = (request.GET.get("q") or "").strip()
+    if len(q) < 2:
+        return JsonResponse({"items": []})
+    items = []
+    for room in Room.objects.filter(Q(code__icontains=q) | Q(name__icontains=q)).order_by("code")[:6]:
+        items.append({"label": f"Room {room.code}", "href": reverse("ui:rooms")})
+    for person in AppUser.objects.filter(Q(name__icontains=q) | Q(user__username__icontains=q)).order_by("name")[:6]:
+        items.append({"label": f"Person {person.name}", "href": reverse("ui:teachers")})
+    for sess in Session.objects.filter(Q(course__icontains=q) | Q(code__icontains=q)).order_by("code")[:4]:
+        items.append({"label": f"Session {sess.course}", "href": reverse("ui:sessions")})
+    return JsonResponse({"items": items[:12]})
 
 
 def widget_feed(request, token: str):

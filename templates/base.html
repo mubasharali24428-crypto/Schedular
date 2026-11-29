@@ -14,16 +14,16 @@
   </script>
   <link rel="manifest" href="{% static 'pwa/manifest.webmanifest' %}">
   <meta name="theme-color" content="#312e81">
-  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=7">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=8">
   <link rel="stylesheet" href="{% static 'css/workspace.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=10">
+  <link rel="stylesheet" href="{% static 'css/ui-polish.css' %}?v=11">
   <script src="{% static 'vendor/htmx.min.js' %}?v=2.0.0" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="min-h-screen" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
-    <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span>Working…</div>
+    <div id="hx-spinner" class="hx-spinner" hidden role="status"><span class="hx-spinner-dot" aria-hidden="true"></span><span id="hx-spinner-text">Working…</span></div>
     <div class="hx-progress" aria-hidden="true"></div>
     <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
       <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">×</button>
@@ -288,11 +288,27 @@
       /* U2: global async feedback — one spinner for any HTMX flight. */
       (function () {
         var pending = 0, spinner = document.getElementById('hx-spinner');
+        var label = document.getElementById('hx-spinner-text');
+        var busySince = 0, tick = null;
+        function paintLabel() {
+          if (!label || !busySince) { if (label) label.textContent = 'Working…'; return; }
+          var secs = Math.floor((Date.now() - busySince) / 1000);
+          label.textContent = secs >= 10
+            ? ('Still working… ' + secs + 's — the page is not frozen')
+            : 'Working…';
+        }
         function paint() {
           var busy = pending > 0;
           if (spinner) spinner.hidden = !busy;
-          /* The 2px top bar reads as progress on long swaps; the pill stays for
-             the "what is happening" text. Both are pointer-events: none. */
+          if (busy && !busySince) {
+            busySince = Date.now();
+            tick = setInterval(paintLabel, 1000);
+          }
+          if (!busy) {
+            busySince = 0;
+            if (tick) { clearInterval(tick); tick = null; }
+            paintLabel();
+          }
           document.body.classList.toggle('hx-busy', busy);
         }
         document.body.addEventListener('htmx:configRequest', function () { pending += 1; paint(); });
@@ -307,11 +323,12 @@
       (function () {
         var dialog = document.getElementById('cmd-palette');
         if (!dialog) return;
+        var paletteSearchUrl = "{% url 'ui:palette_search' %}";
         var input = document.getElementById('cmd-input');
         var list = document.getElementById('cmd-results');
         var empty = document.getElementById('cmd-empty');
         var RECENT_KEY = 'scheduler-recent-pages', RECENT_MAX = 8;
-        var all = [], visible = [], active = 0, lastFocus = null;
+        var all = [], visible = [], active = 0, lastFocus = null, searchTimer = null;
 
         function readRecent() {
           try { var v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -401,6 +418,39 @@
           active = 0;
           empty.hidden = visible.length > 0;
           mark();
+          if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+          if (q.length < 2) {
+            all.filter(function (item) { return item.resource; }).forEach(function (item) {
+              item.el.remove();
+            });
+            all = all.filter(function (item) { return !item.resource; });
+          } else if (q.length >= 2) {
+            searchTimer = setTimeout(function () {
+              fetch(paletteSearchUrl + '?q=' + encodeURIComponent(q))
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                  all.filter(function (item) { return item.resource; }).forEach(function (item) { item.el.remove(); });
+                  all = all.filter(function (item) { return !item.resource; });
+                  (data.items || []).forEach(function (hit) {
+                    if (!hit.href || !hit.label) return;
+                    var item = { el: row(hit.label), label: hit.label.toLowerCase(), href: hit.href, text: hit.label, resource: true };
+                    item.el.dataset.href = hit.href;
+                    item.el.addEventListener('click', function () { activate(item); });
+                    list.appendChild(item.el);
+                    all.push(item);
+                  });
+                  visible = [];
+                  all.forEach(function (item) {
+                    list.appendChild(item.el);
+                    var hit = !q || item.label.indexOf(q) !== -1;
+                    item.el.hidden = !hit;
+                    if (hit) visible.push(item);
+                  });
+                  empty.hidden = visible.length > 0;
+                  mark();
+                });
+            }, 120);
+          }
         }
 
         function go(href, label) {

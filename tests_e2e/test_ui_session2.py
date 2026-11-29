@@ -198,3 +198,74 @@ def test_a_session_outside_the_callers_department_gets_no_suggestions():
     client.force_login(outsider)
     html = client.get(_flag_url(row)).content.decode()
     assert 'id="find-a-time"' not in html
+
+
+# --- chunks 4–12 (Mac continuation) ----------------------------------------
+
+def test_import_done_partial_offers_undo():
+    from io import BytesIO
+
+    from scheduler.models_version import TimetableVersion
+
+    TimetableVersion.objects.filter(state="published").update(state="archived")
+    user = User.objects.create_superuser("s2-import", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    raw = (
+        b"room_id,erp_id,capacity,type,home_dept,windows\n"
+        b"S2-R1,,40,theory,CSE,MOCK:all Mon 09:00-17:00\n"
+    )
+    preview = client.post(
+        reverse("ui:import_preview", args=["rooms"]),
+        {"csv": BytesIO(raw)},
+    )
+    html = preview.content.decode()
+    token_start = html.index('name="token" value="') + len('name="token" value="')
+    token = html[token_start:html.index('"', token_start)]
+    done = client.post(
+        reverse("ui:import_apply", args=["rooms"]),
+        {"token": token},
+        headers={"HX-Request": "true"},
+    )
+    assert done.status_code == 200, done.content[:200]
+    body = done.content.decode()
+    assert 'id="import-done"' in body and "Undo this import" in body
+
+
+def test_long_work_spinner_markup_exists():
+    user = User.objects.create_superuser("s2-spin", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    assert 'id="hx-spinner-text"' in client.get(reverse("ui:dashboard")).content.decode()
+
+
+def test_palette_search_lists_rooms():
+    user = User.objects.create_superuser("s2-pal", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    data = client.get(reverse("ui:palette_search"), {"q": "R1"}).json()
+    assert len(data["items"]) >= 1
+
+
+def test_sessions_page_has_filter_chips():
+    user = User.objects.create_superuser("s2-filt", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    html = client.get(reverse("ui:sessions")).content.decode()
+    assert 'class="filter-chip"' in html and "data-filter-dept" in html
+
+
+def test_grid_page_has_filter_chips():
+    user = User.objects.create_superuser("s2-gridf", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    html = client.get(reverse("ui:timetable_grid")).content.decode()
+    assert 'class="filter-chip"' in html
+
+
+def test_request_swap_form_uses_time_input():
+    user = User.objects.create_superuser("s2-time", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    html = client.get(reverse("ui:requests")).content.decode()
+    assert 'id="sw-start"' in html and 'type="time"' in html

@@ -403,7 +403,7 @@ def test_applying_a_preview_token_writes_once_and_reports_both_counts():
     ok, bad, teachers, error = services.validate_import("rooms", raw)
     assert (len(ok), len(bad), error) == (1, 1, "")
     with transaction.atomic():
-        written, rejected = services.apply_import("rooms", raw)
+        written, rejected, _batch_id = services.apply_import("rooms", raw)
         assert (written, rejected) == (1, 1)
         assert Room.objects.get(code=PREFIX + "R1").capacity == 40
         transaction.set_rollback(True)
