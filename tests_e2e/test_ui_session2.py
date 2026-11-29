@@ -107,3 +107,94 @@ def test_reschedule_unresolved_list_leads_with_the_sentence_not_the_code():
     assert "Room R1 closed on Monday" in html
     assert html.index("Room R1 closed on Monday") < html.index("no_alternative_room")
     assert 'class="reason-code"' in html
+
+
+# --- chunk 3: find a time beside a request ----------------------------------
+
+def _published_block():
+    from scheduler.models_version import TimetableVersion
+
+    version = TimetableVersion.objects.filter(state="published").order_by("-id").first()
+    if version is None or not version.assignments.exists():
+        pytest.skip("seed_mock published nothing")
+    return version, version.assignments.order_by("day", "start").first()
+
+
+def _admin_client():
+    user = User.objects.create_superuser("s2-fat", password=PASSWORD)
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+def _flag_url(row, **extra):
+    from urllib.parse import urlencode
+
+    from scheduler.models import Session
+
+    session = Session.objects.get(code=row.session_id)
+    query = {"session": row.session_id, "day": row.day, "start": row.start, "room": row.room_id,
+             "teacher": session.teacher, "duration": session.duration_min, **extra}
+    return reverse("ui:request_new") + "?" + urlencode(query)
+
+
+def test_flag_form_suggests_nearest_legal_slots_and_the_teachers_week():
+    from scheduler.models_audit import AuditLog
+
+    _version, row = _published_block()
+    client = _admin_client()
+    audits = AuditLog.objects.count()
+    html = client.get(_flag_url(row)).content.decode()
+    assert 'id="find-a-time"' in html and "Nearest legal slots" in html
+    assert "Flagging" in html and "Asking to move" not in html
+    assert 'aria-label="Suggested times"' in html
+    assert html.count(reverse("ui:request_new") + "?") >= 1      # each slot is a GET prefill
+    assert "wg-block" in html                                   # the teacher's week snippet
+    # Free-text fields stay: suggestions sit beside the form, they do not replace it.
+    assert 'name="comment"' in html and 'name="reason"' in html
+    assert AuditLog.objects.count() == audits                   # read-only
+
+
+def test_suggestions_are_legal_for_the_solver_and_never_the_current_slot():
+    from scheduler.views_ui import _find_a_time
+
+    _version, row = _published_block()
+    user = User.objects.create_superuser("s2-fat2", password=PASSWORD)
+    form = {"session": row.session_id, "day": str(row.day), "start": row.start, "room": row.room_id}
+    data = _find_a_time(user, form)
+    assert data is not None and data["slots"]
+    for slot in data["slots"]:
+        assert (slot["day"], slot["start"]) != (row.day, row.start)
+        assert "cur_day=" in slot["href"] and f"session={row.session_id}" in slot["href"]
+    days = [abs(slot["day"] - row.day) for slot in data["slots"]]
+    assert days == sorted(days)                                 # nearest first
+
+
+def test_picking_a_slot_fills_the_request_and_keeps_the_anchor():
+    _version, row = _published_block()
+    client = _admin_client()
+    first = client.get(_flag_url(row)).content.decode()
+    import re
+
+    href = re.search(r'href="(/requests/new/\?[^"]+)"', first.split('id="find-a-time"')[1]).group(1)
+    html = client.get(href.replace("&amp;", "&")).content.decode()
+    assert 'aria-current="true"' in html                          # the chosen chip shows as chosen
+    assert "is now" in html                                     # still anchored on the live block
+    assert "Asking to move" in html
+
+
+def test_no_session_means_no_suggestions_and_the_form_still_works():
+    client = _admin_client()
+    html = client.get(reverse("ui:request_new")).content.decode()
+    assert 'id="find-a-time"' not in html and 'name="comment"' in html
+
+
+def test_a_session_outside_the_callers_department_gets_no_suggestions():
+    _version, row = _published_block()
+    outsider = User.objects.create_user("s2-outsider", password=PASSWORD)
+    outsider.groups.add(Group.objects.get_or_create(name="hod")[0])
+    AppUser.objects.create(user=outsider, name="s2-outsider", role="hod", department="NOWHERE")
+    client = Client()
+    client.force_login(outsider)
+    html = client.get(_flag_url(row)).content.decode()
+    assert 'id="find-a-time"' not in html

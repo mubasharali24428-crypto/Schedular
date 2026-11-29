@@ -12,7 +12,7 @@
 
 <div class="card mb-4">
   <p class="text-sm mb-4" style="color: var(--text-muted)">
-    Flagging <strong>{{ form.session|default:"—" }}</strong> · <strong>{{ day_name|default:form.day }}</strong>
+    {% if find_a_time.asking %}Asking to move{% else %}Flagging{% endif %} <strong>{{ form.session|default:"—" }}</strong>{% if find_a_time.asking %} to{% else %} ·{% endif %} <strong>{{ day_name|default:form.day }}</strong>
     {{ form.start|default:"—" }} @ {{ form.room|default:"—" }}. This files a request —
     the placement stays untouched until an admin decides.
   </p>
@@ -43,4 +43,29 @@
     <a class="btn btn-outline" href="{% url 'ui:requests' %}">Cancel</a>
   </form>
 </div>
+
+{% if find_a_time %}
+<section class="card mb-4" id="find-a-time" aria-labelledby="find-a-time-heading">
+  <h2 class="font-medium mb-2" id="find-a-time-heading">Find a time</h2>
+  <p class="text-sm mb-2" style="color: var(--text-muted)">
+    {{ find_a_time.course|default:form.session }} is now {{ find_a_time.current.day_name }}
+    {{ find_a_time.current.start }}–{{ find_a_time.current.end }} @ {{ find_a_time.current.room }}
+    in {{ find_a_time.label }}.
+  </p>
+  {% if find_a_time.slots %}
+  <p class="text-sm mb-2">Nearest legal slots ({{ find_a_time.total }} free overall, showing {{ find_a_time.slots|length }}). Picking one only fills in this request; nothing moves until an admin decides.</p>
+  <ul class="flex flex-wrap gap-2 mb-4" style="list-style: none; padding: 0" aria-label="Suggested times">
+    {% for slot in find_a_time.slots %}
+    <li><a class="btn btn-outline btn-sm{% if slot.chosen %} btn-primary{% endif %}" href="{{ slot.href }}"{% if slot.chosen %} aria-current="true"{% endif %}>{{ slot.day_name }} · {{ slot.start }} @ {{ slot.room }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-sm mb-4" style="color: var(--danger)">No legal slot anywhere in the week for this class. Say what you need in the comment.</p>
+  {% endif %}
+  {% if find_a_time.grid %}
+  <h3 class="text-sm font-medium mb-2">{{ find_a_time.teacher }}'s week</h3>
+  {% include "partials/weekgrid.html" with grid=find_a_time.grid %}
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

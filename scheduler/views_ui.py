@@ -24,6 +24,7 @@ import csv
 import io
 import os
 import secrets
+from urllib.parse import urlencode
 import uuid
 
 from django import forms
@@ -2309,11 +2310,113 @@ def _day_name(value) -> str:
     return services.day_name(value)
 
 
+_FIND_A_TIME_CAP = 6
+
+
+def _find_a_time(user, form: dict) -> dict | None:
+    """Read-only "find a time" beside a flag: the teacher's published week and the
+    nearest slots the solver's own `can_place` accepts for this class.
+
+    Same sweep as the draft explainer (services.explain_block), but against the
+    published snapshot, because a request is filed against what is live. Nothing
+    is written, nothing is audited. None when there is nothing to anchor on (no
+    session, a session the caller cannot see, or nothing published).
+    """
+    code = (form.get("session") or "").strip()
+    if not code:
+        return None
+    session_row = services.visible_sessions(user).filter(code=code).first()
+    if session_row is None:
+        return None
+    scope = _department_scope(user)
+    try:
+        version = published_version(None, scope or None)
+    except RescheduleError:
+        version = None
+    if version is None:
+        return None
+    rows = list(version.assignments.all())
+    mine = [row for row in rows if row.session_id == code]
+    if not mine:
+        return None
+    try:
+        want_day = int(form.get("cur_day") or form.get("day"))
+    except (TypeError, ValueError):
+        want_day = None
+    want_start = (form.get("cur_start") or form.get("start") or "").strip()
+    target = next((row for row in mine if row.day == want_day and row.start == want_start), mine[0])
+
+    from solver.solver import _State
+    from solver.types import normalize_request
+
+    payload = normalize_request(solver_request_from_db())
+    sessions = {item["id"]: item for item in payload["sessions"]}
+    if code not in sessions:
+        return None
+    state = _State(payload)
+    sibling_days = set()
+    for row in rows:
+        if row.pk == target.pk:
+            continue
+        if row.session_id == code:
+            sibling_days.add(row.day)
+        other = sessions.get(row.session_id)
+        if other is not None:
+            other = {**other, "teacher_id": row.substitute_teacher or other.get("teacher_id")}
+            state.add(other, row.day, services.minutes(row.start), services.minutes(row.end), row.room_id)
+    candidate = {**sessions[code], "teacher_id": target.substitute_teacher or sessions[code].get("teacher_id")}
+    duration = services.minutes(target.end) - services.minutes(target.start)
+    base_start = services.minutes(target.start)
+    room_codes = list(Room.objects.order_by("code").values_list("code", flat=True))
+    slots = []
+    for day in range(7):
+        if target.part_index is not None and day in sibling_days:
+            continue                      # split parts stay on distinct days
+        for start in range(8 * 60, 18 * 60 - duration + 1, 30):
+            if day == target.day and start == base_start:
+                continue                  # where it already is is not a suggestion
+            for room in room_codes:
+                if state.can_place(candidate, day, start, start + duration, room) is None:
+                    slots.append({"day": day, "day_name": DAY_NAMES[day],
+                                  "start": f"{start // 60:02d}:{start % 60:02d}", "room": room})
+    slots.sort(key=lambda alt: (abs(alt["day"] - target.day),
+                                abs(services.minutes(alt["start"]) - base_start), alt["room"]))
+    total = len(slots)
+    slots = slots[:_FIND_A_TIME_CAP]
+
+    teacher = session_row.teacher or ""
+    visible = {item.code: item for item in services.visible_sessions(user)}
+    week_rows = [{"session_id": row.session_id, "day": row.day, "start": row.start, "end": row.end,
+                  "room_id": row.room_id, "substitute_teacher": row.substitute_teacher}
+                 for row in rows
+                 if row.session_id in visible and teacher and (visible[row.session_id].teacher or "") == teacher]
+    grid = None
+    if week_rows:
+        rooms = list(Room.objects.all())
+        grid = build_weekgrid(week_rows, {c: item.course for c, item in visible.items()},
+                              {r.code: r.type for r in rooms}, room_names={r.code: r.name for r in rooms})
+    base = {key: form.get(key, "") for key in ("session", "teacher", "duration", "reason", "comment")}
+    base.update(cur_day=target.day, cur_start=target.start, cur_room=target.room_id)
+    for slot in slots:
+        query = {**base, "day": slot["day"], "start": slot["start"], "room": slot["room"]}
+        slot["href"] = reverse("ui:request_new") + "?" + urlencode(query)
+        slot["chosen"] = (str(form.get("day")) == str(slot["day"]) and form.get("start") == slot["start"]
+                          and form.get("room") == slot["room"])
+    asking = (str(form.get("day")), form.get("start"), form.get("room")) != (
+        str(target.day), target.start, target.room_id)
+    return {"teacher": teacher, "course": session_row.course, "label": f"{version.semester}/{version.department}",
+            "asking": asking,
+            "current": {"day_name": DAY_NAMES[target.day] if 0 <= target.day <= 6 else target.day,
+                        "start": target.start, "end": target.end, "room": target.room_id},
+            "slots": slots, "total": total, "grid": grid}
+
+
 def _flag_context(request, form) -> dict:
     data = {key: form.get(key, "") for key in
             ("session", "day", "start", "room", "teacher", "duration", "reason", "comment")}
     return {"form": data, "day_name": _day_name(data["day"]), "reasons": FLAG_REASONS,
-            "can_write": _can_write(request)}
+            "can_write": _can_write(request),
+            "find_a_time": _find_a_time(getattr(request, "user", None), form)}
 
 
 def request_new(request):
