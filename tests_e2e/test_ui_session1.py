@@ -108,3 +108,73 @@ def test_unpublished_dashboard_keeps_a_short_welcome_with_one_next_action(teache
     assert "Nothing is published yet." in html
     for kpi in ("kpi-sections", "kpi-rooms", "kpi-sessions", "kpi-windows", "kpi-requests"):
         assert f'id="{kpi}"' in html
+
+
+# --- chunk 4: one palette, groups that collapse -------------------------------
+
+def _sidebar(html):
+    return html[html.index('<nav class="sidebar-nav"'):html.index("</nav>", html.index('<nav class="sidebar-nav"'))]
+
+
+def _groups(html):
+    import re
+
+    return re.findall(
+        r'<details class="nav-group"([^>]*)>\s*<summary class="nav-group-label">([^<]+)</summary>(.*?)</details>',
+        _sidebar(html), re.S)
+
+
+def test_palette_is_the_only_page_search(admin):
+    html = admin.get("/").content.decode()
+    assert 'id="cmd-palette"' in html
+    assert 'id="nav-search"' not in html and "Find a page" not in html and "nav-empty" not in html
+    opener = html[html.index('class="nav-link js-cmd-open'):]
+    opener = opener[:opener.index("</button>")]
+    assert "Jump to a page" in opener and "⌘K" in opener
+    assert 'aria-haspopup="dialog"' in opener and 'aria-controls="cmd-palette"' in opener
+
+
+def test_admin_nav_has_five_groups_and_only_the_current_one_is_open(admin):
+    groups = _groups(admin.get(reverse("ui:rooms")).content.decode())
+    assert [g[1] for g in groups] == ["Overview", "Resources", "Timetable", "Operations", "Settings"]
+    opened = [g[1] for g in groups if " open" in g[0]]
+    assert opened == ["Resources"]
+
+
+def test_timetable_group_leads_with_my_timetable_week_grid_requests(admin):
+    body = {g[1]: g[2] for g in _groups(admin.get("/").content.decode())}["Timetable"]
+    order = [body.index(label) for label in ("My timetable", "Week grid", "Requests", "Reschedule")]
+    assert order == sorted(order)
+    for label in ("Skills", "Availability", "Compare"):
+        assert body.index("Reschedule") < body.index(label)
+
+
+def test_group_membership_follows_the_role(admin, hod, teacher):
+    admin_groups = {g[1]: g[2] for g in _groups(admin.get("/").content.decode())}
+    assert "Audit log" in admin_groups["Operations"] and "Export" in admin_groups["Operations"]
+
+    hod_html = hod.get("/").content.decode()
+    assert "Audit log" not in hod_html and "Solver comparison" not in hod_html and "Error log" not in hod_html
+    assert "Operations" in [g[1] for g in _groups(hod_html)]
+
+    teacher_html = teacher.get("/").content.decode()
+    teacher_groups = {g[1]: g[2] for g in _groups(teacher_html)}
+    assert "Operations" not in teacher_groups
+    assert "Export" in teacher_groups["Timetable"]          # still reachable, never dropped
+    for admin_only in ("Audit log", "Reschedule", "Publish", "Import", "AI keys", "People"):
+        assert admin_only not in _sidebar(teacher_html), admin_only
+
+
+def test_links_in_closed_groups_stay_in_the_dom_for_the_palette(admin):
+    html = admin.get("/").content.decode()       # dashboard: every group but Overview is closed
+    sidebar = _sidebar(html)
+    for href in (reverse("ui:rooms"), reverse("ui:publish_page"), reverse("ui:audit_page")):
+        assert f'href="{href}"' in sidebar
+    assert ".sidebar-nav a.nav-link" in html     # the palette still scrapes the rendered nav
+
+
+def test_palette_script_remembers_recents_and_can_switch_theme(admin):
+    html = admin.get("/").content.decode()
+    for needle in ("scheduler-recent-pages", "scheduler-nav-groups", "Switch theme", "function toggleTheme"):
+        assert needle in html, needle
+    assert "getElementById('nav-search')" not in html
