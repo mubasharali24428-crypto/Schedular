@@ -810,3 +810,26 @@ body {
 /* --- Phone bar of five (Session 1, chunk 5) --------------------------------
    "More" is a <button>, so give it the same look as the four links beside it. */
 button.bottom-link { background: none; border: 0; font: inherit; font-size: 0.625rem; cursor: pointer; }
+
+/* --- Quiet delete (Session 1, chunk 6) --------------------------------------
+   A red "Delete" on every row shouts. It rests muted and turns danger-coloured
+   only when the person is on that row (pointer or keyboard). The button is
+   always rendered, focusable and visible — nothing here hides it — and every
+   one still asks via hx-confirm before anything is deleted. The hover colour is
+   the danger *text* token: plain --danger on white is under 4.5:1 for 14px text. */
+.row-delete {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+tr:hover .row-delete,
+tr:focus-within .row-delete,
+.row-delete:focus-visible {
+  color: var(--tint-danger-fg);
+  text-decoration: underline;
+}

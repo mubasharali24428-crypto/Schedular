@@ -20,7 +20,7 @@
       <td>{{ s.published_blocks|default:"0" }}</td>
       <td>
         {% if can_write and s.id %}
-        <button class="text-red-600 text-sm hover:underline" hx-delete="{% url 'ui:section_delete' s.id %}" hx-target="#sections-grid" hx-swap="innerHTML" hx-confirm="Delete section {{ s.name }}? This cannot be undone.">Delete</button>
+        <button class="row-delete text-sm" hx-delete="{% url 'ui:section_delete' s.id %}" hx-target="#sections-grid" hx-swap="innerHTML" hx-confirm="Delete section {{ s.name }}? This cannot be undone.">Delete</button>
         {% endif %}
       </td>
     </tr>

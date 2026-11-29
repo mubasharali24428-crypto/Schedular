@@ -215,3 +215,48 @@ def test_more_is_a_button_that_opens_the_existing_drawer_and_grid_survives_anony
     assert "document.querySelectorAll('.js-sidebar-open')" in anon and "setOpen(true)" in anon
     # The sidebar keeps the destinations the bar dropped.
     assert 'href="/sessions/"' in anon[:anon.index('<nav class="mobile-bottom-nav"')]
+
+
+# --- chunk 6: quiet delete ---------------------------------------------------
+
+DELETE_PAGES = (
+    ("ui:sessions", "Delete session"),
+    ("ui:sections", "Delete section"),
+    ("ui:rooms", "Delete room"),
+    ("ui:windows", "Remove this window"),
+)
+
+
+@pytest.mark.parametrize("url_name,phrase", DELETE_PAGES)
+def test_row_delete_buttons_stay_confirmed_and_get_the_quiet_class(admin, url_name, phrase):
+    import re
+
+    html = admin.get(reverse(url_name)).content.decode()
+    buttons = [b for b in re.findall(r"<button[^>]*>", html, re.S) if "row-delete" in b]
+    assert buttons, f"{url_name}: no .row-delete button"
+    for button in buttons:
+        assert "hx-confirm=" in button and phrase in button
+        assert re.search(r"hx-(delete|post)=", button) and "hx-target=" in button and "hx-swap=" in button
+        assert "hidden" not in button and "display" not in button
+
+
+@pytest.mark.parametrize("url_name,phrase", DELETE_PAGES)
+def test_teachers_still_get_no_delete_buttons(teacher, url_name, phrase):
+    response = teacher.get(reverse(url_name))
+    if response.status_code != 200:
+        pytest.skip(f"{url_name} is not served to teachers ({response.status_code})")
+    assert "row-delete" not in response.content.decode()
+
+
+def test_quiet_delete_css_is_muted_by_default_and_never_hides_the_button():
+    from pathlib import Path
+
+    css = (Path("static") / "css" / "ui-polish.css").read_text()
+    rule = css[css.index(".row-delete {"):]
+    rest = rule[:rule.index("}")]
+    assert "color: var(--text-muted)" in rest and "text-decoration: none" in rest
+    for hidden in ("display: none", "visibility: hidden", "width: 0", "height: 0", "opacity: 0"):
+        assert hidden not in rest
+    hover = css[css.index("tr:hover .row-delete"):]
+    hover = hover[:hover.index("}")]
+    assert "tr:focus-within .row-delete" in hover and "underline" in hover
