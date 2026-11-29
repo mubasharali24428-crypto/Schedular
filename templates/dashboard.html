@@ -4,15 +4,56 @@
 {% block title %}Dashboard — Scheduler{% endblock %}
 
 {% block content %}
-<section class="dashboard-welcome{% if publication %} dashboard-welcome--compact{% endif %}">
-  <div class="eyebrow">YOUR WEEK, IN ORDER</div>
-  <h1>A little clarity.<br>A better timetable.</h1>
-  <p>Bring rooms, people, and plans together in one workspace.</p>
+{% if publication %}
+<header class="dashboard-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="dashboard-head-label">{{ publication.label }}</p>
+  </div>
   <div class="welcome-actions">
     {% if can_write %}<a class="btn btn-primary" href="{% url 'ui:assistant' %}">✳ Ask the assistant</a>{% endif %}
     <a class="btn" href="{% url 'ui:timetable_grid' %}">View week grid ↗</a>
   </div>
+</header>
+{% else %}
+<section class="dashboard-welcome dashboard-welcome--compact">
+  <h1>Dashboard</h1>
+  <p>Nothing is published yet.</p>
+  <div class="welcome-actions">
+    {% if can_write %}<a class="btn btn-primary" href="{% url 'ui:publish_page' %}">Review drafts →</a>{% else %}<a class="btn btn-primary" href="{% url 'ui:my_timetable' %}">Open my timetable →</a>{% endif %}
+  </div>
 </section>
+{% endif %}
+<section class="overview-section" aria-label="Workspace overview">
+<div class="grid grid-cols-5 gap-4 mb-6 overview-stats">
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sections" %}</span>
+    <div class="stat-label">Sections</div>
+    <div class="stat-value tabular-nums" id="kpi-sections">{{ kpi.sections }}</div>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="rooms" %}</span>
+    <div class="stat-label">Rooms</div>
+    <div class="stat-value tabular-nums" id="kpi-rooms">{{ kpi.rooms }}</div>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sessions" %}</span>
+    <div class="stat-label">Sessions</div>
+    <div class="stat-value tabular-nums" id="kpi-sessions">{{ kpi.sessions }}</div>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="windows" %}</span>
+    <div class="stat-label">Room windows</div>
+    <div class="stat-value tabular-nums" id="kpi-windows">{{ kpi.windows }}</div>
+  </div>
+  <a class="card stat-card stat-card--link{% if kpi.requests > 0 %} stat-card--attention{% endif %}" href="{% url 'ui:requests' %}">
+    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="requests" %}</span>
+    <div class="stat-label">Pending requests{% if kpi.requests > 0 %} · review →{% endif %}</div>
+    <div class="stat-value tabular-nums" id="kpi-requests">{{ kpi.requests }}</div>
+  </a>
+</div>
+</section>
+
 <div class="grid dashboard-panels">
   <section class="card" aria-labelledby="today-heading">
     <div class="panel-head">
@@ -58,35 +99,6 @@
     </ul>
     {% endif %}
   </section>
-</div>
-
-<div class="workspace-heading"><div><span class="eyebrow">AT A GLANCE</span><h2>Workspace overview</h2></div><a href="{% url 'ui:requests' %}" class="link-btn">Review requests →</a></div>
-<div class="grid grid-cols-5 gap-4 mb-6 overview-stats">
-  <div class="card stat-card">
-    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sections" %}</span>
-    <div class="stat-label">Sections</div>
-    <div class="stat-value tabular-nums" id="kpi-sections">{{ kpi.sections }}</div>
-  </div>
-  <div class="card stat-card">
-    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="rooms" %}</span>
-    <div class="stat-label">Rooms</div>
-    <div class="stat-value tabular-nums" id="kpi-rooms">{{ kpi.rooms }}</div>
-  </div>
-  <div class="card stat-card">
-    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="sessions" %}</span>
-    <div class="stat-label">Sessions</div>
-    <div class="stat-value tabular-nums" id="kpi-sessions">{{ kpi.sessions }}</div>
-  </div>
-  <div class="card stat-card">
-    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="windows" %}</span>
-    <div class="stat-label">Room windows</div>
-    <div class="stat-value tabular-nums" id="kpi-windows">{{ kpi.windows }}</div>
-  </div>
-  <div class="card stat-card">
-    <span class="stat-ico" aria-hidden="true">{% include "partials/icon.html" with name="requests" %}</span>
-    <div class="stat-label">Pending requests</div>
-    <div class="stat-value tabular-nums" id="kpi-requests">{{ kpi.requests }}</div>
-  </div>
 </div>
 
 {% if grid and grid.blocks %}

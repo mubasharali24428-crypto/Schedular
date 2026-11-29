@@ -71,3 +71,40 @@ def test_mock_dismissal_is_per_session_not_persistent(admin):
     assert "sessionStorage.setItem('scheduler-mock-dismissed'" in html
     assert "sessionStorage.getItem('scheduler-mock-dismissed')" in html
     assert "localStorage.setItem('scheduler-mock-dismissed'" not in html
+
+
+# --- chunk 3: dashboard leads with the numbers --------------------------------
+
+def test_published_dashboard_puts_the_five_counts_before_the_week(admin):
+    response = admin.get("/")
+    html = response.content.decode()
+    assert "A little clarity" not in html
+    assert "Upcoming Sessions" not in html
+    for needle in ("Week at a glance", "wg-block", "Room use", "heat-fill", 'id="sessions-list"'):
+        assert needle in html, needle
+    # Counts first: before the Today card and before the week grid.
+    assert html.index('id="kpi-requests"') < html.index("Week at a glance")
+    assert html.index('id="kpi-sections"') < html.index('id="today-heading"')
+    assert reverse("ui:requests") in html
+    # The pending-requests card is the link, and the number keeps its id.
+    card = html[:html.index('id="kpi-requests"')]
+    card = card[card.rindex("<a "):]
+    assert f'href="{reverse("ui:requests")}"' in card
+
+
+def test_pending_requests_turn_loud_only_when_someone_is_waiting(admin):
+    response = admin.get("/")
+    html = response.content.decode()
+    waiting = response.context["kpi"]["requests"]
+    assert (waiting > 0) == ("stat-card--attention" in html)
+
+
+def test_unpublished_dashboard_keeps_a_short_welcome_with_one_next_action(teacher):
+    from scheduler.models_version import TimetableVersion
+
+    TimetableVersion.objects.filter(state="published").update(state="archived")
+    html = teacher.get("/").content.decode()
+    assert "A little clarity" not in html
+    assert "Nothing is published yet." in html
+    for kpi in ("kpi-sections", "kpi-rooms", "kpi-sessions", "kpi-windows", "kpi-requests"):
+        assert f'id="{kpi}"' in html
