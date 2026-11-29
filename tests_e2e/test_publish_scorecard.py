@@ -127,6 +127,24 @@ def test_honor_without_avoid_rows_is_not_scored():
     assert card["score"] == 53
 
 
+def test_other_departments_sessions_are_not_counted_missing():
+    """A department draft is measured against its own sessions only: another
+    department's unplaced session is neither a warning nor a coverage gap."""
+    version = _draft([
+        (PREFIX + "S1", "Prof One", 1, "09:00", PREFIX + "HALL"),
+        (PREFIX + "S2", "Prof Two", 1, "10:00", PREFIX + "SNUG"),
+        (PREFIX + "S3", "Prof Three", 1, "11:00", PREFIX + "HALL"),
+    ])
+    Section.objects.create(code=PREFIX + "OTHER-A", semester=PREFIX + "SEM",
+                           department=PREFIX + "OTHER")
+    Session.objects.create(code=PREFIX + "OTHER-S1", course="Elsewhere", duration_min=60,
+                           combined_strength=20, section_ids=[PREFIX + "OTHER-A"],
+                           teacher="Prof Away", dept=PREFIX + "OTHER")
+    card = services.publish_scorecard(version)
+    assert card["coverage"] == {"placed": 3, "total": 3}
+    assert not any("not placed" in warning for warning in card["warnings"])
+
+
 # --- the HTTP face ------------------------------------------------------------
 
 def test_view_renders_score_and_is_scoped_and_audited_once():

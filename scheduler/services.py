@@ -238,6 +238,23 @@ def known_department_codes() -> set:
             if code and code != "—"}
 
 
+def department_session_codes(department: str) -> set:
+    """Session codes a department's draft is expected to place.
+
+    Same ownership rule as the solver's department scope (`solver.scope.
+    for_department`): a session belongs to a department when any of its
+    sections does. A department that owns no sessions (legacy whole-institution
+    drafts, MOCK rows without sections) falls back to the whole registry, which
+    is what coverage meant before it was scoped.
+    """
+    every = dict(Session.objects.values_list("code", "section_ids"))
+    owned_sections = set(Section.objects.filter(department=department)
+                         .values_list("code", flat=True))
+    owned = {code for code, sections in every.items()
+             if owned_sections & set(sections or [])}
+    return owned or set(every)
+
+
 def session_department(user, requested: str | None = None) -> tuple[str | None, list[str]]:
     """The `dept` to stamp on a session this caller creates, plus any error.
 
@@ -776,7 +793,7 @@ def validate_draft(version: TimetableVersion, *, cross_rows: list | None = None)
             hard.append(f"assignment references unknown room {row.room_id!r}")
 
     placed = {row.session_id for row in rows}
-    missing = sorted(set(known_sessions) - placed)
+    missing = sorted(department_session_codes(version.department) - placed)
     if missing:
         # WARNING, not hard: a draft's rows may legitimately cover a subset —
         # department-scoped solves (P30), a disruption repair that could not
@@ -3792,7 +3809,8 @@ def publish_scorecard(version: TimetableVersion) -> dict:
 
     Score = 100 * (0.4*coverage + 0.3*warning_free + 0.3*honor), renormalized
     over the components that have data: coverage is placed schedulable
-    sessions over the whole registry; warning_free = max(0, 1 - 0.2 per
+    sessions over the ones the version's department owns
+    (`department_session_codes`); warning_free = max(0, 1 - 0.2 per
     warning); honor = mean honor_rate over teachers who have avoid windows AND
     blocks in this version (excluded entirely when no teacher does — never a
     fake 100%). Any hard violation blocks: score 0, exactly matching
@@ -3802,7 +3820,7 @@ def publish_scorecard(version: TimetableVersion) -> dict:
     checks = validate_draft(version)
     hard, warnings = checks["hard"], checks["warnings"]
     blocked = bool(hard)
-    session_codes = set(Session.objects.values_list("code", flat=True))
+    session_codes = department_session_codes(version.department)
     placed_ids = set(version.assignments.values_list("session_id", flat=True))
     placed_count = len(placed_ids & session_codes)
     coverage_ratio = (placed_count / len(session_codes)) if session_codes else 0.0

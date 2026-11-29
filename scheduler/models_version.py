@@ -28,13 +28,15 @@ class TimetableVersion(models.Model):
     semester = models.CharField(max_length=16)
     department = models.CharField(max_length=32)
     state = models.CharField(max_length=10, choices=VERSION_STATES, default="draft")
-    # 5.6: per-version solver choice. Default "heuristic" = the historical
-    # engine; "cpsat" is the explicit per-version opt-in (the p11_cpsat flag /
-    # SCHED_SOLVER_ENGINE env stay as the global default). Recorded on every
-    # SolveRun at solve time.
-    engine = models.CharField(max_length=16,
-                              choices=(("heuristic", "heuristic"), ("cpsat", "cpsat")),
-                              default="heuristic")
+    # 5.6: per-version solver choice. "" = no choice: the SCHED_SOLVER_ENGINE
+    # env (default "heuristic") decides at solve time. "heuristic"/"cpsat" are
+    # explicit per-version picks that win over the env. Recorded on every
+    # SolveRun at solve time. (A "heuristic" default here used to shadow the
+    # env for every new version.)
+    engine = models.CharField(max_length=16, blank=True,
+                              choices=(("", "server default"), ("heuristic", "heuristic"),
+                                       ("cpsat", "cpsat")),
+                              default="")
     weights = models.JSONField(null=True, blank=True, default=None,
                                help_text="Optional soft-weight profile, e.g. {\"home_strength\": 1.0}; null = pinned default.")
     created_at = models.DateTimeField(auto_now_add=True)

@@ -261,6 +261,23 @@ def test_per_version_engine_choice_recorded():
     assert SolveRun.objects.filter(version=draft, engine="cpsat").exists()
 
 
+def test_new_version_without_engine_follows_the_env_default(monkeypatch):
+    """A version created without an engine must not shadow SCHED_SOLVER_ENGINE."""
+    monkeypatch.setenv("SCHED_SOLVER_ENGINE", "cpsat")
+    Room.objects.get_or_create(code=PREFIX + "HALL", defaults={
+        "capacity": 100, "type": "theory", "home_dept": DEPT})
+    from scheduler.models_section import Section
+    Section.objects.get_or_create(code=PREFIX + "A", semester=PREFIX + "SEM",
+                                  defaults={"department": DEPT})
+    Session.objects.get_or_create(code=PREFIX + "S1", defaults={
+        "course": "P5 Algebra", "duration_min": 60, "combined_strength": 20,
+        "section_ids": [PREFIX + "A"], "teacher": "Prof One"})
+    draft = TimetableVersion.objects.create(semester=PREFIX + "SEM", department=DEPT)
+    from scheduler.assignments_api import solve_and_store
+    solve_and_store(draft)
+    assert SolveRun.objects.filter(version=draft, engine="cpsat").exists()
+
+
 def test_shadow_page_runs_comparison():
     _admin()
     _published_world()

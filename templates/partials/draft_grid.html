@@ -73,6 +73,7 @@
         <input type="hidden" name="expected_updated_at" value="{{ version.updated_at.isoformat }}">
         <label class="text-sm block">Solver
           <select name="engine" class="form-input">
+            {% if not version.engine %}<option value="" selected>Server default</option>{% endif %}
             <option value="heuristic" {% if version.engine == 'heuristic' %}selected{% endif %}>Heuristic</option>
             <option value="cpsat" {% if version.engine == 'cpsat' %}selected{% endif %}>CP-SAT (feasibility)</option>
           </select>
