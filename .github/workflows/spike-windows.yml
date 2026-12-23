@@ -16,7 +16,7 @@ jobs:
           python-version: "3.13"
           architecture: x64
       - run: pip install ortools==9.15.6755 pyinstaller==6.22.3
-      - run: pyinstaller --noconfirm --log-level WARN --paths . --add-data solver/samples:solver/samples --hidden-import solver.cpsat_engine spike/spike.py
+      - run: pyinstaller --noconfirm --log-level WARN --paths . --add-data solver/samples:solver/samples --hidden-import solver.cpsat_engine --collect-all ortools spike/spike.py
       - name: Run the packaged program outside the Python setup
         shell: cmd
         run: |
