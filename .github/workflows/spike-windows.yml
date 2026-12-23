@@ -1,0 +1,27 @@
+# THROWAWAY: does a PyInstaller build with OR-Tools run on Windows? Delete with the branch.
+name: Spike Windows solver build
+on:
+  push:
+    branches: [spike/windows-solver-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - run: pip install ortools==9.15.6755 pyinstaller==6.22.3
+      - run: pyinstaller --noconfirm --log-level WARN --paths . --add-data solver/samples:solver/samples --hidden-import solver.cpsat_engine spike/spike.py
+      - name: Run the packaged program outside the Python setup
+        shell: cmd
+        run: |
+          set "PATH=C:\Windows\System32"
+          set "PYTHONHOME="
+          set "PYTHONPATH="
+          cd /d %RUNNER_TEMP%
+          "%GITHUB_WORKSPACE%\dist\spike\spike.exe"
